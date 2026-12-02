@@ -392,4 +392,6 @@
         <item quantity="other">%d utworu: ulubione, z playlist, z ulubionych albumów i 10 ostatnio otwartych · dotknij, by usunąć</item>
     </plurals>
     <string name="tuning_e_standard">E (standard)</string>
+    <string name="shape_previous">Poprzedni chwyt</string>
+    <string name="shape_next">Następny chwyt</string>
 </resources>

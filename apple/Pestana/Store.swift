@@ -30,10 +30,17 @@ final class Store {
         exec("ALTER TABLE prefs ADD COLUMN section TEXT")
         // The tuning chosen for the song (SongPrefs.tuning); fails harmlessly once it exists.
         exec("ALTER TABLE prefs ADD COLUMN tuning INTEGER")
+        // The chord diagrams chosen for the song (SongPrefs.shapes); fails harmlessly once it exists.
+        exec("ALTER TABLE prefs ADD COLUMN shapes TEXT")
         exec("CREATE TABLE IF NOT EXISTS recents(song_id TEXT PRIMARY KEY, title TEXT, artist TEXT, ts INTEGER)")
         exec("CREATE TABLE IF NOT EXISTS images(key TEXT PRIMARY KEY, url TEXT NOT NULL)")
         // The album each song came out on, as the site's search tells it (list sorting).
         exec("CREATE TABLE IF NOT EXISTS song_info(song_id TEXT PRIMARY KEY, album TEXT, album_slug TEXT, year INTEGER)")
+        // Sheets read by an older parser (key, tuning): shown as they are, read again when opened online.
+        if (query("PRAGMA user_version") { $0.int(0) }.first ?? 0) < 1 {
+            exec("UPDATE sheets SET fetched = 0 WHERE url NOT LIKE 'local:%'")
+            exec("PRAGMA user_version = 1")
+        }
     }
 
     deinit { sqlite3_close(db) }
@@ -91,6 +98,11 @@ final class Store {
             Sheet(url: r.str(0), songId: r.str(1), title: r.str(2), artist: r.str(3), key: r.str(4), capo: r.int(5),
                   tuning: r.str(6), text: r.str(7), versions: Sheet.versions(from: r.str(8)))
         }.first
+    }
+
+    /// Read by an older version of the app: worth downloading again when opened.
+    func isStale(_ url: String) -> Bool {
+        !query("SELECT 1 FROM sheets WHERE url = ? AND fetched = 0", [url]) { _ in 1 }.isEmpty
     }
 
     func hasSheet(_ url: String) -> Bool {
@@ -220,14 +232,14 @@ final class Store {
     // MARK: - per-song settings
 
     func prefs(_ id: String) -> SongPrefs {
-        query("SELECT transpose, speed, simplify, capo, section, tuning FROM prefs WHERE song_id = ?", [id]) {
-            SongPrefs(transpose: $0.int(0), speed: max(1, $0.int(1)), simplify: $0.int(2) != 0, capo: $0.int(3), section: $0.str(4), tuning: $0.int(5))
+        query("SELECT transpose, speed, simplify, capo, section, tuning, shapes FROM prefs WHERE song_id = ?", [id]) {
+            SongPrefs(transpose: $0.int(0), speed: max(1, $0.int(1)), simplify: $0.int(2) != 0, capo: $0.int(3), section: $0.str(4), tuning: $0.int(5), shapes: $0.str(6))
         }.first ?? SongPrefs()
     }
 
     func savePrefs(_ id: String, _ p: SongPrefs) {
-        exec("INSERT OR REPLACE INTO prefs(song_id, transpose, speed, simplify, capo, section, tuning) VALUES(?,?,?,?,?,?,?)",
-             [id, p.transpose, p.speed, p.simplify, p.capo, p.section, p.tuning])
+        exec("INSERT OR REPLACE INTO prefs(song_id, transpose, speed, simplify, capo, section, tuning, shapes) VALUES(?,?,?,?,?,?,?,?)",
+             [id, p.transpose, p.speed, p.simplify, p.capo, p.section, p.tuning, p.shapes])
     }
 
     // MARK: - history
@@ -238,10 +250,12 @@ final class Store {
         exec("DELETE FROM recents WHERE song_id NOT IN (SELECT song_id FROM recents ORDER BY ts DESC LIMIT 1000)")
     }
 
+    /// The same song opened from both sites shows once (the latest).
     func recents(limit: Int = 20) -> [SongRef] {
-        query("SELECT song_id, title, artist FROM recents ORDER BY ts DESC LIMIT ?", [limit]) {
+        var seen = Set<String>()
+        return query("SELECT song_id, title, artist FROM recents ORDER BY ts DESC LIMIT ?", [limit * 2]) {
             SongRef(id: $0.str(0), title: $0.str(1), artist: $0.str(2))
-        }
+        }.filter { seen.insert(Source.loose($0.artist) + "|" + Source.loose($0.title)).inserted }.prefix(limit).map { $0 }
     }
 
     func clearRecents() { exec("DELETE FROM recents") }

@@ -181,7 +181,8 @@ struct SongView: View {
 
     /// The song's tuning as semitones from standard when every string moves
     /// alike (Eb = -1); 0 when standard or not one of those.
-    private var songTuning: Int { Core.tuningOffset(main?.tuning ?? "") }
+    /// Only a sheet with chords: a tab's fret numbers do not move (a bass tab, a solo).
+    private var songTuning: Int { flags?.hasChords == true ? Core.tuningOffset((base ?? main)?.tuning ?? "") : 0 }
     /// The tuning the player is in: the song's own unless another was chosen.
     private var playTuning: Int { songTuning == 0 || prefs.tuning == 0 ? songTuning : prefs.tuning - 20 }
     /// Semitones the chords move so they sound the same in the player's tuning (Eb song, D C G → Db B Gb in E).
@@ -297,7 +298,24 @@ struct SongView: View {
         }
         .sheet(item: Binding(get: { chordPopup.map { ChordName(name: $0) } }, set: { chordPopup = $0?.name })) { c in
             VStack(spacing: 12) {
-                ChordDiagramView(name: c.name, width: 170, leftHanded: settings.leftHanded, instrument: instrument)
+                // Other diagrams of the chord, one chosen per song (the sheet's diagrams follow).
+                let count = ChordShape.all(c.name, instrument: instrument).count
+                let n = min(prefs.shapeFor(instrument, c.name), max(0, count - 1))
+                ChordDiagramView(name: c.name, width: 170, leftHanded: settings.leftHanded, instrument: instrument, variant: n)
+                if count > 1 {
+                    HStack(spacing: 18) {
+                        Button { prefs.setShape(instrument, c.name, (n - 1 + count) % count) } label: {
+                            Image(systemName: "chevron.left").frame(width: 36, height: 36)
+                        }
+                        .accessibilityLabel(Text("Desenho anterior"))
+                        Text(verbatim: "\(n + 1)/\(count)").font(.headline).foregroundColor(t.text)
+                        Button { prefs.setShape(instrument, c.name, (n + 1) % count) } label: {
+                            Image(systemName: "chevron.right").frame(width: 36, height: 36)
+                        }
+                        .accessibilityLabel(Text("Próximo desenho"))
+                    }
+                    .buttonStyle(.plain).foregroundColor(t.text)
+                }
                 Button("Fechar") { chordPopup = nil }
             }
             .padding(28)
@@ -322,7 +340,8 @@ struct SongView: View {
                 ScrollView {
                     LazyVStack(alignment: .leading, spacing: 0) {
                         // The artist's name opens the artist's page (imports have none).
-                        if !shown.artistSlug.isEmpty {
+                        // Not for Ultimate Guitar songs: the artist page is Cifra Club's.
+                        if !shown.artistSlug.isEmpty && !Source.isUg(shown.url) {
                             NavigationLink(value: Route.artist(ArtistRef(slug: shown.artistSlug, name: main?.artist.isEmpty == false ? main!.artist : shown.artist))) {
                                 Text(main?.artist.isEmpty == false ? main!.artist : shown.artist)
                                     .font(.subheadline.weight(.semibold)).foregroundColor(t.chord)
@@ -339,7 +358,7 @@ struct SongView: View {
                             ScrollView(.horizontal, showsIndicators: false) {
                                 HStack(spacing: 14) {
                                     ForEach(rendered.chords, id: \.self) { c in
-                                        ChordDiagramView(name: c, width: 54, leftHanded: settings.leftHanded, instrument: instrument)
+                                        ChordDiagramView(name: c, width: 54, leftHanded: settings.leftHanded, instrument: instrument, variant: prefs.shapeFor(instrument, c))
                                             .onTapGesture { chordPopup = c }
                                     }
                                 }
@@ -668,6 +687,11 @@ struct SongView: View {
         let ref = SongRef(id: shown.id, title: s.title.isEmpty ? shown.title : s.title, artist: s.artist.isEmpty ? shown.artist : s.artist)
         model.store.touchRecent(ref)
         model.store.updateSongMeta(shown.id, title: ref.title, artist: ref.artist)
+        // A sheet saved by an older version of the app: read the page again quietly, keep the old one offline.
+        if !force, !shown.isLocal, model.store.isStale(s.url),
+           let fresh = try? await sheetAt(s.url, force: true, title: s.title, artist: s.artist), main?.url == fresh.url {
+            main = fresh
+        }
     }
 
     /// A sheet from the database, or downloaded (always, when `force`).
@@ -736,12 +760,17 @@ struct SongView: View {
     /// site's search; looked up once and kept with the sheet.
     private func findUgVersions() async {
         guard let m = main, !ugChecked else { return }
-        if !Source.isUg(m.url) || m.versions.contains(where: { Source.isUg($0.url) }) || Source.ugVersionsLooked(m.url) { ugChecked = true; return }
+        // Looked up once per run while the song lacks one of its kinds (a bass tab most often).
+        let own = Source.ugKind(m.url)
+        let missing = ["chords", "tab", "bass"].filter { k in k != own && !m.versions.contains(where: { Source.isUg($0.url) && Source.ugKind($0.url) == k }) }
+        if !Source.isUg(m.url) || missing.isEmpty || Source.ugVersionsLooked(m.url) { ugChecked = true; return }
         let found = await Source.ugVersions(m)
-        guard main?.url == m.url else { return }
-        if !found.isEmpty {
-            var known = m
-            known.versions += found
+        // The sheet may have been read again meanwhile (the other site's link added): add to the current one.
+        guard let now = main, now.url == m.url else { return }
+        let new = found.filter { v in !now.versions.contains(where: { $0.url == v.url }) }
+        if !new.isEmpty {
+            var known = now
+            known.versions += new
             model.store.saveSheet(known)
             main = known
         }
@@ -869,10 +898,12 @@ struct ChordDiagramView: View {
     var leftHanded = false
     /// "guitar", "bass", "ukulele" or "cavaquinho".
     var instrument = "guitar"
+    /// Which of the chord's diagrams (0 = the usual one).
+    var variant = 0
     @Environment(\.reading) private var t
 
     var body: some View {
-        let shape = ChordShape.of(name, instrument: instrument)
+        let shape = ChordShape.pick(name, instrument: instrument, variant: variant)
         VStack(spacing: 2) {
             Text(name).font(.system(size: width / 4.6, weight: .bold)).foregroundColor(t.chord).lineLimit(1)
             Canvas { ctx, size in

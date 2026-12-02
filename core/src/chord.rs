@@ -230,9 +230,11 @@ impl Chord {
 /// matched by moving the chords).
 pub fn tuning_offset(tuning: &str) -> i32 {
     let low = tuning.to_lowercase();
+    // Longer phrases first: "1 1/2 tom abaixo" also contains "1/2 tom abaixo".
     for (words, n) in [
-        (["meio tom abaixo", "half step down", "half-step down", "1/2 step down"], -1),
-        (["um tom abaixo", "whole step down", "full step down", "1 step down"], -2),
+        (&["1 1/2 tom abaixo", "um tom e meio abaixo", "1 1/2 step down", "one and a half step down"][..], -3),
+        (&["meio tom abaixo", "meio-tom abaixo", "1/2 tom abaixo", "½ tom abaixo", "half step down", "half-step down", "1/2 step down"][..], -1),
+        (&["um tom abaixo", "1 tom abaixo", "whole step down", "full step down", "1 step down"][..], -2),
     ] {
         if words.iter().any(|w| low.contains(w)) {
             return n;

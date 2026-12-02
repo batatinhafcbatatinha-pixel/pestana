@@ -25,9 +25,9 @@ import androidx.compose.ui.res.stringResource
 
 /** Chord box: strings vertical (the lowest-tuned on the left), 5 frets; 6 strings, or 4 for bass, ukulele and cavaquinho. */
 @Composable
-fun ChordDiagram(name: String, width: Dp = 64.dp, leftHanded: Boolean = false, showName: Boolean = true, instrument: String = "guitar") {
+fun ChordDiagram(name: String, width: Dp = 64.dp, leftHanded: Boolean = false, showName: Boolean = true, instrument: String = "guitar", variant: Int = 0) {
     val t = LocalReading.current
-    val shape = remember(name, instrument) { ChordShape.of(name, instrument) }
+    val shape = remember(name, instrument, variant) { ChordShape.pick(name, instrument, variant) }
     val measurer = rememberTextMeasurer()
     // The fret the box starts on, when it is not the nut; its label ("3fr", "3ª") depends on the language.
     val fretted = shape?.frets?.filter { it > 0 }.orEmpty()

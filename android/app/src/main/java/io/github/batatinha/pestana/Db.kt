@@ -12,7 +12,7 @@ import org.json.JSONObject
  * downloaded sheets (offline cache), favorites, playlists, per-song settings
  * and history. No account, no server.
  */
-class Db(context: Context) : SQLiteOpenHelper(context, "pestana.db", null, 6) {
+class Db(context: Context) : SQLiteOpenHelper(context, "pestana.db", null, 8) {
 
     override fun onCreate(db: SQLiteDatabase) {
         db.execSQL(
@@ -29,7 +29,7 @@ class Db(context: Context) : SQLiteOpenHelper(context, "pestana.db", null, 6) {
             """CREATE TABLE playlist_items(playlist INTEGER NOT NULL, pos INTEGER, song_id TEXT NOT NULL,
                title TEXT, artist TEXT, PRIMARY KEY(playlist, song_id))""",
         )
-        db.execSQL("CREATE TABLE prefs(song_id TEXT PRIMARY KEY, transpose INTEGER, speed INTEGER, simplify INTEGER, capo INTEGER, section TEXT, tuning INTEGER)")
+        db.execSQL("CREATE TABLE prefs(song_id TEXT PRIMARY KEY, transpose INTEGER, speed INTEGER, simplify INTEGER, capo INTEGER, section TEXT, tuning INTEGER, shapes TEXT)")
         db.execSQL("CREATE TABLE recents(song_id TEXT PRIMARY KEY, title TEXT, artist TEXT, ts INTEGER)")
         createImages(db)
         createAlbumSongs(db)
@@ -61,6 +61,10 @@ class Db(context: Context) : SQLiteOpenHelper(context, "pestana.db", null, 6) {
         // The version (Principal, Simplificada…) last opened of each song.
         if (oldVersion < 5) db.execSQL("ALTER TABLE prefs ADD COLUMN section TEXT")
         if (oldVersion < 6) db.execSQL("ALTER TABLE prefs ADD COLUMN tuning INTEGER")
+        // The chord diagrams chosen for the song (SongPrefs.shapes).
+        if (oldVersion < 7) db.execSQL("ALTER TABLE prefs ADD COLUMN shapes TEXT")
+        // Sheets read by an older parser (key, tuning): shown as they are, read again when opened online.
+        if (oldVersion < 8) db.execSQL("UPDATE sheets SET fetched = 0 WHERE url NOT LIKE 'local:%'")
     }
 
     fun allImages(): Map<String, String> = readableDatabase.rawQuery("SELECT key, url FROM images", null).use { c ->
@@ -125,6 +129,10 @@ class Db(context: Context) : SQLiteOpenHelper(context, "pestana.db", null, 6) {
         writableDatabase.delete("recents", "song_id = ?", arrayOf(id))
         writableDatabase.delete("prefs", "song_id = ?", arrayOf(id))
     }
+
+    /** Read by an older version of the app: worth downloading again when opened. */
+    fun isStale(url: String): Boolean =
+        readableDatabase.rawQuery("SELECT 1 FROM sheets WHERE url = ? AND fetched = 0", arrayOf(url)).use { it.moveToFirst() }
 
     fun hasSheet(songUrl: String): Boolean =
         readableDatabase.rawQuery("SELECT 1 FROM sheets WHERE url = ?", arrayOf(songUrl)).use { it.moveToFirst() }
@@ -281,13 +289,13 @@ class Db(context: Context) : SQLiteOpenHelper(context, "pestana.db", null, 6) {
     // ---- per-song settings ----
 
     fun prefs(songId: String): SongPrefs = readableDatabase.rawQuery(
-        "SELECT transpose, speed, simplify, capo, section, tuning FROM prefs WHERE song_id = ?", arrayOf(songId),
-    ).use { c -> if (c.moveToFirst()) SongPrefs(c.getInt(0), c.getInt(1), c.getInt(2) != 0, c.getInt(3), c.getString(4) ?: "", c.getInt(5)) else SongPrefs() }
+        "SELECT transpose, speed, simplify, capo, section, tuning, shapes FROM prefs WHERE song_id = ?", arrayOf(songId),
+    ).use { c -> if (c.moveToFirst()) SongPrefs(c.getInt(0), c.getInt(1), c.getInt(2) != 0, c.getInt(3), c.getString(4) ?: "", c.getInt(5), c.getString(6) ?: "") else SongPrefs() }
 
     fun savePrefs(songId: String, p: SongPrefs) {
         writableDatabase.insertWithOnConflict("prefs", null, ContentValues().apply {
             put("song_id", songId); put("transpose", p.transpose); put("speed", p.speed)
-            put("simplify", if (p.simplify) 1 else 0); put("capo", p.capo); put("section", p.section); put("tuning", p.tuning)
+            put("simplify", if (p.simplify) 1 else 0); put("capo", p.capo); put("section", p.section); put("tuning", p.tuning); put("shapes", p.shapes)
         }, SQLiteDatabase.CONFLICT_REPLACE)
     }
 
@@ -302,9 +310,11 @@ class Db(context: Context) : SQLiteOpenHelper(context, "pestana.db", null, 6) {
         pruneCache()
     }
 
+    /** The same song opened from both sites shows once (the latest). */
     fun recents(limit: Int = 20): List<SongRef> = readableDatabase.rawQuery(
-        "SELECT song_id, title, artist FROM recents ORDER BY ts DESC LIMIT $limit", null,
+        "SELECT song_id, title, artist FROM recents ORDER BY ts DESC LIMIT ${limit * 2}", null,
     ).use { c -> buildList { while (c.moveToNext()) add(SongRef(c.getString(0), c.getString(1) ?: "", c.getString(2) ?: "")) } }
+        .distinctBy { Source.loose(it.artist) to Source.loose(it.title) }.take(limit)
 
     fun clearRecents() {
         writableDatabase.delete("recents", null, null)

@@ -316,9 +316,14 @@ enum Source {
         }
     }
 
-    static func ugSearch(_ query: String) async throws -> [UgTab] {
+    /// The site's codes for a kind of sheet, to search only for it.
+    private static let ugTypes = ["tab": 200, "chords": 300, "bass": 400]
+
+    /// `kind` ("chords", "tab", "bass") searches only that kind: a song's bass tabs are seldom on the first page of all.
+    static func ugSearch(_ query: String, kind: String? = nil) async throws -> [UgTab] {
         let q = query.trimmingCharacters(in: .whitespaces).addingPercentEncoding(withAllowedCharacters: .alphanumerics) ?? ""
-        let (code, body) = try await get(ugSearchURL + q, agent: desktopUA)
+        let type = kind.flatMap { ugTypes[$0] }.map { "&type=\($0)" } ?? ""
+        let (code, body) = try await get(ugSearchURL + q + type, agent: desktopUA)
         guard code == 200 else { throw SourceError.message(String(localized: "Busca do Ultimate Guitar indisponível (\(code))")) }
         let json = await Task.detached { Core.ugSearch(body) }.value
         let o = (try? JSONSerialization.jsonObject(with: Data(json.utf8))) as? [String: Any] ?? [:]
@@ -422,11 +427,17 @@ enum Source {
         }
         let own = ugKind(sheet.url)
         let names = ["chords": "Cifra", "tab": "Tab", "bass": "Baixo"]
-        return ["chords", "tab", "bass"].filter { $0 != own }.compactMap { kind in
-            found.filter { $0.kind == kind && same($0.title, title) && same($0.artist, sheet.artist) }
-                .max { $0.votes < $1.votes }
-                .map { Version(label: names[kind]!, url: $0.url) }
+        var out: [Version] = []
+        for kind in ["chords", "tab", "bass"] where kind != own && !sheet.versions.contains(where: { isUg($0.url) && ugKind($0.url) == kind }) {
+            func best(_ tabs: [UgTab]) -> UgTab? {
+                tabs.filter { $0.kind == kind && same($0.title, title) && same($0.artist, sheet.artist) }.max { $0.votes < $1.votes }
+            }
+            // Not on the first page of all kinds: search that kind alone.
+            var tab = best(found)
+            if tab == nil, let more = try? await ugSearch("\(sheet.artist) \(title)", kind: kind) { tab = best(more) }
+            if let tab { out.append(Version(label: names[kind]!, url: tab.url)) }
         }
+        return out
     }
 
     static func prettySlug(_ slug: String) -> String {

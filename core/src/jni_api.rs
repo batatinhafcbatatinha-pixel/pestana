@@ -135,6 +135,19 @@ pub extern "system" fn Java_io_github_batatinha_pestana_Native_instrumentShape(
 }
 
 #[no_mangle]
+pub extern "system" fn Java_io_github_batatinha_pestana_Native_instrumentShapes(
+    mut env: JNIEnv,
+    _: JClass,
+    name: JString,
+    instrument: JString,
+) -> jstring {
+    let n = get(&mut env, &name);
+    let i = get(&mut env, &instrument);
+    let r = crate::shapes::instrument_shapes_json(&n, &i);
+    out(&mut env, &r)
+}
+
+#[no_mangle]
 pub extern "system" fn Java_io_github_batatinha_pestana_Native_tuningOffset(mut env: JNIEnv, _: JClass, tuning: JString) -> jint {
     let t = get(&mut env, &tuning);
     crate::chord::tuning_offset(&t)

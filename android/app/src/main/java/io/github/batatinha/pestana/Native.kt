@@ -39,6 +39,9 @@ object Native {
     /** Chord name -> diagram for "guitar", "bass", "ukulele" or "cavaquinho", or "{}". */
     @JvmStatic external fun instrumentShape(name: String, instrument: String): String
 
+    /** Every diagram offered for a chord, the usual one first: {"shapes":[...]}. */
+    @JvmStatic external fun instrumentShapes(name: String, instrument: String): String
+
     /** Semitones a tuning sits from standard when every string moves alike (-1 for Eb), else 0. */
     @JvmStatic external fun tuningOffset(tuning: String): Int
 

@@ -83,6 +83,12 @@ pub extern "C" fn pestana_instrument_shape(name: *const c_char, instrument: *con
     give(crate::shapes::instrument_shape_json(&read(name), &read(instrument)))
 }
 
+/// Every diagram offered for a chord on an instrument, the usual one first: {"shapes":[...]}.
+#[no_mangle]
+pub extern "C" fn pestana_instrument_shapes(name: *const c_char, instrument: *const c_char) -> *mut c_char {
+    give(crate::shapes::instrument_shapes_json(&read(name), &read(instrument)))
+}
+
 /// Semitones a tuning sits from standard when every string moves alike (-1 for Eb), else 0.
 #[no_mangle]
 pub extern "C" fn pestana_tuning_offset(tuning: *const c_char) -> i32 {

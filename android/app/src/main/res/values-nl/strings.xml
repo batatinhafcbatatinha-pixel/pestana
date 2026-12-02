@@ -360,4 +360,6 @@
         <item quantity="other">%d nummers: favorieten, uit playlists, uit favoriete albums en de laatste 10 geopende · tik om te wissen</item>
     </plurals>
     <string name="tuning_e_standard">E (standaard)</string>
+    <string name="shape_previous">Vorig akkoorddiagram</string>
+    <string name="shape_next">Volgend akkoorddiagram</string>
 </resources>

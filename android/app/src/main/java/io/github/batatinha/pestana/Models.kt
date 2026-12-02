@@ -25,7 +25,13 @@ data class SongRef(
         fun artistOf(id: String): String {
             if (!id.startsWith("web/")) return id.substringBefore('/')
             val parts = id.split('/')
-            return if (parts.size == 5 && parts[1].endsWith("cifraclub.com.br") && parts[4].endsWith(".html")) parts[2] else ""
+            return when {
+                parts.size == 5 && parts[1].endsWith("cifraclub.com.br") && parts[4].endsWith(".html") -> parts[2]
+                // Ultimate Guitar: "web/tabs.ultimate-guitar.com/tab/artist/song-chords-1": the
+                // same slug as Cifra Club's for most artists (their photo).
+                parts.size == 5 && parts[1].endsWith("ultimate-guitar.com") && parts[2] == "tab" -> parts[3]
+                else -> ""
+            }
         }
 
         /** A song imported from any chord page link. */
@@ -37,8 +43,7 @@ data class SongRef(
                 SongRef(path, title, artist)
             } else {
                 // One version of a song ("/artist/song/sjgsmzp.html") is kept as a song of its own, under its artist.
-                val ofArtist = host.endsWith("cifraclub.com.br") && path.count { it == '/' } == 2 && path.endsWith(".html")
-                SongRef("web/$u", title, artist, artistSlug = if (ofArtist) path.substringBefore('/') else "")
+                SongRef("web/$u", title, artist)
             }
         }
     }
@@ -177,6 +182,24 @@ class ChordShape(val frets: IntArray, val barre: Int, val barreFrom: Int, val ro
     companion object {
         private val cache = HashMap<String, ChordShape?>()
 
+        private val choices = HashMap<String, List<ChordShape>>()
+
+        /** Every diagram offered for the chord, the usual one (of) first. */
+        fun all(name: String, instrument: String = "guitar"): List<ChordShape> = synchronized(choices) {
+            choices.getOrPut("$instrument:$name") {
+                val a = JSONObject(Native.instrumentShapes(name, instrument)).optJSONArray("shapes") ?: return@getOrPut emptyList()
+                (0 until a.length()).map { i ->
+                    val o = a.getJSONObject(i)
+                    val f = o.getJSONArray("frets")
+                    ChordShape(IntArray(f.length()) { f.getInt(it) }, o.optInt("barre"), o.optInt("barreFrom"), o.optInt("root", -1))
+                }
+            }
+        }
+
+        /** The diagram number `variant` of the chord (0 = the usual one). */
+        fun pick(name: String, instrument: String, variant: Int): ChordShape? =
+            if (variant <= 0) of(name, instrument) else all(name, instrument).getOrNull(variant) ?: of(name, instrument)
+
         /** `instrument`: "guitar", "bass", "ukulele" or "cavaquinho". */
         fun of(name: String, instrument: String = "guitar"): ChordShape? = synchronized(cache) {
             cache.getOrPut("$instrument:$name") {
@@ -218,6 +241,24 @@ data class SongPrefs(
      * Eb); 0 = the song's own. The chords move to sound the same.
      */
     val tuning: Int = 0,
-)
+    /**
+     * Diagrams chosen for this song's chords, other than the usual one:
+     * "guitar:D=2;ukulele:C=1" (instrument, chord as shown, its number).
+     */
+    val shapes: String = "",
+) {
+    private fun shapeMap(): Map<String, Int> = shapes.split(';').mapNotNull {
+        val k = it.substringBeforeLast('=', "")
+        it.substringAfterLast('=').toIntOrNull()?.takeIf { k.isNotEmpty() }?.let { n -> k to n }
+    }.toMap()
+
+    fun shapeFor(instrument: String, chord: String): Int = shapeMap()["$instrument:$chord"] ?: 0
+
+    fun withShape(instrument: String, chord: String, n: Int): SongPrefs {
+        val m = shapeMap().toMutableMap()
+        if (n <= 0) m.remove("$instrument:$chord") else m["$instrument:$chord"] = n
+        return copy(shapes = m.entries.joinToString(";") { "${it.key}=${it.value}" })
+    }
+}
 
 data class Playlist(val id: Long, val name: String, val count: Int)

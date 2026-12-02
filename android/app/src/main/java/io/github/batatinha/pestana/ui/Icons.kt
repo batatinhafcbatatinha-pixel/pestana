@@ -28,6 +28,7 @@ object Ic {
 
     val Search = icon("search", "M11 4a7 7 0 1 0 0 14a7 7 0 1 0 0-14z", "M16.5 16.5L21 21")
     val Back = icon("back", "M15 5l-7 7l7 7")
+val Forward = icon("forward", "M9 5l7 7l-7 7")
     val Close = icon("close", "M6 6l12 12", "M18 6L6 18")
     val Plus = icon("plus", "M12 5v14", "M5 12h14")
     val Minus = icon("minus", "M5 12h14")
