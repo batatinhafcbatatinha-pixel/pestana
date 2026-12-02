@@ -35,8 +35,10 @@ The Mac and iPhone apps are built automatically by CI, but **have not been teste
 
 Every release file has a signed provenance attestation. To verify: `gh attestation verify <file> -R batatinhafcbatatinha-pixel/pestana`. [SECURITY.md](../SECURITY.md) explains this in detail.
 
-- **Fast and small:** Android uses Kotlin + Jetpack Compose, and Mac and iPhone use SwiftUI. All three share the same Rust core, through JNI and a C ABI. The APK is about 1.8 MB.
-- **Instruments:** guitar or bass, chosen in Settings or inside the chord sheet. Diagrams turn into bass boxes (root, fifth and octave), the bass version of the sheet opens first and the tuner switches along with it. There is also a **left-handed** mode.
+- **Fast and small:** Android uses Kotlin + Jetpack Compose, and Mac and iPhone use SwiftUI. All three share the same Rust core, through JNI and a C ABI. The APK is about 2.4 MB.
+- **Two sources:** Cifra Club and Ultimate Guitar. Search merges both into a single list (songs, artists and albums), and a picker inside the sheet switches site; the choice applies to the next sheets.
+- **Instruments:** guitar, bass, ukulele and cavaquinho, chosen in Settings or inside the chord sheet (only the ones the song has are shown). Diagrams change to the instrument, the bass version of the sheet opens first and the tuner switches along with it. There is also a **left-handed** mode.
+- **8 languages:** Portuguese, English, Spanish, French, German, Italian, Dutch and Polish. The app starts in the device's language.
 - **Everything local:** favorites (songs, artists and albums), playlists, history and per-song settings live in a SQLite database on the device. There is no account and no server.
 - **Offline:** every sheet you open is saved. You can download a whole playlist at once to use without internet.
 - **Sort and filter:** playlists, favorites and albums can be sorted (last played, release date, A-Z, artist, album) and filtered by solo, riff, capo and tuning.
@@ -47,7 +49,8 @@ Every release file has a signed provenance attestation. To verify: `gh attestati
 - Chords always sit **over the right syllable**. On a narrow screen, the chord line and the lyrics wrap together, in the same column, and never in the middle of a chord. Tablatures wrap as a block, with the 6 strings aligned.
 - **Sections:** Main, Simplified, Solos, Riffs and the other published versions (Acoustic, Version 2, 3...). The Simplified tab only appears when the song has that version; for the others, "Simplify chords" reduces chords to triads.
 - **Reading settings:** transposition with correct spelling (♯/♭ depending on the key), capo with equivalent shapes, simplify chords, show or hide tablatures and diagrams.
-- **Chord diagrams for any chord:** the table covers the classic open shapes, and the rest come from a search that scores playability (position, barre, muted strings, correct bass note). Left-handed mode available.
+- **Tuning:** for a song in another tuning (e.g. half step down), a picker shows its tuning and lets you choose another; the chords are transposed to sound the same.
+- **Chord diagrams for any chord:** the table covers the classic open shapes, and the rest come from a search that scores playability (position, barre, muted strings, correct bass note). Tapping a chord shows up to 8 shapes of it; the chosen one is saved for that song only. Left-handed mode available.
 - **Auto-scroll:** adjustable speed, remembered per song.
 - **Bluetooth pedal:** Page Up/Down, arrows and space turn the page. The volume keys can also scroll (optional).
 - **Colors:** chords have their own color, and you can choose the color of the chords and of the lyrics. In tablatures, the numbers and techniques (h, p, b, /, ~) stand out from the lines.
@@ -67,9 +70,9 @@ It is sample-accurate: the clicks are mixed into the audio stream itself, so the
 
 ## Where the chord sheets come from
 
-Search uses Cifra Club's public search endpoint. The phone itself opens the song page the way a browser would: it first tries plain HTTP and, if that fails, uses the system WebView, blocking ads. The Rust core extracts the `<pre>` block, the key, the capo, the tuning and the links to other versions.
+Search uses Cifra Club's public search endpoint and Ultimate Guitar's search page. The phone itself opens the song page the way a browser would: it first tries plain HTTP and, if that fails, uses the system WebView, blocking ads. The Rust core extracts the `<pre>` block, the key, the capo, the tuning and the links to other versions.
 
-The parser does not depend on the CSS classes of a specific site, so it works with other chord sites (**Import › link** option). This includes **Ultimate Guitar**, whose chord sheet comes in a JSON embedded in the page. **Songsterr** is not supported: it only has tablatures drawn from sheet music, with no text chord sheet. You can also **paste the text** of any chord sheet, or **share** a link or text from another app to Pestana.
+The parser does not depend on the CSS classes of a specific site, so it works with other chord sites (**Import › link** option). On **Ultimate Guitar**, the sheet comes in a JSON embedded in the page, and the song's other versions (chords, tab, bass) come from the site's search. **Songsterr** is not supported: it only has tablatures drawn from sheet music, with no text chord sheet. You can also **paste the text** of any chord sheet, or **share** a link or text from another app to Pestana.
 
 **Importing Cifra Club playlists:** paste the link of a public playlist, or of your profile to pick several, without logging in. The app creates local playlists and, if you want, downloads all the sheets for offline use.
 
