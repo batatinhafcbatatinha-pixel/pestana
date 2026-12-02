@@ -1,0 +1,3 @@
+/* InfoPlist.strings (Dutch) */
+
+"NSMicrophoneUsageDescription" = "Het stemapparaat luistert naar je instrument. Het geluid wordt alleen op het apparaat geanalyseerd; er wordt niets opgenomen of verstuurd.";

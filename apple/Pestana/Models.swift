@@ -175,11 +175,12 @@ struct ChordShape {
     private static var cache: [String: ChordShape?] = [:]
     private static let lock = NSLock()
 
-    static func of(_ name: String, bass: Bool = false) -> ChordShape? {
+    /// `instrument`: "guitar", "bass", "ukulele" or "cavaquinho".
+    static func of(_ name: String, instrument: String = "guitar") -> ChordShape? {
         lock.lock(); defer { lock.unlock() }
-        let key = (bass ? "b:" : "g:") + name
+        let key = instrument + ":" + name
         if let c = cache[key] { return c }
-        let json = bass ? Core.bassShape(name) : Core.chordShape(name)
+        let json = Core.instrumentShape(name, instrument: instrument)
         let o = (try? JSONSerialization.jsonObject(with: Data(json.utf8))) as? [String: Any]
         var shape: ChordShape?
         if let f = o?["frets"] as? [Int], f.count >= 4 {
@@ -198,6 +199,9 @@ struct SongPrefs: Equatable {
     var capo = 0
     /// The version last opened ("Simplificada", "Solos"…); empty is Principal.
     var section = ""
+    /// The tuning the player is in, as semitones from standard plus 20
+    /// (19 = Eb); 0 = the song's own. The chords move to sound the same.
+    var tuning = 0
 }
 
 struct Playlist: Hashable, Identifiable {

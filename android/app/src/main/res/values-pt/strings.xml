@@ -1,0 +1,379 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Navigation -->
+    <string name="nav_search">Buscar</string>
+    <string name="nav_library">Biblioteca</string>
+    <string name="nav_tuner">Afinador</string>
+    <string name="nav_metronome">Metrônomo</string>
+
+    <!-- Common actions -->
+    <string name="action_back">Voltar</string>
+    <string name="action_clear">Limpar</string>
+    <string name="action_favorite">Favoritar</string>
+    <string name="action_unfavorite">Remover dos favoritos</string>
+    <string name="cancel">Cancelar</string>
+    <string name="create">Criar</string>
+    <string name="create_and_add">Criar e adicionar</string>
+    <string name="delete">Apagar</string>
+    <string name="remove">Remover</string>
+    <string name="rename">Renomear</string>
+    <string name="save">Salvar</string>
+    <string name="edit">Editar</string>
+    <string name="open">Abrir</string>
+    <string name="read">Ler</string>
+    <string name="close">Fechar</string>
+    <string name="change">Trocar</string>
+    <string name="move_up">Subir</string>
+    <string name="move_down">Descer</string>
+    <string name="decrease">Diminuir</string>
+    <string name="increase">Aumentar</string>
+    <string name="less">Menos</string>
+    <string name="more">Mais</string>
+    <string name="play">Tocar</string>
+    <string name="stop">Parar</string>
+    <string name="pause">Pausar</string>
+    <string name="auto">Auto</string>
+    <string name="automatic">Automático</string>
+    <string name="try_again">Tentar de novo</string>
+    <string name="oops">Ops</string>
+    <string name="name">Nome</string>
+    <string name="title">Título</string>
+    <string name="untitled">Sem título</string>
+
+    <!-- Search and browsing -->
+    <string name="settings">Ajustes</string>
+    <string name="search_hint">Música, artista ou álbum</string>
+    <string name="home_empty_title">Comece buscando uma música</string>
+    <string name="home_empty_body">As cifras que você abrir ficam salvas no aparelho e funcionam sem internet.</string>
+    <string name="recently_opened">Abertas recentemente</string>
+    <string name="songs">Músicas</string>
+    <string name="other_songs">Outras músicas</string>
+    <string name="artists">Artistas</string>
+    <string name="artist">Artista</string>
+    <string name="albums">Álbuns</string>
+    <string name="album">Álbum</string>
+    <string name="playlists">Playlists</string>
+    <string name="my_sheets">Minhas cifras</string>
+    <string name="nothing_found">Nada encontrado</string>
+    <string name="nothing_found_body">Tente outro nome, ou importe a cifra colando o texto.</string>
+    <string name="no_songs">Sem músicas</string>
+    <string name="artist_no_songs_body">Não encontrei cifras desse artista agora.</string>
+    <string name="album_no_songs_body">A busca não trouxe as faixas deste álbum.</string>
+    <string name="most_played">Mais tocadas</string>
+    <string name="single_ep">Single/EP</string>
+    <string name="error_search_offline">Sem conexão com a busca.</string>
+
+    <!-- Song order and filters -->
+    <string name="order_tracks">Faixas</string>
+    <string name="order_default">Ordem padrão</string>
+    <string name="order_playlist">Ordem da lista</string>
+    <string name="sort_played">Tocadas por último</string>
+    <string name="sort_release">Lançamento</string>
+    <string name="sort_title">A–Z</string>
+    <string name="order_reversed">Ordem invertida</string>
+    <string name="reverse_order">Inverter a ordem</string>
+    <string name="filters">Filtros</string>
+    <string name="filters_n">Filtros · %1$d</string>
+    <string name="filter_solo">Com solo</string>
+    <string name="filter_riff">Com riff</string>
+    <string name="filter_capo">Com capotraste</string>
+    <string name="filter_standard_tuning">Afinação padrão</string>
+    <string name="clear_filters">Limpar filtros</string>
+    <string name="no_filter_match">Nenhuma música com esses filtros</string>
+    <string name="no_filter_match_body">Os filtros olham as cifras salvas no aparelho.</string>
+
+    <!-- Library and playlists -->
+    <string name="library_subtitle">Salva só neste aparelho</string>
+    <string name="new_playlist">Nova playlist</string>
+    <string name="add_to_playlist">Adicionar à playlist</string>
+    <string name="add_to_other_playlist">Adicionar a outra playlist</string>
+    <string name="remove_from_playlist">Remover da playlist</string>
+    <string name="playlist_name_hint">Nome (ex.: Ensaio sábado)</string>
+    <string name="already_in_playlist_one">Já está nesta playlist</string>
+    <string name="already_in_playlist_all">Já estão todas nesta playlist</string>
+    <string name="toast_added_to">Adicionada a %1$s</string>
+    <string name="delete_selected">Apagar selecionadas</string>
+    <string name="no_playlists">Nenhuma playlist</string>
+    <string name="no_playlists_body">Crie listas para ensaios, shows ou estudo. Toque em + acima.</string>
+    <string name="no_fav_songs">Nenhuma música favorita</string>
+    <string name="no_fav_songs_body">Toque no coração ao abrir uma cifra.</string>
+    <string name="no_fav_artists">Nenhum artista favorito</string>
+    <string name="no_fav_artists_body">Favorite artistas pela busca.</string>
+    <string name="no_fav_albums">Nenhum álbum favorito</string>
+    <string name="no_fav_albums_body">Favorite álbuns pela busca ou na página do artista.</string>
+    <string name="no_own_sheets">Nenhuma cifra própria</string>
+    <string name="no_own_sheets_body">Importe colando o texto de uma cifra ou um link.</string>
+    <string name="delete_playlists_body">As cifras continuam salvas; só as listas são apagadas.</string>
+    <string name="n_of_count">%1$d de %2$s</string>
+    <string name="delete_playlist">Apagar playlist</string>
+    <string name="empty_playlist">Playlist vazia</string>
+    <string name="empty_playlist_body">Abra uma cifra e use ⋯ › Adicionar à playlist.</string>
+    <string name="remove_songs_body">Elas saem só desta playlist; as cifras continuam salvas.</string>
+    <string name="delete_named_q">Apagar \"%1$s\"?</string>
+    <string name="delete_playlist_body">As cifras continuam salvas; só a lista é apagada.</string>
+
+    <!-- Import -->
+    <string name="import_sheet">Importar cifra</string>
+    <string name="import_sheet_subtitle">Fica salva só no aparelho</string>
+    <string name="paste_http_link">Cole um link começando com http</string>
+    <string name="error_read_link">Não consegui ler esse link.</string>
+    <string name="import_from_link">De um link (Cifra Club, Ultimate Guitar…)</string>
+    <string name="import_cc_playlist">Importar playlist da Cifra Club</string>
+    <string name="or_paste_text">Ou cole o texto</string>
+    <string name="key">Tom</string>
+    <string name="import_text_hint">"[Intro] C G Am F\n\nC          G\n  Letra com os acordes em cima…"</string>
+    <string name="save_and_open">Salvar e abrir</string>
+    <string name="import_playlist">Importar playlist</string>
+    <string name="import_playlist_subtitle">Cifra Club → seu aparelho</string>
+    <string name="import_playlist_help">Cole o link de uma playlist pública, ou do seu perfil para escolher várias. Não precisa entrar na conta.</string>
+    <string name="paste_playlist_link">Cole o link da playlist ou do perfil</string>
+    <string name="reading_page">Lendo a página…</string>
+    <string name="imported_playlist">Playlist importada</string>
+    <string name="importing_playlist">Importando %1$s (%2$d/%3$d)…</string>
+    <string name="download_offline">Baixar cifras para usar offline</string>
+    <string name="download_offline_sub">Ficam salvas no aparelho</string>
+    <string name="playlist_name">Nome da playlist</string>
+
+    <!-- Sheet reader -->
+    <string name="other_site_failed">Não consegui abrir no %1$s. Mostrando a outra fonte.</string>
+    <string name="error_sheet_not_found">Cifra não encontrada.</string>
+    <string name="error_opening_sheet">Erro ao abrir a cifra.</string>
+    <string name="couldnt_open">Não deu para abrir</string>
+    <string name="nothing_here">Nada aqui</string>
+    <string name="nothing_here_body">Esta parte não existe nesta versão da cifra.</string>
+    <string name="toast_diagnostic_copied">Texto copiado. Cole na conversa para análise.</string>
+    <string name="tap_outside_to_close">Toque fora para fechar</string>
+    <string name="info_capo_shapes">Formas em %1$s · capo %2$dª casa (soa %3$s)</string>
+    <string name="info_key">Tom: %1$s</string>
+    <string name="info_key_transposed">Tom: %1$s (original %2$s)</string>
+    <string name="info_capo">Capotraste na %1$dª casa</string>
+    <string name="info_tuning">Afinação: %1$s</string>
+    <string name="previous">‹ Anterior</string>
+    <string name="next">Próxima ›</string>
+    <string name="panel_text">Texto</string>
+    <string name="panel_sheet">Cifra</string>
+    <string name="capo">Capotraste</string>
+    <string name="capo_none">sem</string>
+    <string name="fret_position">%1$dª</string>
+    <string name="simplify_chords">Simplificar acordes</string>
+    <string name="accidentals">Acidentes</string>
+    <string name="back_to_original">Voltar ao original</string>
+    <string name="size">Tamanho</string>
+    <string name="spacing">Espaçamento</string>
+    <string name="chords">Acordes</string>
+    <string name="lyrics">Letra</string>
+    <string name="theme">Tema</string>
+    <string name="theme_system_short">Sistema</string>
+    <string name="left_handed">Canhoto</string>
+    <string name="tabs">Tablaturas</string>
+    <string name="chord_diagrams">Diagramas dos acordes</string>
+    <string name="metronome_bpm">Metrônomo (%1$d BPM)</string>
+    <string name="download_again">Baixar de novo</string>
+    <string name="open_on_site">Abrir no site</string>
+    <string name="delete_sheet">Apagar cifra</string>
+    <string name="copy_diagnostic">Copiar para diagnóstico</string>
+    <string name="pause_scroll">Pausar rolagem</string>
+    <string name="auto_scroll">Rolagem automática</string>
+    <string name="sheet_options">Opções da cifra</string>
+
+    <!-- Version and section names (display only; the stored labels stay as they are) -->
+    <string name="version_main">Principal</string>
+    <string name="version_simplified">Simplificada</string>
+    <string name="version_solos">Solos</string>
+    <string name="version_riffs">Riffs</string>
+    <string name="version_acoustic">Acústica</string>
+    <string name="version_chords">Cifra</string>
+    <string name="version_tab">Tab</string>
+    <string name="version_bass">Baixo</string>
+    <string name="version_n">Versão %1$d</string>
+
+    <!-- Instruments and tunings -->
+    <string name="instrument_guitar">Violão / Guitarra</string>
+    <string name="instrument_bass">Baixo</string>
+    <string name="tuning_standard">Padrão</string>
+    <string name="tuning_half_down">Meio tom abaixo</string>
+    <string name="tuning_whole_down">Um tom abaixo</string>
+    <string name="tuning_guitar_7">7 cordas (Si)</string>
+    <string name="tuning_guitar_7c">7 cordas (Dó, choro)</string>
+    <string name="tuning_bass_4">4 cordas</string>
+    <string name="tuning_bass_5">5 cordas</string>
+    <string name="tuning_natural">Natural</string>
+    <string name="tuning_cebolao_e">Cebolão em Mi</string>
+    <string name="tuning_cebolao_d">Cebolão em Ré</string>
+
+    <!-- Tuner -->
+    <string name="tuning">Afinação</string>
+    <string name="tuner_mic_title">O afinador precisa ouvir o instrumento</string>
+    <string name="tuner_mic_body">O som é analisado só no aparelho, nada é gravado ou enviado.</string>
+    <string name="allow_microphone">Permitir microfone</string>
+    <string name="by_string">Por corda</string>
+    <string name="tuner_play_string">Toque uma corda</string>
+    <string name="tuner_in_tune">Afinado ✓</string>
+    <string name="tuner_tighten">Aperte a corda (está baixa)</string>
+    <string name="tuner_loosen">Afrouxe a corda (está alta)</string>
+    <string name="tuner_flat">Baixo</string>
+    <string name="tuner_sharp">Alto</string>
+    <string name="tuner_by_string_hint">Toque numa corda para fixar · \"Auto\" detecta sozinho</string>
+    <string name="tuner_high_to_low">Agudo → grave</string>
+    <string name="tuner_low_to_high">Grave → agudo</string>
+    <string name="a4_reference">Referência A4</string>
+    <string name="tuner_solfege">Dó Dó# Ré Ré# Mi Fá Fá# Sol Sol# Lá Lá# Si</string>
+
+    <!-- Metronome -->
+    <string name="metronome_hint">"toque no ritmo  ·  tocar  ·  acento"</string>
+    <string name="time_signature">Compasso</string>
+    <string name="subdivision">Subdivisão</string>
+
+    <!-- Settings -->
+    <string name="instrument">Instrumento</string>
+    <string name="instrument_help">Muda os diagramas de acorde, abre a versão para baixo quando existir e ajusta o afinador.</string>
+    <string name="left_handed_sub">Diagramas espelhados e cordas do afinador na ordem do canhoto</string>
+    <string name="reading_theme">Tema de leitura</string>
+    <string name="font_size">Tamanho da letra</string>
+    <string name="line_spacing">Espaçamento entre linhas</string>
+    <string name="chord_color">Cor dos acordes</string>
+    <string name="lyric_color">Cor da letra</string>
+    <string name="sheets">Cifras</string>
+    <string name="show_tabs">Mostrar tablaturas</string>
+    <string name="show_tabs_sub">Solos e riffs dentro da cifra</string>
+    <string name="show_diagrams">Mostrar diagramas dos acordes</string>
+    <string name="keep_screen_on">Manter a tela ligada</string>
+    <string name="keep_screen_on_sub">Enquanto uma cifra estiver aberta</string>
+    <string name="volume_keys">Rolar com as teclas de volume</string>
+    <string name="volume_keys_sub">Pedais Bluetooth funcionam sempre (Page Up/Down, setas)</string>
+    <string name="your_data">Seus dados (só neste aparelho)</string>
+    <string name="backup">Fazer backup</string>
+    <string name="backup_sub">Favoritos, playlists, ajustes por música e cifras próprias</string>
+    <string name="restore_backup">Restaurar backup</string>
+    <string name="restore_backup_sub">Junta com o que já existe</string>
+    <string name="offline_sheets">Cifras salvas para offline</string>
+    <string name="clear_history">Limpar histórico</string>
+    <string name="clear_history_sub">Lista de abertas recentemente</string>
+    <string name="about">Sobre</string>
+    <string name="about_body">Pestana 0.1 · código aberto (MIT).\nAs cifras pertencem aos seus autores e sites de origem; o app só as exibe para uso pessoal.</string>
+    <string name="theme_system">Do sistema</string>
+    <string name="theme_sample_lyric">"Quando eu "</string>
+    <string name="toast_backup_saved">Backup salvo</string>
+    <string name="toast_backup_failed">Não consegui salvar o backup</string>
+    <string name="toast_invalid_file">Arquivo inválido</string>
+    <string name="toast_cache_cleared">Cache apagado</string>
+    <string name="toast_history_cleared">Histórico limpo</string>
+    <string name="toast_already_downloading">Já estou baixando outras cifras</string>
+    <string name="toast_all_offline">Tudo já está salvo para usar offline</string>
+
+    <!-- Reading themes and colours -->
+    <string name="theme_dark">Escuro</string>
+    <string name="theme_light">Claro</string>
+    <string name="theme_sepia">Sépia (Kindle)</string>
+    <string name="theme_paper">Papel (E-ink)</string>
+    <string name="theme_night">Noturno (luz quente)</string>
+    <string name="theme_amoled">Preto (AMOLED)</string>
+    <string name="theme_contrast">Alto contraste</string>
+    <string name="color_from_theme">Do tema</string>
+    <string name="color_orange">Laranja</string>
+    <string name="color_blue">Azul</string>
+    <string name="color_red">Vermelho</string>
+    <string name="color_green">Verde</string>
+    <string name="color_purple">Roxo</string>
+    <string name="color_max_contrast">Contraste máximo</string>
+    <string name="color_soft_gray">Cinza suave</string>
+    <string name="color_night_blue">Azul-noite</string>
+    <string name="color_sepia">Sépia</string>
+    <string name="color_moss_green">Verde-musgo</string>
+
+    <!-- Errors shown to the user -->
+    <string name="error_search_unavailable">Busca indisponível (%1$d)</string>
+    <string name="error_ug_search_unavailable">Busca do Ultimate Guitar indisponível (%1$d)</string>
+    <string name="error_no_such_version">A música não tem essa versão.</string>
+    <string name="error_open_sheet">Não consegui abrir a cifra. Verifique a conexão.</string>
+    <string name="error_no_sheet_on_page">A página não tem cifra para violão/guitarra.</string>
+    <string name="error_open_link">Não consegui abrir o link. Verifique a conexão.</string>
+    <string name="error_no_songs_on_page">Não achei músicas nem playlists nessa página. A playlist é pública?</string>
+    <string name="error_not_backup">Arquivo não é um backup do Pestana</string>
+
+    <string name="delete_selected_playlist_q">Apagar a playlist selecionada?</string>
+    <string name="remove_selected_song_q">Remover a música selecionada?</string>
+
+    <!-- Counts -->
+    <plurals name="songs_count">
+        <item quantity="one">%d música</item>
+        <item quantity="many">%d músicas</item>
+        <item quantity="other">%d músicas</item>
+    </plurals>
+    <plurals name="albums_count">
+        <item quantity="one">%d álbum</item>
+        <item quantity="many">%d álbuns</item>
+        <item quantity="other">%d álbuns</item>
+    </plurals>
+    <plurals name="playlists_selected">
+        <item quantity="one">%d playlist selecionada</item>
+        <item quantity="many">%d playlists selecionadas</item>
+        <item quantity="other">%d playlists selecionadas</item>
+    </plurals>
+    <plurals name="songs_selected">
+        <item quantity="one">%d música selecionada</item>
+        <item quantity="many">%d músicas selecionadas</item>
+        <item quantity="other">%d músicas selecionadas</item>
+    </plurals>
+    <plurals name="delete_selected_playlists_q">
+        <item quantity="one">Apagar %d playlist selecionada?</item>
+        <item quantity="many">Apagar as %d playlists selecionadas?</item>
+        <item quantity="other">Apagar as %d playlists selecionadas?</item>
+    </plurals>
+    <plurals name="remove_selected_songs_q">
+        <item quantity="one">Remover %d música selecionada?</item>
+        <item quantity="many">Remover as %d músicas selecionadas?</item>
+        <item quantity="other">Remover as %d músicas selecionadas?</item>
+    </plurals>
+    <plurals name="toast_songs_added_to">
+        <item quantity="one">%1$d música adicionada a %2$s</item>
+        <item quantity="many">%1$d músicas adicionadas a %2$s</item>
+        <item quantity="other">%1$d músicas adicionadas a %2$s</item>
+    </plurals>
+    <plurals name="toast_added_to_some_already">
+        <item quantity="one">%1$d adicionada a %2$s (%3$d já estavam)</item>
+        <item quantity="many">%1$d adicionadas a %2$s (%3$d já estavam)</item>
+        <item quantity="other">%1$d adicionadas a %2$s (%3$d já estavam)</item>
+    </plurals>
+    <plurals name="toast_saved_offline">
+        <item quantity="one">%d cifra salva para offline</item>
+        <item quantity="many">%d cifras salvas para offline</item>
+        <item quantity="other">%d cifras salvas para offline</item>
+    </plurals>
+    <plurals name="toast_saved_offline_partial">
+        <item quantity="one">%1$d de %2$d cifra salva (algumas falharam)</item>
+        <item quantity="many">%1$d de %2$d cifras salvas (algumas falharam)</item>
+        <item quantity="other">%1$d de %2$d cifras salvas (algumas falharam)</item>
+    </plurals>
+    <plurals name="playlists_imported">
+        <item quantity="one">%d playlist importada</item>
+        <item quantity="many">%d playlists importadas</item>
+        <item quantity="other">%d playlists importadas</item>
+    </plurals>
+    <plurals name="playlists_in_profile">
+        <item quantity="one">%d playlist neste perfil</item>
+        <item quantity="many">%d playlists neste perfil</item>
+        <item quantity="other">%d playlists neste perfil</item>
+    </plurals>
+    <plurals name="import_n_songs">
+        <item quantity="one">Importar %d música</item>
+        <item quantity="many">Importar %d músicas</item>
+        <item quantity="other">Importar %d músicas</item>
+    </plurals>
+    <plurals name="import_n_playlists">
+        <item quantity="one">Importar %d playlist</item>
+        <item quantity="many">Importar %d playlists</item>
+        <item quantity="other">Importar %d playlists</item>
+    </plurals>
+    <plurals name="toast_backup_restored">
+        <item quantity="one">Backup restaurado (%d item)</item>
+        <item quantity="many">Backup restaurado (%d itens)</item>
+        <item quantity="other">Backup restaurado (%d itens)</item>
+    </plurals>
+    <plurals name="offline_sheets_sub">
+        <item quantity="one">%d cifra: favoritas, de playlists, de álbuns favoritos e as 10 últimas abertas · toque para apagar</item>
+        <item quantity="many">%d cifras: favoritas, de playlists, de álbuns favoritos e as 10 últimas abertas · toque para apagar</item>
+        <item quantity="other">%d cifras: favoritas, de playlists, de álbuns favoritos e as 10 últimas abertas · toque para apagar</item>
+    </plurals>
+    <string name="tuning_e_standard">E (padrão)</string>
+</resources>

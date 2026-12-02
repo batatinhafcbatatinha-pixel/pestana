@@ -41,6 +41,11 @@ pub extern "C" fn pestana_artist_page(html: *const c_char, url: *const c_char) -
 }
 
 #[no_mangle]
+pub extern "C" fn pestana_ug_search(html: *const c_char) -> *mut c_char {
+    give(crate::html::ug_search(&read(html)))
+}
+
+#[no_mangle]
 #[allow(clippy::too_many_arguments)]
 pub extern "C" fn pestana_render(
     text: *const c_char,
@@ -71,6 +76,17 @@ pub extern "C" fn pestana_chord_shape(name: *const c_char) -> *mut c_char {
 #[no_mangle]
 pub extern "C" fn pestana_bass_shape(name: *const c_char) -> *mut c_char {
     give(crate::shapes::bass_shape_json(&read(name)))
+}
+
+#[no_mangle]
+pub extern "C" fn pestana_instrument_shape(name: *const c_char, instrument: *const c_char) -> *mut c_char {
+    give(crate::shapes::instrument_shape_json(&read(name), &read(instrument)))
+}
+
+/// Semitones a tuning sits from standard when every string moves alike (-1 for Eb), else 0.
+#[no_mangle]
+pub extern "C" fn pestana_tuning_offset(tuning: *const c_char) -> i32 {
+    crate::chord::tuning_offset(&read(tuning))
 }
 
 #[no_mangle]

@@ -257,10 +257,74 @@ fn ultimate_guitar(html: &str) -> Option<String> {
     j.key("key").string(if Chord::parse(&key).is_some() { &key } else { "" });
     j.key("capo").int(capo);
     j.key("tuning").string(if tuning == "E A D G B E" { "" } else { &tuning });
+    j.key("version").string(ug_version_name(html));
     j.key("text").string(text.trim_matches('\n'));
     j.key("versions").begin_array();
     j.end_array();
     Some(j.finish())
+}
+
+/// What an Ultimate Guitar page is next to the song's chords: "Tab" or
+/// "Baixo"; empty for a chord sheet.
+fn ug_version_name(html: &str) -> &'static str {
+    let store = ug_store(html);
+    let kind = store.as_ref().and_then(|s| s.get("store")?.get("page")?.get("data")?.get("tab")?.get("type"));
+    match kind.map(|k| k.str()) {
+        Some("Tabs") => "Tab",
+        Some("Bass Tabs") => "Baixo",
+        _ => "",
+    }
+}
+
+/// Ultimate Guitar's embedded data store, parsed.
+fn ug_store(html: &str) -> Option<crate::json::Value> {
+    let i = html.find("js-store")?;
+    let rest = &html[i..];
+    let start = rest.find("data-content=\"")? + "data-content=\"".len();
+    let end = rest[start..].find('"')?;
+    crate::json::parse(&decode_entities(&rest[start..start + end]))
+}
+
+/// Ultimate Guitar's search page ("search.php?search_type=title&value=..."):
+/// the sheets anyone can read, as {results:[{title, artist, kind, version,
+/// url, rating100, votes}]}, in the site's order. `kind` is "chords", "tab" or
+/// "bass"; official, Pro, video and other kinds need the site's own player
+/// or a subscription, so they are left out.
+pub fn ug_search(html: &str) -> String {
+    let mut j = Json::object();
+    j.key("results").begin_array();
+    let store = ug_store(html);
+    let results = store
+        .as_ref()
+        .and_then(|s| s.get("store")?.get("page")?.get("data")?.get("results"))
+        .map(|r| r.items())
+        .unwrap_or(&[]);
+    for r in results {
+        let kind = match r.get("type").map(|t| t.str()) {
+            Some("Chords") => "chords",
+            Some("Tabs") => "tab",
+            Some("Bass Tabs") => "bass",
+            _ => continue,
+        };
+        let url = r.get("tab_url").map(|u| u.str()).unwrap_or("");
+        let public = r.get("tab_access_type").is_none_or(|a| a.str().is_empty() || a.str() == "public");
+        if !public || !url.starts_with("https://tabs.ultimate-guitar.com/tab/") {
+            continue;
+        }
+        let field = |k: &str| r.get(k).map(|v| v.str().trim().to_string()).unwrap_or_default();
+        j.begin_object();
+        j.key("title").string(&field("song_name"));
+        j.key("artist").string(&field("artist_name"));
+        j.key("kind").string(kind);
+        j.key("version").int(r.get("version").map_or(1, |v| v.num() as i64).max(1));
+        j.key("url").string(url);
+        // Stars in hundredths (477 = 4.77): the writer has no floats, and two decimals are plenty.
+        j.key("rating100").int(r.get("rating").map_or(0, |v| (v.num() * 100.0).round() as i64));
+        j.key("votes").int(r.get("votes").map_or(0, |v| v.num() as i64));
+        j.end_object();
+    }
+    j.end_array();
+    j.finish()
 }
 
 pub fn extract(html: &str, page_url: &str) -> String {
@@ -740,6 +804,34 @@ mod tests {
         assert!(j.contains(r#""tuning":"""#), "{j}");
         assert!(j.contains("Em7          G\\nToday is gonna be the day é"), "{j}");
         assert!(j.contains("e|--3--|") && !j.contains("[ch]") && !j.contains("[tab]"), "{j}");
+        assert!(j.contains(r#""version":"""#), "{j}");
+        // A bass tab says so, and the app titles it "Wonderwall (Baixo)".
+        let bass = page.replace("&quot;song_name&quot;", "&quot;type&quot;:&quot;Bass Tabs&quot;,&quot;song_name&quot;");
+        let j = extract(&bass, "https://tabs.ultimate-guitar.com/tab/oasis/wonderwall-bass-1");
+        assert!(j.contains(r#""version":"Baixo""#), "{j}");
+    }
+
+    #[test]
+    fn ultimate_guitar_search() {
+        let json = r#"{"store":{"page":{"data":{"results":[
+{"type":null,"song_name":"Wonderwall","artist_name":"Oasis","tab_url":"https://www.ultimate-guitar.com/pro/?tab_id=1","marketing_type":"TabPro"},
+{"type":"Chords","song_name":"Wonderwall","artist_name":"Oasis","tab_url":"https://tabs.ultimate-guitar.com/tab/oasis/wonderwall-chords-27596","rating":4.77197,"votes":232,"version":1,"tab_access_type":"public"},
+{"type":"Tabs","song_name":"Wonderwall ","artist_name":"Oasis","tab_url":"https://tabs.ultimate-guitar.com/tab/oasis/wonderwall-tabs-1","rating":0,"votes":0,"version":2,"tab_access_type":"public"},
+{"type":"Bass Tabs","song_name":"Wonderwall","artist_name":"Oasis","tab_url":"https://tabs.ultimate-guitar.com/tab/oasis/wonderwall-bass-2","rating":4.5,"votes":3,"version":1},
+{"type":"Official","song_name":"Wonderwall","artist_name":"Oasis","tab_url":"https://tabs.ultimate-guitar.com/tab/oasis/wonderwall-official-3","tab_access_type":"public"},
+{"type":"Chords","song_name":"Wonderwall","artist_name":"Oasis","tab_url":"https://tabs.ultimate-guitar.com/tab/oasis/wonderwall-chords-4","tab_access_type":"pro"}
+]}}}}"#;
+        let page = format!(r#"<div class="js-store" data-content="{}"></div>"#, json.replace('"', "&quot;"));
+        let j = ug_search(&page);
+        assert_eq!(
+            j,
+            concat!(
+                r#"{"results":[{"title":"Wonderwall","artist":"Oasis","kind":"chords","version":1,"url":"https://tabs.ultimate-guitar.com/tab/oasis/wonderwall-chords-27596","rating100":477,"votes":232},"#,
+                r#"{"title":"Wonderwall","artist":"Oasis","kind":"tab","version":2,"url":"https://tabs.ultimate-guitar.com/tab/oasis/wonderwall-tabs-1","rating100":0,"votes":0},"#,
+                r#"{"title":"Wonderwall","artist":"Oasis","kind":"bass","version":1,"url":"https://tabs.ultimate-guitar.com/tab/oasis/wonderwall-bass-2","rating100":450,"votes":3}]}"#
+            )
+        );
+        assert_eq!(ug_search("<html>nothing</html>"), r#"{"results":[]}"#);
     }
 
     #[test]

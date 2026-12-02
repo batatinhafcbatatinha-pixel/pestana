@@ -53,6 +53,10 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.pluralStringResource
+import androidx.compose.ui.res.stringResource
+import io.github.batatinha.pestana.R
 import io.github.batatinha.pestana.AppState
 import io.github.batatinha.pestana.Screen
 import io.github.batatinha.pestana.SongRef
@@ -99,10 +103,10 @@ private fun BottomNav(state: AppState) {
     Column(Modifier.background(t.bg).navigationBarsPadding()) {
         HorizontalDivider(color = t.line, thickness = 0.5.dp)
         Row(Modifier.fillMaxWidth().height(60.dp), verticalAlignment = Alignment.CenterVertically) {
-            NavItem(state, Screen.Home, Ic.Search, "Buscar")
-            NavItem(state, Screen.Library, Ic.Library, "Biblioteca")
-            NavItem(state, Screen.Tuner, Ic.Tuner, "Afinador")
-            NavItem(state, Screen.Metronome, Ic.Metronome, "Metrônomo")
+            NavItem(state, Screen.Home, Ic.Search, stringResource(R.string.nav_search))
+            NavItem(state, Screen.Library, Ic.Library, stringResource(R.string.nav_library))
+            NavItem(state, Screen.Tuner, Ic.Tuner, stringResource(R.string.nav_tuner))
+            NavItem(state, Screen.Metronome, Ic.Metronome, stringResource(R.string.nav_metronome))
         }
     }
 }
@@ -156,7 +160,7 @@ fun TopBar(
         verticalAlignment = Alignment.CenterVertically,
     ) {
         if (onBack != null) {
-            IconButton(onClick = onBack) { Icon(Ic.Back, "Voltar", tint = t.text) }
+            IconButton(onClick = onBack) { Icon(Ic.Back, stringResource(R.string.action_back), tint = t.text) }
         } else {
             Spacer(Modifier.width(12.dp))
         }
@@ -266,7 +270,7 @@ fun SongRow(state: AppState, s: SongRef, queue: List<SongRef> = emptyList(), tra
 fun FavButton(on: Boolean, onToggle: () -> Unit) {
     val t = LocalReading.current
     IconButton(onClick = onToggle) {
-        Icon(if (on) Ic.HeartFilled else Ic.Heart, if (on) "Remover dos favoritos" else "Favoritar", tint = if (on) t.chord else t.muted)
+        Icon(if (on) Ic.HeartFilled else Ic.Heart, stringResource(if (on) R.string.action_unfavorite else R.string.action_favorite), tint = if (on) t.chord else t.muted)
     }
 }
 
@@ -303,6 +307,7 @@ fun AddToPlaylistDialog(state: AppState, song: SongRef, onDismiss: () -> Unit) =
 @Composable
 fun AddToPlaylistDialog(state: AppState, songs: List<SongRef>, exclude: Long? = null, onDone: (Boolean) -> Unit) {
     val t = LocalReading.current
+    val res = LocalContext.current.resources
     val lists = remember(state.dataVersion, exclude) { state.db.playlists().filter { it.id != exclude } }
     // A song goes into a playlist only once: what a playlist already has is left out.
     val having = remember(state.dataVersion, songs) { state.db.playlistsHaving(songs.map { it.id }) }
@@ -315,28 +320,27 @@ fun AddToPlaylistDialog(state: AppState, songs: List<SongRef>, exclude: Long? = 
         state.changed()
         val already = songs.size - missing.size
         state.toast = when {
-            missing.size == 1 && already == 0 -> "Adicionada a $listName"
-            already == 0 -> "${missing.size} músicas adicionadas a $listName"
-            else -> "${missing.size} adicionadas a $listName ($already já estavam)"
+            missing.size == 1 && already == 0 -> res.getString(R.string.toast_added_to, listName)
+            already == 0 -> res.getQuantityString(R.plurals.toast_songs_added_to, missing.size, missing.size, listName)
+            else -> res.getQuantityString(R.plurals.toast_added_to_some_already, missing.size, missing.size, listName, already)
         }
         onDone(true)
     }
     AlertDialog(
         onDismissRequest = { onDone(false) },
         containerColor = t.surface,
-        title = { Text(if (creating) "Nova playlist" else "Adicionar à playlist", color = t.text) },
+        title = { Text(stringResource(if (creating) R.string.new_playlist else R.string.add_to_playlist), color = t.text) },
         text = {
             if (creating) {
-                OutlinedTextField(name, { name = it }, singleLine = true, placeholder = { Text("Nome (ex.: Ensaio sábado)") })
+                OutlinedTextField(name, { name = it }, singleLine = true, placeholder = { Text(stringResource(R.string.playlist_name_hint)) })
             } else {
                 LazyColumn {
                     items(lists, key = { it.id }) { p ->
                         val full = having[p.id].orEmpty().size >= songs.distinctBy { it.id }.size
                         val sub = when {
-                            full && songs.size == 1 -> "Já está nesta playlist"
-                            full -> "Já estão todas nesta playlist"
-                            p.count == 1 -> "1 música"
-                            else -> "${p.count} músicas"
+                            full && songs.size == 1 -> stringResource(R.string.already_in_playlist_one)
+                            full -> stringResource(R.string.already_in_playlist_all)
+                            else -> pluralStringResource(R.plurals.songs_count, p.count, p.count)
                         }
                         Box(Modifier.alpha(if (full) 0.45f else 1f)) {
                             ListRow(p.name, sub, leading = { Monogram(p.name, if (full) Ic.Check else Ic.Playlist, round = false) }) {
@@ -351,12 +355,12 @@ fun AddToPlaylistDialog(state: AppState, songs: List<SongRef>, exclude: Long? = 
             if (creating) {
                 TextButton(enabled = name.isNotBlank(), onClick = {
                     add(state.db.createPlaylist(name.trim()), name.trim())
-                }) { Text("Criar e adicionar") }
+                }) { Text(stringResource(R.string.create_and_add)) }
             } else {
-                TextButton(onClick = { creating = true }) { Text("Nova playlist") }
+                TextButton(onClick = { creating = true }) { Text(stringResource(R.string.new_playlist)) }
             }
         },
-        dismissButton = { TextButton(onClick = { onDone(false) }) { Text("Cancelar") } },
+        dismissButton = { TextButton(onClick = { onDone(false) }) { Text(stringResource(R.string.cancel)) } },
     )
 }
 

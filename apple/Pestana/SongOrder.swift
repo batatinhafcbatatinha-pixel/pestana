@@ -8,11 +8,11 @@ enum SongSort: Int, CaseIterable {
     var label: String {
         switch self {
         case .manual: return ""
-        case .played: return "Tocadas por último"
-        case .release: return "Lançamento"
-        case .title: return "A–Z"
-        case .artist: return "Artista"
-        case .album: return "Álbum"
+        case .played: return String(localized: "Tocadas por último")
+        case .release: return String(localized: "Lançamento")
+        case .title: return String(localized: "A–Z")
+        case .artist: return String(localized: "Artista")
+        case .album: return String(localized: "Álbum")
         }
     }
 }
@@ -260,14 +260,14 @@ struct SongOrderBar: View {
                         Toggle("Com capotraste", isOn: $order.onlyCapo)
                         if !tunings.isEmpty {
                             Divider()
-                            tuningToggle("Afinação padrão", "", wanted)
+                            tuningToggle(String(localized: "Afinação padrão"), "", wanted)
                             ForEach(tunings, id: \.self) { tn in tuningToggle(tn, tn, wanted) }
                         }
                         if count > 0 {
                             Divider()
                             Button("Limpar filtros") { order.clearFilters() }
                         }
-                    } label: { chip(count == 0 ? "Filtros" : "Filtros · \(count)", selected: count > 0) }
+                    } label: { chip(count == 0 ? String(localized: "Filtros") : String(localized: "Filtros · \(count)"), selected: count > 0) }
                         .buttonStyle(.plain)
                         #if os(macOS)
                         .menuStyle(.borderlessButton)

@@ -1,0 +1,3 @@
+/* InfoPlist.strings (Polish) */
+
+"NSMicrophoneUsageDescription" = "Tuner słucha twojego instrumentu. Dźwięk jest analizowany tylko na urządzeniu; nic nie jest nagrywane ani wysyłane.";

@@ -9,9 +9,10 @@ struct LibraryView: View {
     @State private var newName = ""
     /// The playlist whose deletion is being confirmed (held, then "Apagar playlist").
     @State private var deletingList: Playlist?
-    @StateObject private var favOrder = SongOrder(key: "favs", firstLabel: "Ordem padrão")
+    @StateObject private var favOrder = SongOrder(key: "favs", firstLabel: String(localized: "Ordem padrão"))
 
-    private let tabs = ["Playlists", "Músicas", "Artistas", "Álbuns", "Minhas cifras"]
+    private let tabs = [String(localized: "Playlists"), String(localized: "Músicas"), String(localized: "Artistas"),
+                        String(localized: "Álbuns"), String(localized: "Minhas cifras")]
 
     var body: some View {
         let _ = model.version
@@ -24,12 +25,13 @@ struct LibraryView: View {
             switch tab {
             case 0:
                 let lists = model.store.playlists()
-                if lists.isEmpty { EmptyStateView(title: "Nenhuma playlist", message: "Crie listas para ensaios, shows ou estudo.").rowBackground(t) }
+                if lists.isEmpty { EmptyStateView(title: String(localized: "Nenhuma playlist"), message: String(localized: "Crie listas para ensaios, shows ou estudo.")).rowBackground(t) }
                 ForEach(lists) { p in
                     NavigationLink(value: Route.playlist(p.id, p.name)) {
                         HStack(spacing: 14) {
                             Thumb(text: p.name, symbol: "music.note.list", round: false)
-                            Row(title: p.name, subtitle: p.count == 1 ? "1 música" : "\(p.count) músicas")
+                            // "%lld músicas" is a plural in Localizable.stringsdict ("1 música").
+                            Row(title: p.name, subtitle: String(localized: "\(p.count) músicas"))
                         }
                     }
                     // Holding a playlist offers to delete it.
@@ -42,17 +44,17 @@ struct LibraryView: View {
                 let all = model.store.favs("song").map { SongRef(id: $0.id, title: $0.title, artist: $0.sub) }
                 let songs = favOrder.shown(all)
                 if all.isEmpty {
-                    EmptyStateView(title: "Nenhuma música favorita", message: "Toque no coração ao abrir uma cifra.").rowBackground(t)
+                    EmptyStateView(title: String(localized: "Nenhuma música favorita"), message: String(localized: "Toque no coração ao abrir uma cifra.")).rowBackground(t)
                 } else {
                     SongOrderBar(order: favOrder, songs: all).rowBackground(t)
                     if songs.isEmpty {
-                        EmptyStateView(title: "Nenhuma música com esses filtros", message: "Os filtros olham as cifras salvas no aparelho.").rowBackground(t)
+                        EmptyStateView(title: String(localized: "Nenhuma música com esses filtros"), message: String(localized: "Os filtros olham as cifras salvas no aparelho.")).rowBackground(t)
                     }
                 }
                 ForEach(songs) { SongRowLink(song: $0, queue: songs, subtitle: favOrder.subtitle($0)).rowBackground(t) }
             case 2:
                 let artists = model.store.favs("artist")
-                if artists.isEmpty { EmptyStateView(title: "Nenhum artista favorito", message: "Favorite artistas pela busca.").rowBackground(t) }
+                if artists.isEmpty { EmptyStateView(title: String(localized: "Nenhum artista favorito"), message: String(localized: "Favorite artistas pela busca.")).rowBackground(t) }
                 ForEach(artists, id: \.id) { a in
                     NavigationLink(value: Route.artist(ArtistRef(slug: a.id, name: a.title))) {
                         HStack(spacing: 14) { Thumb(text: a.title, url: images.artist(a.id)); Row(title: a.title) }
@@ -60,7 +62,7 @@ struct LibraryView: View {
                 }
             case 3:
                 let albums = model.store.favs("album")
-                if albums.isEmpty { EmptyStateView(title: "Nenhum álbum favorito", message: "Favorite álbuns pela busca ou na página do artista.").rowBackground(t) }
+                if albums.isEmpty { EmptyStateView(title: String(localized: "Nenhum álbum favorito"), message: String(localized: "Favorite álbuns pela busca ou na página do artista.")).rowBackground(t) }
                 ForEach(albums, id: \.id) { a in
                     let parts = a.id.split(separator: "/").map(String.init)
                     NavigationLink(value: Route.album(AlbumRef(slug: parts.count > 1 ? parts[1] : "", name: a.title, artist: a.sub, artistSlug: parts.first ?? "", year: a.extra))) {
@@ -72,7 +74,7 @@ struct LibraryView: View {
                 }
             default:
                 let local = model.store.localSongs()
-                if local.isEmpty { EmptyStateView(title: "Nenhuma cifra própria", message: "Importe colando o texto de uma cifra ou um link.").rowBackground(t) }
+                if local.isEmpty { EmptyStateView(title: String(localized: "Nenhuma cifra própria"), message: String(localized: "Importe colando o texto de uma cifra ou um link.")).rowBackground(t) }
                 ForEach(local) { SongRowLink(song: $0, queue: local).rowBackground(t) }
             }
         }
@@ -128,7 +130,7 @@ struct PlaylistView: View {
     init(id: Int64, name: String) {
         self.id = id
         _name = State(initialValue: name)
-        _order = StateObject(wrappedValue: SongOrder(key: "playlist\(id)", firstLabel: "Ordem da lista"))
+        _order = StateObject(wrappedValue: SongOrder(key: "playlist\(id)", firstLabel: String(localized: "Ordem da lista")))
     }
 
     var body: some View {
@@ -139,10 +141,10 @@ struct PlaylistView: View {
             if !songs.isEmpty {
                 SongOrderBar(order: order, songs: songs).rowBackground(t)
                 if shown.isEmpty {
-                    EmptyStateView(title: "Nenhuma música com esses filtros", message: "Os filtros olham as cifras salvas no aparelho.").rowBackground(t)
+                    EmptyStateView(title: String(localized: "Nenhuma música com esses filtros"), message: String(localized: "Os filtros olham as cifras salvas no aparelho.")).rowBackground(t)
                 }
             } else {
-                EmptyStateView(title: "Playlist vazia", message: "Abra uma cifra e use ⋯ › Adicionar à playlist.").rowBackground(t)
+                EmptyStateView(title: String(localized: "Playlist vazia"), message: String(localized: "Abra uma cifra e use ⋯ › Adicionar à playlist.")).rowBackground(t)
             }
             ForEach(shown) { s in
                 if selecting {
@@ -177,7 +179,8 @@ struct PlaylistView: View {
             } : nil)
         }
         .themedList(t)
-        .navigationTitle(selecting ? (picked.count == 1 ? "1 música selecionada" : "\(picked.count) músicas selecionadas") : name)
+        // "%lld músicas selecionadas" is a plural in Localizable.stringsdict ("1 música selecionada").
+        .navigationTitle(selecting ? String(localized: "\(picked.count) músicas selecionadas") : name)
         .toolbar {
             if selecting {
                 ToolbarItem(placement: .cancellationAction) {
@@ -202,7 +205,8 @@ struct PlaylistView: View {
             AddToPlaylistSheet(songs: songs.filter { picked.contains($0.id) }, exclude: id) { selecting = false; picked = [] }
         }
         .confirmationDialog(
-            picked.count == 1 ? "Remover a música selecionada desta playlist?" : "Remover as \(picked.count) músicas selecionadas desta playlist?",
+            picked.count == 1 ? String(localized: "Remover a música selecionada desta playlist?")
+                              : String(localized: "Remover as \(picked.count) músicas selecionadas desta playlist?"),
             isPresented: $removingPicked, titleVisibility: .visible
         ) {
             Button("Remover", role: .destructive) {
@@ -278,8 +282,8 @@ struct AddToPlaylistSheet: View {
                         let full = has.count >= wanted
                         Button { add(to: p.id, named: p.name, having: has) } label: {
                             HStack {
-                                Row(title: p.name, subtitle: full ? (songs.count == 1 ? "Já está nesta playlist" : "Já estão todas nesta playlist")
-                                                                  : (p.count == 1 ? "1 música" : "\(p.count) músicas"))
+                                Row(title: p.name, subtitle: full ? (songs.count == 1 ? String(localized: "Já está nesta playlist") : String(localized: "Já estão todas nesta playlist"))
+                                                                  : String(localized: "\(p.count) músicas"))
                                 if full { Spacer(); Image(systemName: "checkmark").foregroundColor(t.muted) }
                             }
                         }
@@ -300,11 +304,11 @@ struct AddToPlaylistSheet: View {
         model.changed()
         let already = songs.count - missing.count
         if already > 0 {
-            model.say("\(missing.count) adicionadas a \(listName) (\(already) já estavam)")
+            model.say(String(localized: "\(missing.count) adicionadas a \(listName) (\(already) já estavam)"))
         } else if missing.count == 1 {
-            model.say("Adicionada a \(listName)")
+            model.say(String(localized: "Adicionada a \(listName)"))
         } else {
-            model.say("\(missing.count) músicas adicionadas a \(listName)")
+            model.say(String(localized: "\(missing.count) músicas adicionadas a \(listName)"))
         }
         onAdded()
         dismiss()
@@ -348,7 +352,7 @@ struct ImportView: View {
                     .frame(minHeight: 260)
                 Button("Salvar e abrir") {
                     let id = model.store.nextLocalId()
-                    let s = Sheet(url: "local:\(id)", songId: id, title: title.isEmpty ? "Sem título" : title, artist: artist,
+                    let s = Sheet(url: "local:\(id)", songId: id, title: title.isEmpty ? String(localized: "Sem título") : title, artist: artist,
                                   key: key, capo: 0, tuning: "", text: text, versions: [])
                     model.store.saveSheet(s)
                     model.changed()
@@ -372,7 +376,7 @@ struct ImportView: View {
 
     private func fetchLink() {
         let l = link.trimmingCharacters(in: .whitespaces)
-        guard l.hasPrefix("http") else { error = "Cole um link começando com http"; return }
+        guard l.hasPrefix("http") else { error = String(localized: "Cole um link começando com http"); return }
         if Source.isPlaylistLink(l) { playlistLink = l; showPlaylist = true; return }
         busy = true
         error = nil
@@ -381,7 +385,7 @@ struct ImportView: View {
                 let ref = SongRef.fromLink(l, title: "", artist: "")
                 let s = try await Source.fetchSheet(l, songId: ref.id, title: "", artist: "")
                 model.store.saveSheet(s)
-                openedSong = SongRef.fromLink(l, title: s.title.isEmpty ? "Sem título" : s.title, artist: s.artist)
+                openedSong = SongRef.fromLink(l, title: s.title.isEmpty ? String(localized: "Sem título") : s.title, artist: s.artist)
                 showSong = true
             } catch {
                 self.error = error.localizedDescription
@@ -422,12 +426,12 @@ struct ImportPlaylistView: View {
                     Toggle("Baixar cifras para usar offline", isOn: $offline)
                 }
                 if !p.songs.isEmpty {
-                    Section("\(p.songs.count) músicas") {
+                    Section(String(localized: "\(p.songs.count) músicas")) {
                         TextField("Nome da playlist", text: $name)
                         ForEach(p.songs) { s in HStack(spacing: 12) { SongThumb(song: s, size: 34); Row(title: s.title, subtitle: s.artist) } }
                     }
                 } else {
-                    Section("\(p.playlists.count) playlists neste perfil") {
+                    Section(String(localized: "\(p.playlists.count) playlists neste perfil")) {
                         ForEach(p.playlists, id: \.url) { pl in
                             Toggle(pl.label, isOn: Binding(
                                 get: { picked.contains(pl.url) },
@@ -437,7 +441,7 @@ struct ImportPlaylistView: View {
                     }
                 }
                 Section {
-                    Button(p.songs.isEmpty ? "Importar \(picked.count) playlists" : "Importar \(p.songs.count) músicas") { importAll() }
+                    Button(p.songs.isEmpty ? String(localized: "Importar \(picked.count) playlists") : String(localized: "Importar \(p.songs.count) músicas")) { importAll() }
                         .disabled(busy || (p.songs.isEmpty && picked.isEmpty))
                 }
             }
@@ -453,15 +457,15 @@ struct ImportPlaylistView: View {
 
     private func read() {
         let l = link.trimmingCharacters(in: .whitespaces)
-        guard l.hasPrefix("http") else { status = "Cole o link da playlist ou do perfil"; return }
+        guard l.hasPrefix("http") else { status = String(localized: "Cole o link da playlist ou do perfil"); return }
         busy = true
-        status = "Lendo a página…"
+        status = String(localized: "Lendo a página…")
         page = nil
         Task {
             do {
                 let p = try await Source.readPlaylistPage(l)
                 page = p
-                name = p.title.isEmpty ? "Playlist importada" : p.title
+                name = p.title.isEmpty ? String(localized: "Playlist importada") : p.title
                 picked = Set(p.playlists.map(\.url))
                 status = nil
             } catch {
@@ -477,13 +481,13 @@ struct ImportPlaylistView: View {
         Task {
             var all: [SongRef] = []
             if !p.songs.isEmpty {
-                let id = model.store.createPlaylist(name.isEmpty ? "Playlist importada" : name)
+                let id = model.store.createPlaylist(name.isEmpty ? String(localized: "Playlist importada") : name)
                 p.songs.forEach { model.store.addToPlaylist(id, $0) }
                 all = p.songs
             } else {
                 let chosen = p.playlists.filter { picked.contains($0.url) }
                 for (i, pl) in chosen.enumerated() {
-                    status = "Importando \(pl.label) (\(i + 1)/\(chosen.count))…"
+                    status = String(localized: "Importando \(pl.label) (\(i + 1)/\(chosen.count))…")
                     if let sub = try? await Source.readPlaylistPage(pl.url), !sub.songs.isEmpty {
                         let id = model.store.createPlaylist(pl.label)
                         sub.songs.forEach { model.store.addToPlaylist(id, $0) }
@@ -492,7 +496,7 @@ struct ImportPlaylistView: View {
                 }
             }
             model.changed()
-            model.say("Playlist importada")
+            model.say(String(localized: "Playlist importada"))
             if offline && !all.isEmpty { model.downloadForOffline(all) }
             busy = false
             dismiss()

@@ -10,10 +10,15 @@ void pestana_free_string(char *s);
 char *pestana_extract_page(const char *html, const char *url);
 char *pestana_playlist_links(const char *html, const char *url);
 char *pestana_artist_page(const char *html, const char *url);
+char *pestana_ug_search(const char *html);
 char *pestana_render(const char *text, const char *key, int32_t transpose, bool simplify,
                      int32_t view, bool show_tabs, int32_t accidentals, int32_t cols);
 char *pestana_chord_shape(const char *name);
 char *pestana_bass_shape(const char *name);
+/// instrument: "guitar", "bass", "ukulele" or "cavaquinho".
+char *pestana_instrument_shape(const char *name, const char *instrument);
+/// Semitones a tuning sits from standard when every string moves alike (-1 for Eb), else 0.
+int32_t pestana_tuning_offset(const char *tuning);
 
 PestanaDetector *pestana_detector_new(void);
 void pestana_detector_free(PestanaDetector *d);

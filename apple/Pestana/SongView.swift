@@ -16,6 +16,14 @@ private struct SheetSection: Hashable {
 
 private enum Panel { case none, key, text, more }
 
+/// The label of a version as shown. The labels this app gives versions
+/// ("Principal", "Solos", "Baixo"…) are saved (the song's last version, the
+/// sheet's versions) and compared as they are, so they are translated only
+/// here; the site's own names ("Versão 2") show as they come.
+private func versionTitle(_ label: String) -> String {
+    ["Principal", "Simplificada", "Solos", "Riffs", "Acústica", "Cifra", "Tab", "Baixo"].contains(label) ? loc(label) : label
+}
+
 private let sharpKeys = ["C", "C#", "D", "D#", "E", "F", "F#", "G", "G#", "A", "A#", "B"]
 private let flatKeys = ["C", "Db", "D", "Eb", "E", "F", "Gb", "G", "Ab", "A", "Bb", "B"]
 
@@ -74,29 +82,69 @@ struct SongView: View {
     @State private var current: SongRef?
     @State private var bassSheet: Sheet?
     @State private var bassMissing = false
+    /// An Ultimate Guitar song's other sheets were looked up (or need not be).
+    @State private var ugChecked = false
+    /// The same song on the other site, once looked for (nil: not there).
+    @State private var otherURL: String?
+    @State private var otherLooked = false
+    @State private var otherNote: String?
+    @State private var switching = false
 
     private var shown: SongRef { current ?? song }
 
     // MARK: derived
 
-    private var bass: Bool { settings.instrument == "bass" }
-    private var usingBass: Bool { bass && bassSheet != nil }
+    /// Bass is read only when the song has a bass version; ukulele and
+    /// cavaquinho, whenever the sheet has chords (their diagrams are worked out
+    /// here). Otherwise the sheet is read as a guitar one.
+    private var wantBass: Bool { settings.instrument == "bass" }
+    private var bass: Bool { wantBass && bassSheet != nil }
+    private var usingBass: Bool { bass }
+    private var instrument: String {
+        if bass { return "bass" }
+        if ["ukulele", "cavaquinho"].contains(settings.instrument) && flags?.hasChords != false { return settings.instrument }
+        return "guitar"
+    }
 
-    /// The sheet every tab derives from: Cifra Club's bass version
-    /// (<song>/tabs-baixo/) in bass mode, the main page otherwise.
+    /// Only what this song has: guitar, bass when it has a bass version,
+    /// ukulele and cavaquinho when the sheet has chords.
+    private var instrumentChoices: [(String, String)] {
+        instruments.filter { i in
+            switch i.0 {
+            case "bass": return bassSheet != nil
+            case "ukulele", "cavaquinho": return flags?.hasChords == true
+            default: return true
+            }
+        }
+    }
+
+    private var ownUg: Bool { Source.isUg(shown.url) }
+
+    /// Only the sites that have the song.
+    private var siteChoices: [(String, String)] {
+        var out: [(String, String)] = []
+        if !ownUg || otherURL != nil { out.append(("cifraclub", "Cifra Club")) }
+        if ownUg || otherURL != nil { out.append(("ug", "Ultimate Guitar")) }
+        return out
+    }
+
+    /// The sheet every tab derives from: the song's bass version in bass mode, the main page otherwise.
     private var base: Sheet? {
-        if !bass { return main }
-        if let b = bassSheet { return b }
-        return bassMissing ? main : nil
+        if !wantBass || bassMissing { return main }
+        return bassSheet
     }
 
     private static func isAcousticVersion(_ v: Version) -> Bool {
+        if Source.isOtherSite(v) { return false }
         let l = v.label.lowercased()
         return l.contains("acústic") || l.contains("acustic") || v.url.lowercased().contains("acustic")
     }
 
     private static func isBassVersion(_ v: Version) -> Bool {
-        v.label.lowercased().contains("baixo") || v.url.contains("baixo") || v.url.contains("bass")
+        // An Ultimate Guitar address names its kind ("-bass-718956"); the song's own name may say "bass" too.
+        if Source.isOtherSite(v) { return false }
+        if Source.isUg(v.url) { return Source.ugKind(v.url) == "bass" }
+        return v.label.lowercased().contains("baixo") || v.url.contains("baixo") || v.url.contains("bass")
     }
 
     private var sections: [SheetSection] {
@@ -110,7 +158,7 @@ struct SongView: View {
             if f.hasSolos { out.append(SheetSection(label: "Solos", url: m.url, view: 2)) }
             if f.hasRiffs { out.append(SheetSection(label: "Riffs", url: m.url, view: 3)) }
         }
-        for v in m.versions where !v.label.lowercased().contains("simplif") && !v.url.contains("simplificada") && !v.label.lowercased().contains("principal") && !SongView.isBassVersion(v) {
+        for v in m.versions where !v.label.lowercased().contains("simplif") && !v.url.contains("simplificada") && !v.label.lowercased().contains("principal") && !SongView.isBassVersion(v) && !Source.isOtherSite(v) {
             out.append(SheetSection(label: v.label.prefix(1).uppercased() + v.label.dropFirst(), url: v.url, view: 0))
         }
         return out
@@ -131,22 +179,57 @@ struct SongView: View {
 
     private var capo: Int { max(0, prefs.capo) }
 
+    /// The song's tuning as semitones from standard when every string moves
+    /// alike (Eb = -1); 0 when standard or not one of those.
+    private var songTuning: Int { Core.tuningOffset(main?.tuning ?? "") }
+    /// The tuning the player is in: the song's own unless another was chosen.
+    private var playTuning: Int { songTuning == 0 || prefs.tuning == 0 ? songTuning : prefs.tuning - 20 }
+    /// Semitones the chords move so they sound the same in the player's tuning (Eb song, D C G → Db B Gb in E).
+    private var tuningShift: Int { songTuning - playTuning }
+
+    private static func tuningName(_ offset: Int) -> String {
+        switch offset {
+        case 0: return String(localized: "E (padrão)")
+        case 1: return "F"
+        case -1: return "Eb"
+        case -2: return "D"
+        case -3: return "C#"
+        case -4: return "C"
+        case -5: return "B"
+        default: return "Bb"
+        }
+    }
+
+    private var tuningChoices: [(String, String)] {
+        Array(Set([0, -1, -2, -3, -4, -5, songTuning])).sorted(by: >).map { (String($0), SongView.tuningName($0)) }
+    }
+
     /// A bass version is mostly tablature: keep it visible there.
     private var showTabs: Bool { settings.showTabs || (usingBass && (section?.view ?? 0) == 0) }
 
     private var renderKey: String {
-        "\(source?.url ?? "")|\(source?.text.count ?? 0)|\(prefs.transpose - capo)|\(prefs.simplify || (derived && section?.simplified == true))|\(section?.view ?? 0)|\(derived)|\(showTabs)|\(settings.accidentals)|\(cols)"
+        "\(source?.url ?? "")|\(source?.text.count ?? 0)|\(prefs.transpose - capo + tuningShift)|\(prefs.simplify || (derived && section?.simplified == true))|\(section?.view ?? 0)|\(derived)|\(showTabs)|\(settings.accidentals)|\(cols)"
     }
 
     // MARK: body
 
     var body: some View {
         VStack(spacing: 0) {
+            // Where the sheet comes from and the instrument, for this sheet and the next ones.
+            HStack(spacing: 8) {
+                if !shown.isLocal, let m = main {
+                    SelectChip(options: siteChoices, value: Source.isUg(m.url) ? "ug" : "cifraclub") { settings.source = $0 }
+                }
+                SelectChip(options: instrumentChoices, value: instrument) { settings.instrument = $0 }
+                Spacer()
+                if switching { ProgressView().controlSize(.small) }
+            }
+            .padding(.horizontal, 16).padding(.top, 6)
             if sections.count > 1 {
                 ScrollView(.horizontal, showsIndicators: false) {
                     HStack(spacing: 8) {
                         ForEach(sections.indices, id: \.self) { i in
-                            Pill(text: sections[i].label, selected: i == selected) {
+                            Pill(text: versionTitle(sections[i].label), selected: i == selected) {
                                 selected = i
                                 picked = true
                                 prefs.section = i == 0 ? "" : sections[i].label
@@ -184,8 +267,17 @@ struct SongView: View {
                 }
             }
         }
-        .task(id: shown.id) { await load(force: false) }
-        .task(id: "\(main?.url ?? "")|\(bass)") { await loadBass() }
+        .task(id: "\(shown.id)|\(settings.source)") { await load(force: false) }
+        // Reading the song's own site: look for it on the other one too, to offer it.
+        .task(id: main?.url) {
+            if let m = main, m.url == shown.url { await lookOther(title: m.title, artist: m.artist) }
+        }
+        // Found only once its own page told the song's name: read it on the chosen site now.
+        .task(id: otherURL) {
+            if otherURL != nil, ownUg != (settings.source == "ug"), main?.url == shown.url, otherNote == nil { await load(force: false) }
+        }
+        .task(id: main?.url) { await findUgVersions() }
+        .task(id: "\(main?.url ?? "")|\(ugChecked)") { await loadBass() }
         .task(id: "\(main?.url ?? "")|\(main?.versions.count ?? 0)") { await findAcoustic() }
         .onChange(of: bass) { _ in selected = 0; restoreSection() }
         // The versions show up one by one (solos and riffs once read, the acoustic one once found).
@@ -205,7 +297,7 @@ struct SongView: View {
         }
         .sheet(item: Binding(get: { chordPopup.map { ChordName(name: $0) } }, set: { chordPopup = $0?.name })) { c in
             VStack(spacing: 12) {
-                ChordDiagramView(name: c.name, width: 170, leftHanded: settings.leftHanded, bass: settings.instrument == "bass")
+                ChordDiagramView(name: c.name, width: 170, leftHanded: settings.leftHanded, instrument: instrument)
                 Button("Fechar") { chordPopup = nil }
             }
             .padding(28)
@@ -219,7 +311,7 @@ struct SongView: View {
         if main == nil {
             if let error {
                 VStack(spacing: 12) {
-                    EmptyStateView(title: "Não deu para abrir", message: error)
+                    EmptyStateView(title: String(localized: "Não deu para abrir"), message: error)
                     Button("Tentar de novo") { Task { await load(force: true) } }
                 }
             } else {
@@ -240,15 +332,14 @@ struct SongView: View {
                             .id(-4)
                         }
                         infoLine.id(-3)
-                        if bass && bassMissing {
-                            Text("Esta cifra não tem versão para baixo no site. Mostrando a cifra com diagramas de baixo.")
-                                .font(.caption).foregroundColor(t.muted).padding(.top, 4)
+                        if let otherNote {
+                            Text(otherNote).font(.caption).foregroundColor(t.muted).padding(.top, 4)
                         }
                         if settings.showDiagrams && !rendered.chords.isEmpty && (section?.view ?? 0) < 2 {
                             ScrollView(.horizontal, showsIndicators: false) {
                                 HStack(spacing: 14) {
                                     ForEach(rendered.chords, id: \.self) { c in
-                                        ChordDiagramView(name: c, width: 54, leftHanded: settings.leftHanded, bass: settings.instrument == "bass")
+                                        ChordDiagramView(name: c, width: 54, leftHanded: settings.leftHanded, instrument: instrument)
                                             .onTapGesture { chordPopup = c }
                                     }
                                 }
@@ -258,7 +349,7 @@ struct SongView: View {
                         }
                         if source == nil { ProgressView().padding() }
                         if source != nil && rendered.lines.isEmpty {
-                            EmptyStateView(title: "Nada aqui", message: "Esta parte não existe nesta versão da cifra.")
+                            EmptyStateView(title: String(localized: "Nada aqui"), message: String(localized: "Esta parte não existe nesta versão da cifra."))
                         }
                         ForEach(rendered.lines.indices, id: \.self) { i in
                             lineView(rendered.lines[i])
@@ -327,12 +418,14 @@ struct SongView: View {
         var parts: [String] = []
         if !rendered.key.isEmpty {
             let sounding = shiftKey(rendered.origKey, prefs.transpose)
-            if capo > 0 { parts.append("Formas em \(rendered.key) · capo \(capo)ª casa (soa \(sounding))") }
-            else { parts.append("Tom: \(rendered.key)" + (prefs.transpose != 0 ? " (original \(rendered.origKey))" : "")) }
+            if capo > 0 { parts.append(String(localized: "Formas em \(rendered.key) · capo \(capo)ª casa (soa \(sounding))")) }
+            else if prefs.transpose != 0 { parts.append(String(localized: "Tom: \(rendered.key) (original \(rendered.origKey))")) }
+            else { parts.append(String(localized: "Tom: \(rendered.key)")) }
         }
         if let m = main {
-            if m.capo > 0 && capo == 0 { parts.append("Capotraste na \(m.capo)ª casa") }
-            if !m.tuning.isEmpty { parts.append("Afinação: \(m.tuning)") }
+            if m.capo > 0 && capo == 0 { parts.append(String(localized: "Capotraste na \(m.capo)ª casa")) }
+            if tuningShift != 0 { parts.append(String(localized: "Afinação: \(SongView.tuningName(playTuning))")) }
+            else if !m.tuning.isEmpty { parts.append(String(localized: "Afinação: \(m.tuning)")) }
         }
         return Text(parts.joined(separator: "   ·   "))
             .font(.footnote).foregroundColor(t.muted)
@@ -354,7 +447,7 @@ struct SongView: View {
                     }.buttonStyle(.plain)
                 }
                 Spacer()
-                Text("\(i + 1)/\(queue.count)").font(.caption).foregroundColor(t.muted)
+                Text(verbatim: "\(i + 1)/\(queue.count)").font(.caption).foregroundColor(t.muted)
                 Spacer()
                 if i < queue.count - 1 {
                     Button { switchTo(queue[i + 1]) } label: {
@@ -381,9 +474,10 @@ struct SongView: View {
             // One menu of options, in three parts.
             if panel != .none {
                 HStack(spacing: 8) {
-                    Pill(text: "Tom", selected: panel == .key) { show(.key) }
-                    Pill(text: "Texto", selected: panel == .text) { show(.text) }
-                    Pill(text: "Cifra", selected: panel == .more) { show(.more) }
+                    Pill(text: String(localized: "Tom"), selected: panel == .key) { show(.key) }
+                    Pill(text: String(localized: "Texto"), selected: panel == .text) { show(.text) }
+                    // Its own key: "Cifra" alone is also a version's label (the chords), translated otherwise.
+                    Pill(text: String(localized: "panel.sheet", defaultValue: "Cifra"), selected: panel == .more) { show(.more) }
                     Spacer()
                 }
                 .padding(.horizontal, 16).padding(.top, 12)
@@ -405,7 +499,7 @@ struct SongView: View {
                 .buttonStyle(.plain)
                 .help("Rolagem automática")
                 Slider(value: Binding(get: { Double(prefs.speed) }, set: { prefs.speed = Int($0) }), in: 1...40)
-                Text("\(prefs.speed)").font(.subheadline.bold()).foregroundColor(t.text).frame(minWidth: 24)
+                Text(verbatim: "\(prefs.speed)").font(.subheadline.bold()).foregroundColor(t.text).frame(minWidth: 24)
                 Button { panel = panel == .none ? lastPanel : .none } label: {
                     Image(systemName: panel == .none ? "ellipsis" : "xmark")
                         .foregroundColor(panel == .none ? t.text : t.chord).frame(width: 36, height: 36)
@@ -418,7 +512,7 @@ struct SongView: View {
         .background(t.surface.ignoresSafeArea(edges: .bottom))
     }
 
-    private func stepper(_ label: String, _ value: String, minus: @escaping () -> Void, plus: @escaping () -> Void) -> some View {
+    private func stepper(_ label: LocalizedStringKey, _ value: String, minus: @escaping () -> Void, plus: @escaping () -> Void) -> some View {
         HStack {
             Text(label).foregroundColor(t.text)
             Spacer()
@@ -433,19 +527,30 @@ struct SongView: View {
             stepper("Tom", shiftKey(rendered.origKey, prefs.transpose),
                     minus: { prefs.transpose = ((prefs.transpose + 11 + 6) % 12) - 6 },
                     plus: { prefs.transpose = ((prefs.transpose + 1 + 6) % 12 + 12) % 12 - 6 })
-            stepper("Capotraste", prefs.capo <= 0 ? "sem" : "\(prefs.capo)ª",
+            stepper("Capotraste", prefs.capo <= 0 ? String(localized: "sem") : String(localized: "\(prefs.capo)ª"),
                     minus: { prefs.capo = max(0, prefs.capo - 1) },
                     plus: { prefs.capo = min(11, max(0, prefs.capo) + 1) })
+            // A song in another tuning (Eb…): play it in yours, the chords move to sound the same.
+            if songTuning != 0 {
+                HStack {
+                    Text("Afinação").foregroundColor(t.text)
+                    Spacer()
+                    SelectChip(options: tuningChoices, value: String(playTuning)) { v in
+                        let o = Int(v) ?? songTuning
+                        prefs.tuning = o == songTuning ? 0 : o + 20
+                    }
+                }
+            }
             Toggle("Simplificar acordes", isOn: $prefs.simplify).foregroundColor(t.text)
             HStack(spacing: 8) {
                 Text("Acidentes").foregroundColor(t.text)
                 Spacer()
-                Pill(text: "Auto", selected: settings.accidentals == 0) { settings.accidentals = 0 }
+                Pill(text: String(localized: "Auto"), selected: settings.accidentals == 0) { settings.accidentals = 0 }
                 Pill(text: "♯", selected: settings.accidentals == 1) { settings.accidentals = 1 }
                 Pill(text: "♭", selected: settings.accidentals == 2) { settings.accidentals = 2 }
             }
-            if prefs.transpose != 0 || prefs.capo > 0 {
-                HStack { Pill(text: "Voltar ao original", selected: false) { prefs.transpose = 0; prefs.capo = 0 }; Spacer() }
+            if prefs.transpose != 0 || prefs.capo > 0 || tuningShift != 0 {
+                HStack { Pill(text: String(localized: "Voltar ao original"), selected: false) { prefs.transpose = 0; prefs.capo = 0; prefs.tuning = 0 }; Spacer() }
             }
         }
         .padding(.horizontal, 20).padding(.vertical, 12)
@@ -463,7 +568,7 @@ struct SongView: View {
             colorRow("Letra", Themes.lyricColors.map(\.0), selected: settings.lyricColor) { settings.lyricColor = $0 }
             ScrollView(.horizontal, showsIndicators: false) {
                 HStack(spacing: 8) {
-                    Pill(text: "Sistema", selected: settings.theme == "auto") { settings.theme = "auto" }
+                    Pill(text: String(localized: "Sistema"), selected: settings.theme == "auto") { settings.theme = "auto" }
                     ForEach(Themes.all, id: \.id) { th in Pill(text: th.name, selected: settings.theme == th.id) { settings.theme = th.id } }
                 }
             }
@@ -471,7 +576,7 @@ struct SongView: View {
         .padding(.horizontal, 20).padding(.vertical, 12)
     }
 
-    private func colorRow(_ label: String, _ names: [String], selected: Int, set: @escaping (Int) -> Void) -> some View {
+    private func colorRow(_ label: LocalizedStringKey, _ names: [String], selected: Int, set: @escaping (Int) -> Void) -> some View {
         HStack(spacing: 8) {
             Text(label).font(.footnote).foregroundColor(t.muted).frame(width: 64, alignment: .leading)
             ScrollView(.horizontal, showsIndicators: false) {
@@ -485,28 +590,22 @@ struct SongView: View {
 
     private var morePanel: some View {
         VStack(alignment: .leading, spacing: 6) {
-            ScrollView(.horizontal, showsIndicators: false) {
-                HStack(spacing: 8) {
-                    Text("Instrumento").font(.footnote).foregroundColor(t.muted)
-                    ForEach(instruments, id: \.0) { i in Pill(text: i.1, selected: settings.instrument == i.0) { settings.instrument = i.0 } }
-                }
-            }
             Toggle("Canhoto", isOn: $settings.leftHanded).foregroundColor(t.text)
             Toggle("Tablaturas", isOn: $settings.showTabs).foregroundColor(t.text)
             Toggle("Diagramas dos acordes", isOn: $settings.showDiagrams).foregroundColor(t.text)
             ScrollView(.horizontal, showsIndicators: false) {
                 HStack(spacing: 8) {
-                    Pill(text: "Adicionar à playlist", selected: false) { addToList = true }
-                    Pill(text: Metronome.shared.playing ? "Parar metrônomo" : "Metrônomo (\(settings.bpm))", selected: false) {
+                    Pill(text: String(localized: "Adicionar à playlist"), selected: false) { addToList = true }
+                    Pill(text: Metronome.shared.playing ? String(localized: "Parar metrônomo") : String(localized: "Metrônomo (\(settings.bpm))"), selected: false) {
                         let m = Metronome.shared
                         m.bpm = settings.bpm; m.beats = settings.beats; m.subdivision = settings.subdivision; m.accent = settings.accent
                         m.toggle()
                     }
                     if !shown.isLocal {
-                        Pill(text: "Baixar de novo", selected: false) { Task { await load(force: true) } }
+                        Pill(text: String(localized: "Baixar de novo"), selected: false) { Task { await load(force: true) } }
                         if let u = URL(string: section?.url ?? shown.url) { Link(destination: u) { Text("Abrir no site").font(.subheadline).padding(.horizontal, 14).padding(.vertical, 7).background(Capsule().fill(t.surface2)) } }
                     } else {
-                        Pill(text: "Apagar cifra", selected: false) { model.store.deleteSong(shown.id); model.changed() }
+                        Pill(text: String(localized: "Apagar cifra"), selected: false) { model.store.deleteSong(shown.id); model.changed() }
                     }
                 }
             }
@@ -530,33 +629,84 @@ struct SongView: View {
             inLibrary = model.store.inLibrary(shown.id)
             loaded = true
         }
-        let url = shown.url
-        var sheet = force ? nil : model.store.sheet(url)
+        otherNote = nil
+        let wantUg = settings.source == "ug"
+        let wantsOther = !shown.isLocal && ownUg != wantUg
+        let known = model.store.sheet(shown.url)
+        var sheet: Sheet?
+        if wantsOther {
+            await lookOther(title: known?.title ?? shown.title, artist: known?.artist ?? shown.artist)
+            if let u = otherURL {
+                switching = true
+                sheet = try? await sheetAt(u, force: force, title: known?.title ?? shown.title, artist: known?.artist ?? shown.artist)
+                switching = false
+                let site = wantUg ? "Ultimate Guitar" : "Cifra Club"
+                if sheet == nil { otherNote = String(localized: "Não consegui abrir no \(site). Mostrando a outra fonte.") }
+            }
+        }
         if sheet == nil {
-            if shown.isLocal { error = "Cifra não encontrada."; return }
+            if shown.isLocal && known == nil { error = String(localized: "Cifra não encontrada."); return }
             do {
-                let s = try await Source.fetchSheet(url, songId: shown.id, title: shown.title, artist: shown.artist)
-                model.store.saveSheet(s)
-                sheet = s
+                var own = try await sheetAt(shown.url, force: force && !shown.isLocal, title: shown.title, artist: shown.artist)
+                let label = ownUg ? Source.ccLabel : Source.ugLabel
+                if let u = otherURL, !own.versions.contains(where: { $0.label == label }) {
+                    own.versions.append(Version(label: label, url: u))
+                    model.store.saveSheet(own)
+                }
+                sheet = own
             } catch {
                 self.error = error.localizedDescription
                 return
             }
         }
-        guard let s = sheet else { return }
-        if force { extra = [:]; failed = []; bassSheet = nil; bassMissing = false }
+        guard let s = sheet, settings.source == (wantUg ? "ug" : "cifraclub") else { return }
+        if force || main?.url != s.url {
+            extra = [:]; failed = []; bassSheet = nil; bassMissing = false; ugChecked = false
+            if !picked { selected = 0 }
+        }
         main = s
         let ref = SongRef(id: shown.id, title: s.title.isEmpty ? shown.title : s.title, artist: s.artist.isEmpty ? shown.artist : s.artist)
         model.store.touchRecent(ref)
         model.store.updateSongMeta(shown.id, title: ref.title, artist: ref.artist)
     }
 
+    /// A sheet from the database, or downloaded (always, when `force`).
+    private func sheetAt(_ url: String, force: Bool, title: String, artist: String) async throws -> Sheet {
+        if !force, let s = model.store.sheet(url) { return s }
+        // The page does not name what was found for it before (the other site, Ultimate Guitar's versions): keep it.
+        let s = Source.keepFound(try await Source.fetchSheet(url, songId: shown.id, title: title, artist: artist), old: model.store.sheet(url))
+        model.store.saveSheet(s)
+        return s
+    }
+
+    /// Looks for the song on the other site once, and keeps the answer with its own sheet when that is saved.
+    private func lookOther(title: String, artist: String) async {
+        if otherLooked || shown.isLocal || title.isEmpty { return }
+        let label = ownUg ? Source.ccLabel : Source.ugLabel
+        let cur = model.store.sheet(shown.url)
+        if let u = cur?.versions.first(where: { $0.label == label })?.url {
+            otherURL = u
+        } else if let u = try? await Source.counterpart(artist: artist, title: title, ug: !ownUg) {
+            otherURL = u
+            if var c = cur {
+                c.versions.append(Version(label: label, url: u))
+                model.store.saveSheet(c)
+            }
+        }
+        otherLooked = true
+    }
+
     private func loadBass() async {
-        guard bass, let m = main, bassSheet == nil, !bassMissing else { return }
+        // Looked for as the song opens, since bass is offered only when the song has a bass version.
+        guard let m = main, bassSheet == nil, !bassMissing else { return }
+        // Wait for an Ultimate Guitar song's versions: its bass tab is one of them.
+        if Source.isUg(m.url) && !ugChecked { return }
         let url = m.versions.first(where: SongView.isBassVersion)?.url ?? (m.url.hasPrefix(siteURL) ? Source.bassURL(m.url) : nil)
         guard let url else { bassMissing = true; return }
         if let s = model.store.sheet(url) { bassSheet = s; return }
-        if let s = try? await Source.fetchSheet(url, songId: shown.id, title: m.title, artist: m.artist, version: true) {
+        let s = try? await Source.fetchSheet(url, songId: shown.id, title: m.title, artist: m.artist, version: true)
+        guard main?.url == m.url else { return }
+        if let s {
             model.store.saveSheet(s)
             bassSheet = s
         } else {
@@ -582,6 +732,22 @@ struct SongView: View {
         main = known
     }
 
+    /// Ultimate Guitar: the song's other sheets (chords, tab, bass) come from the
+    /// site's search; looked up once and kept with the sheet.
+    private func findUgVersions() async {
+        guard let m = main, !ugChecked else { return }
+        if !Source.isUg(m.url) || m.versions.contains(where: { Source.isUg($0.url) }) || Source.ugVersionsLooked(m.url) { ugChecked = true; return }
+        let found = await Source.ugVersions(m)
+        guard main?.url == m.url else { return }
+        if !found.isEmpty {
+            var known = m
+            known.versions += found
+            model.store.saveSheet(known)
+            main = known
+        }
+        ugChecked = true
+    }
+
     /// A library song opens on the version last used, once that version is known.
     private func restoreSection() {
         guard !picked, inLibrary, !prefs.section.isEmpty,
@@ -603,7 +769,7 @@ struct SongView: View {
     private func render() async {
         guard let s = source else { return }
         let (text, key) = (s.text, s.key)
-        let (tr, simp, view, tabs, acc, c) = (prefs.transpose - capo, prefs.simplify || (derived && section?.simplified == true), section?.view ?? 0, showTabs, settings.accidentals, cols)
+        let (tr, simp, view, tabs, acc, c) = (prefs.transpose - capo + tuningShift, prefs.simplify || (derived && section?.simplified == true), section?.view ?? 0, showTabs, settings.accidentals, cols)
         let r = await Task.detached {
             Rendered.parse(Core.render(text, key: key, transpose: tr, simplify: simp, view: view, showTabs: tabs, accidentals: acc, cols: c))
         }.value
@@ -622,6 +788,10 @@ struct SongView: View {
         loaded = false
         bassSheet = nil
         bassMissing = false
+        ugChecked = false
+        otherURL = nil
+        otherLooked = false
+        otherNote = nil
         current = s
     }
 
@@ -697,11 +867,12 @@ struct ChordDiagramView: View {
     var name: String
     var width: CGFloat = 64
     var leftHanded = false
-    var bass = false
+    /// "guitar", "bass", "ukulele" or "cavaquinho".
+    var instrument = "guitar"
     @Environment(\.reading) private var t
 
     var body: some View {
-        let shape = ChordShape.of(name, bass: bass)
+        let shape = ChordShape.of(name, instrument: instrument)
         VStack(spacing: 2) {
             Text(name).font(.system(size: width / 4.6, weight: .bold)).foregroundColor(t.chord).lineLimit(1)
             Canvas { ctx, size in
@@ -711,7 +882,7 @@ struct ChordDiagramView: View {
                 let sx = (right - left) / CGFloat(n - 1), fy = (bottom - top) / 5
                 let lineColor = t.text.opacity(0.55)
                 guard let shape else {
-                    ctx.draw(Text("?").foregroundColor(t.muted), at: CGPoint(x: w / 2, y: h / 2))
+                    ctx.draw(Text(verbatim: "?").foregroundColor(t.muted), at: CGPoint(x: w / 2, y: h / 2))
                     return
                 }
                 let fretted = shape.frets.filter { $0 > 0 }
@@ -728,7 +899,7 @@ struct ChordDiagramView: View {
                     ctx.stroke(p, with: .color(lineColor), lineWidth: w * (0.01 + CGFloat(n - 1 - s) * 0.003))
                 }
                 if base > 1 {
-                    ctx.draw(Text("\(base)ª").font(.system(size: w / 7.5)).foregroundColor(t.muted), at: CGPoint(x: w * 0.06, y: top + fy * 0.5))
+                    ctx.draw(Text(String(localized: "\(base)ª")).font(.system(size: w / 7.5)).foregroundColor(t.muted), at: CGPoint(x: w * 0.06, y: top + fy * 0.5))
                 }
                 let r = sx * 0.36
                 if shape.barre > 0 {

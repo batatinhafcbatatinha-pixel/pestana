@@ -64,6 +64,9 @@ import io.github.batatinha.pestana.AppState
 import io.github.batatinha.pestana.Notes
 import io.github.batatinha.pestana.TunerEngine
 import io.github.batatinha.pestana.Tunings
+import io.github.batatinha.pestana.Tuning
+import io.github.batatinha.pestana.R
+import androidx.compose.ui.res.stringResource
 import io.github.batatinha.pestana.centsFrom
 import kotlin.math.abs
 import kotlin.math.cos
@@ -76,6 +79,8 @@ fun TunerScreen(state: AppState) {
     val ctx = LocalContext.current
     val s = state.settings
     val tuning = Tunings.byId(s.tuning)
+    // Fixed-do names (Dó, Ré, Mi…) only in languages that use them.
+    val solfege = stringResource(R.string.tuner_solfege).split(' ').filter { it.isNotBlank() }
     var granted by remember {
         mutableStateOf(ContextCompat.checkSelfPermission(ctx, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED)
     }
@@ -153,28 +158,28 @@ fun TunerScreen(state: AppState) {
     )
 
     Column(Modifier.fillMaxSize()) {
-        TopBar("Afinador", "${tuning.group} · ${tuning.name}") {
+        TopBar(stringResource(R.string.nav_tuner), "${stringResource(tuning.group)} · ${tuningName(tuning)}") {
             Box(
                 Modifier.padding(end = 12.dp).clip(RoundedCornerShape(50)).background(t.surface).clickable { picker = true }
                     .padding(horizontal = 12.dp, vertical = 6.dp),
-            ) { Text("Trocar", color = t.chord, fontWeight = FontWeight.SemiBold, fontSize = 14.sp) }
+            ) { Text(stringResource(R.string.change), color = t.chord, fontWeight = FontWeight.SemiBold, fontSize = 14.sp) }
         }
         if (!granted) {
             Column(Modifier.fillMaxSize().padding(32.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
-                Text("O afinador precisa ouvir o instrumento", color = t.text, fontSize = 18.sp, fontWeight = FontWeight.SemiBold)
+                Text(stringResource(R.string.tuner_mic_title), color = t.text, fontSize = 18.sp, fontWeight = FontWeight.SemiBold)
                 Spacer(Modifier.height(8.dp))
-                Text("O som é analisado só no aparelho, nada é gravado ou enviado.", color = t.muted, fontSize = 14.sp)
+                Text(stringResource(R.string.tuner_mic_body), color = t.muted, fontSize = 14.sp)
                 Spacer(Modifier.height(20.dp))
                 Button(onClick = { ask.launch(Manifest.permission.RECORD_AUDIO) }, colors = ButtonDefaults.buttonColors(containerColor = t.chord, contentColor = t.bg)) {
-                    Text("Permitir microfone")
+                    Text(stringResource(R.string.allow_microphone))
                 }
             }
             return@Column
         }
         Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()), horizontalAlignment = Alignment.CenterHorizontally) {
             Row(Modifier.padding(top = 4.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                Pill("Automático", !byString) { byString = false }
-                Pill("Por corda", byString) { byString = true }
+                Pill(stringResource(R.string.automatic), !byString) { byString = false }
+                Pill(stringResource(R.string.by_string), byString) { byString = true }
             }
             // Gauge
             Box(Modifier.fillMaxWidth().widthIn(max = 420.dp).padding(horizontal = 24.dp, vertical = 8.dp).aspectRatio(1.6f), contentAlignment = Alignment.BottomCenter) {
@@ -205,18 +210,18 @@ fun TunerScreen(state: AppState) {
                         Text(if (noteMidi >= 0) Notes.name(noteMidi) else " ", color = tone, fontSize = 76.sp, fontWeight = FontWeight.Bold)
                         if (noteMidi >= 0) Text("${Notes.octave(noteMidi)}", color = t.muted, fontSize = 22.sp, modifier = Modifier.padding(bottom = 16.dp))
                     }
-                    Text(if (noteMidi >= 0) Notes.solfege(noteMidi) else " ", color = t.muted, fontSize = 15.sp)
+                    Text(if (noteMidi >= 0) Notes.solfege(noteMidi, solfege).ifEmpty { " " } else " ", color = t.muted, fontSize = 15.sp)
                 }
             }
             // Readout
             val hint = when {
-                !has -> "Toque uma corda"
+                !has -> stringResource(R.string.tuner_play_string)
                 !reading.active -> "…"
-                inTune -> "Afinado ✓"
-                byString && cents < 0 -> "Aperte a corda (está baixa)"
-                byString -> "Afrouxe a corda (está alta)"
-                cents < 0 -> "Baixo"
-                else -> "Alto"
+                inTune -> stringResource(R.string.tuner_in_tune)
+                byString && cents < 0 -> stringResource(R.string.tuner_tighten)
+                byString -> stringResource(R.string.tuner_loosen)
+                cents < 0 -> stringResource(R.string.tuner_flat)
+                else -> stringResource(R.string.tuner_sharp)
             }
             Text(hint, color = tone, fontSize = 18.sp, fontWeight = FontWeight.SemiBold)
             Text(
@@ -232,7 +237,7 @@ fun TunerScreen(state: AppState) {
             // Strings
             Row(Modifier.horizontalScroll(rememberScrollState()).padding(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                 if (byString) {
-                    StringChip("Auto", chosen < 0, false, false) { chosen = -1 }
+                    StringChip(stringResource(R.string.auto), chosen < 0, false, false) { chosen = -1 }
                 }
                 // Left-handed players hold the high string on the left.
                 val order = if (s.leftHanded) tuning.strings.indices.reversed() else tuning.strings.indices
@@ -245,12 +250,12 @@ fun TunerScreen(state: AppState) {
                 }
             }
             Text(
-                if (byString) "Toque numa corda para fixar · \"Auto\" detecta sozinho" else if (s.leftHanded) "Agudo → grave" else "Grave → agudo",
+                stringResource(if (byString) R.string.tuner_by_string_hint else if (s.leftHanded) R.string.tuner_high_to_low else R.string.tuner_low_to_high),
                 color = t.muted, fontSize = 12.sp, modifier = Modifier.padding(top = 8.dp),
             )
             Spacer(Modifier.height(18.dp))
             Box(Modifier.widthIn(max = 420.dp).padding(horizontal = 24.dp)) {
-                Stepper("Referência A4", "${s.a4.roundToInt()} Hz", { s.putA4(s.a4 - 1) }, { s.putA4(s.a4 + 1) })
+                Stepper(stringResource(R.string.a4_reference), "${s.a4.roundToInt()} Hz", { s.putA4(s.a4 - 1) }, { s.putA4(s.a4 + 1) })
             }
             Spacer(Modifier.height(24.dp))
         }
@@ -260,28 +265,28 @@ fun TunerScreen(state: AppState) {
         AlertDialog(
             onDismissRequest = { picker = false },
             containerColor = t.surface,
-            title = { Text("Afinação") },
+            title = { Text(stringResource(R.string.tuning)) },
             text = {
                 LazyColumn(Modifier.height(420.dp)) {
-                    var lastGroup = ""
+                    var lastGroup = 0
                     Tunings.all.forEach { tu ->
                         if (tu.group != lastGroup) {
                             lastGroup = tu.group
-                            item(key = "g" + tu.group) { Text(tu.group.uppercase(), style = SectionLabel, color = t.muted, modifier = Modifier.padding(top = 12.dp, bottom = 4.dp)) }
+                            item(key = "g" + tu.group) { Text(stringResource(tu.group).uppercase(), style = SectionLabel, color = t.muted, modifier = Modifier.padding(top = 12.dp, bottom = 4.dp)) }
                         }
                         item(key = tu.id) {
                             Row(
                                 Modifier.fillMaxWidth().clip(RoundedCornerShape(10.dp)).clickable { s.putTuning(tu.id); picker = false }
                                     .background(if (tu.id == s.tuning) t.surface2 else t.surface).padding(horizontal = 10.dp, vertical = 10.dp),
                             ) {
-                                Text(tu.name, color = t.text, modifier = Modifier.weight(1f))
+                                Text(tuningName(tu), color = t.text, modifier = Modifier.weight(1f))
                                 Text(tu.label, color = t.chord, fontWeight = FontWeight.SemiBold, fontSize = 13.sp)
                             }
                         }
                     }
                 }
             },
-            confirmButton = { TextButton(onClick = { picker = false }) { Text("Fechar") } },
+            confirmButton = { TextButton(onClick = { picker = false }) { Text(stringResource(R.string.close)) } },
         )
     }
 }
@@ -299,3 +304,7 @@ private fun StringChip(label: String, selected: Boolean, done: Boolean, hearing:
         Text(label, color = if (done) t.good else t.text, fontWeight = FontWeight.Bold, fontSize = if (label.length > 2) 13.sp else 17.sp)
     }
 }
+
+/** A tuning's display name: its translated name plus any fixed part ("Standard (GCEA)", "Drop D"). */
+@Composable
+private fun tuningName(tu: Tuning): String = (if (tu.nameRes != 0) stringResource(tu.nameRes) else "") + tu.name

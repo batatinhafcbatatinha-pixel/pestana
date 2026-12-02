@@ -32,6 +32,9 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import io.github.batatinha.pestana.AppState
+import io.github.batatinha.pestana.R
+import androidx.annotation.StringRes
+import androidx.compose.ui.res.stringResource
 import io.github.batatinha.pestana.Db
 import io.github.batatinha.pestana.Native
 import io.github.batatinha.pestana.SongRef
@@ -41,14 +44,14 @@ import kotlinx.coroutines.withContext
 import org.json.JSONObject
 
 /** How a list of songs is ordered. Tapping the chosen order again turns it around. */
-enum class Sort(val label: String) {
+enum class Sort(@StringRes val label: Int) {
     /** The order the list came in; each screen names it. */
-    MANUAL(""),
-    PLAYED("Tocadas por último"),
-    RELEASE("Lançamento"),
-    TITLE("A–Z"),
-    ARTIST("Artista"),
-    ALBUM("Álbum"),
+    MANUAL(0),
+    PLAYED(R.string.sort_played),
+    RELEASE(R.string.sort_release),
+    TITLE(R.string.sort_title),
+    ARTIST(R.string.artist),
+    ALBUM(R.string.album),
 }
 
 /** What a downloaded sheet tells about its song, for the filters. */
@@ -175,7 +178,7 @@ fun rememberSongOrder(
     val bar: @Composable () -> Unit = {
         var sortMenu by remember { mutableStateOf(false) }
         var filterMenu by remember { mutableStateOf(false) }
-        fun name(s: Sort) = if (s == Sort.MANUAL) firstLabel else s.label
+        @Composable fun name(s: Sort) = if (s == Sort.MANUAL) firstLabel else stringResource(s.label)
         val filters = listOf(onlySolo, onlyRiff, onlyCapo, wanted != null).count { it }
         Column {
             Row(
@@ -200,10 +203,10 @@ fun rememberSongOrder(
                 Box(
                     Modifier.size(34.dp).clip(CircleShape).background(t.surface).clickable { choose(sort) },
                     contentAlignment = Alignment.Center,
-                ) { Icon(if (reversed) Ic.Up else Ic.Down, if (reversed) "Ordem invertida" else "Inverter a ordem", Modifier.size(18.dp), tint = t.text) }
+                ) { Icon(if (reversed) Ic.Up else Ic.Down, stringResource(if (reversed) R.string.order_reversed else R.string.reverse_order), Modifier.size(18.dp), tint = t.text) }
                 Spacer(Modifier.weight(1f))
                 if (facts.isNotEmpty()) Box {
-                    Pill(if (filters == 0) "Filtros" else "Filtros · $filters", filters > 0) { filterMenu = true }
+                    Pill(if (filters == 0) stringResource(R.string.filters) else stringResource(R.string.filters_n, filters), filters > 0) { filterMenu = true }
                     DropdownMenu(filterMenu, { filterMenu = false }, containerColor = t.surface) {
                         @Composable
                         fun option(label: String, on: Boolean, toggle: () -> Unit) = DropdownMenuItem(
@@ -211,18 +214,18 @@ fun rememberSongOrder(
                             trailingIcon = { if (on) Icon(Ic.Check, null, Modifier.size(18.dp), tint = t.chord) },
                             onClick = toggle,
                         )
-                        option("Com solo", onlySolo) { onlySolo = !onlySolo }
-                        option("Com riff", onlyRiff) { onlyRiff = !onlyRiff }
-                        option("Com capotraste", onlyCapo) { onlyCapo = !onlyCapo }
+                        option(stringResource(R.string.filter_solo), onlySolo) { onlySolo = !onlySolo }
+                        option(stringResource(R.string.filter_riff), onlyRiff) { onlyRiff = !onlyRiff }
+                        option(stringResource(R.string.filter_capo), onlyCapo) { onlyCapo = !onlyCapo }
                         if (tunings.isNotEmpty()) {
                             HorizontalDivider(color = t.line, thickness = 0.5.dp)
-                            option("Afinação padrão", wanted == "") { tuning = if (wanted == "") null else "" }
+                            option(stringResource(R.string.filter_standard_tuning), wanted == "") { tuning = if (wanted == "") null else "" }
                             tunings.forEach { tn -> option(tn, wanted == tn) { tuning = if (wanted == tn) null else tn } }
                         }
                         if (filters > 0) {
                             HorizontalDivider(color = t.line, thickness = 0.5.dp)
                             DropdownMenuItem(
-                                text = { Text("Limpar filtros", color = t.chord) },
+                                text = { Text(stringResource(R.string.clear_filters), color = t.chord) },
                                 onClick = { onlySolo = false; onlyRiff = false; onlyCapo = false; tuning = null; filterMenu = false },
                             )
                         }

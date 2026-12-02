@@ -15,6 +15,9 @@ object Native {
     /** Artist, discography or album page -> {name, songs:[{id,label}], albums:[{slug,name,year,kind}]} */
     @JvmStatic external fun artistPage(html: String, url: String): String
 
+    /** Ultimate Guitar search page -> {results:[{title,artist,kind,version,url,rating100,votes}]} */
+    @JvmStatic external fun ugSearch(html: String): String
+
     /** Chord sheet text -> rendered JSON (see core/src/sheet.rs). */
     @JvmStatic external fun render(
         text: String,
@@ -32,6 +35,12 @@ object Native {
 
     /** Chord name -> 4-string bass box {"frets":[4],"root":i,...} or "{}". */
     @JvmStatic external fun bassShape(name: String): String
+
+    /** Chord name -> diagram for "guitar", "bass", "ukulele" or "cavaquinho", or "{}". */
+    @JvmStatic external fun instrumentShape(name: String, instrument: String): String
+
+    /** Semitones a tuning sits from standard when every string moves alike (-1 for Eb), else 0. */
+    @JvmStatic external fun tuningOffset(tuning: String): Int
 
     @JvmStatic external fun newDetector(): Long
     @JvmStatic external fun freeDetector(ptr: Long)

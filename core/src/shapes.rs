@@ -281,9 +281,176 @@ pub fn bass_shape_json(name: &str) -> String {
     j.finish()
 }
 
+/// Ukulele, G C E A (the G is high: re-entrant, so no string is "the bass").
+pub const UKULELE: [u8; 4] = [7, 0, 4, 9];
+/// Brazilian cavaquinho, D G B D.
+pub const CAVAQUINHO: [u8; 4] = [2, 7, 11, 2];
+
+/// Chord shapes ukulele players expect to see, strings G C E A.
+fn known_ukulele(name: &str) -> Option<[i8; 4]> {
+    let s = match name {
+        "C" => "0003",
+        "C7" => "0001",
+        "Cm" => "0333",
+        "D" => "2220",
+        "D7" => "2223",
+        "Dm" => "2210",
+        "E" => "1402",
+        "E7" => "1202",
+        "Em" => "0432",
+        "F" => "2010",
+        "Fm" => "1013",
+        "G" => "0232",
+        "G7" => "0212",
+        "Gm" => "0231",
+        "A" => "2100",
+        "A7" => "0100",
+        "Am" => "2000",
+        "Am7" => "0000",
+        "Bb" => "3211",
+        "B" => "4322",
+        "Bm" => "4222",
+        "B7" => "2322",
+        _ => return None,
+    };
+    let mut f = [0i8; 4];
+    for (i, c) in s.chars().enumerate() {
+        f[i] = c.to_digit(10)? as i8;
+    }
+    Some(f)
+}
+
+/// The most playable voicing on a 4-string instrument tuned `tuning` (every
+/// string sounds, as is usual on ukulele and cavaquinho). The lowest note
+/// need not be the root; a slash chord prefers its bass on the lowest string.
+pub fn find4(chord: &Chord, tuning: &[u8; 4], reentrant: bool) -> Option<[i8; 4]> {
+    let (req, opt) = chord.intervals();
+    let root = chord.root;
+    let mut need: Vec<u8> = req.iter().map(|i| (root + i) % 12).collect();
+    let mut allow: Vec<u8> = need.clone();
+    allow.extend(opt.iter().map(|i| (root + i) % 12));
+    if let Some(b) = chord.bass {
+        if !allow.contains(&b) {
+            allow.push(b);
+        }
+    }
+    // Four strings: drop the fifth first, then the root, when there are too many tones.
+    if need.len() > 4 {
+        need.retain(|p| *p != (root + 7) % 12);
+    }
+    if need.len() > 4 {
+        need.retain(|p| *p != root);
+    }
+    let mut best: Option<([i8; 4], i32)> = None;
+    for w in 0..=10i8 {
+        let lo = if w == 0 { 1 } else { w };
+        let mut opts: Vec<i8> = vec![0];
+        opts.extend(lo..lo + 4);
+        let n = opts.len();
+        for code in 0..n.pow(4) {
+            let mut c = code;
+            let mut fr = [0i8; 4];
+            for f in fr.iter_mut() {
+                *f = opts[c % n];
+                c /= n;
+            }
+            let pcs: Vec<u8> = fr.iter().enumerate().map(|(i, f)| (tuning[i] + *f as u8) % 12).collect();
+            if pcs.iter().any(|p| !allow.contains(p)) || need.iter().any(|p| !pcs.contains(p)) {
+                continue;
+            }
+            let fretted: Vec<i8> = fr.iter().copied().filter(|f| *f > 0).collect();
+            let low = fretted.iter().copied().min().unwrap_or(0) as i32;
+            let high = fretted.iter().copied().max().unwrap_or(0) as i32;
+            if high - low > 3 {
+                continue;
+            }
+            let opens = fr.iter().filter(|f| **f == 0).count() as i32;
+            let mut score = low * 3 + (high - low) + fretted.len() as i32;
+            score -= if low <= 4 { opens } else { -4 * opens };
+            if !pcs.contains(&root) {
+                score += 4;
+            }
+            if let Some(b) = chord.bass {
+                // The lowest-sounding string: the second on a re-entrant ukulele.
+                let lowest = if reentrant { 1 } else { 0 };
+                if pcs[lowest] != b {
+                    score += 3;
+                }
+            }
+            if best.as_ref().map_or(true, |b| score < b.1) {
+                best = Some((fr, score));
+            }
+        }
+    }
+    best.map(|b| b.0)
+}
+
+/// A barre for 4-string shapes: the lowest fret held on 3 or more strings up to the top one.
+fn barre4(fr: &[i8; 4]) -> (i8, usize) {
+    let min = fr.iter().copied().filter(|f| *f > 0).min().unwrap_or(0);
+    if min == 0 || fr.iter().filter(|f| **f == min).count() < 2 {
+        return (0, 0);
+    }
+    match fr.iter().position(|f| *f == min) {
+        Some(from) if fr[from..].iter().all(|f| *f >= min) && fr.len() - from >= 3 && fr[3] == min => (min, from),
+        _ => (0, 0),
+    }
+}
+
+/// JSON for an instrument's diagram ("guitar", "bass", "ukulele", "cavaquinho"):
+/// {"frets":[...],"barre":n,"barreFrom":i[,"root":i]} or "{}".
+pub fn instrument_shape_json(name: &str, instrument: &str) -> String {
+    let (tuning, reentrant) = match instrument {
+        "bass" => return bass_shape_json(name),
+        "ukulele" => (UKULELE, true),
+        "cavaquinho" => (CAVAQUINHO, false),
+        _ => return shape_json(name),
+    };
+    let frets = (if reentrant { known_ukulele(name) } else { None })
+        .or_else(|| Chord::parse(name).and_then(|c| find4(&c, &tuning, reentrant)));
+    let mut j = Json::object();
+    if let Some(fr) = frets {
+        let (barre, from) = barre4(&fr);
+        j.key("frets").begin_array();
+        for f in fr {
+            j.int(f as i64);
+        }
+        j.end_array();
+        j.key("barre").int(barre as i64);
+        j.key("barreFrom").int(from as i64);
+    }
+    j.finish()
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn four_string_shapes() {
+        let u = |n: &str| find4(&Chord::parse(n).unwrap(), &UKULELE, true).unwrap_or_else(|| panic!("{n}"));
+        let c = |n: &str| find4(&Chord::parse(n).unwrap(), &CAVAQUINHO, false).unwrap_or_else(|| panic!("{n}"));
+        // The search alone finds the shapes ukulele players use.
+        assert_eq!(u("C"), [0, 0, 0, 3]);
+        assert_eq!(u("Am"), [2, 0, 0, 0]);
+        assert_eq!(u("F"), [2, 0, 1, 0]);
+        assert_eq!(u("G7"), [0, 2, 1, 2]);
+        // Cavaquinho (D G B D): G is all open; D is 0 2 3 4 / 4 2 3 4 family.
+        assert_eq!(c("G"), [0, 0, 0, 0]);
+        for name in ["C", "D", "Em", "A7", "F#m7(b5)", "Bb7M", "E/G#", "C#º", "Am7(9)"] {
+            let ch = Chord::parse(name).unwrap();
+            for (fr, t) in [(u(name), UKULELE), (c(name), CAVAQUINHO)] {
+                let pcs: Vec<u8> = fr.iter().enumerate().map(|(i, f)| (t[i] + *f as u8) % 12).collect();
+                let (req, _) = ch.intervals();
+                let third = req.iter().find(|i| matches!(i, 3 | 4)).map(|i| (ch.root + i) % 12);
+                assert!(third.is_none_or(|t| pcs.contains(&t)), "{name} {fr:?}");
+            }
+        }
+        assert!(instrument_shape_json("G", "ukulele").contains("[0,2,3,2]"));
+        assert!(instrument_shape_json("G", "guitar").contains("[3,2,0,0,0,3]"));
+        assert!(instrument_shape_json("C", "bass").contains("\"root\":"));
+        assert_eq!(instrument_shape_json("xyz", "cavaquinho"), "{}");
+    }
 
     fn f(name: &str) -> [i8; 6] {
         find(&Chord::parse(name).unwrap(), &STANDARD).unwrap_or_else(|| panic!("{name}")).frets

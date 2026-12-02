@@ -1,0 +1,166 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+	<key>%lld álbuns</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%#@n@</string>
+		<key>n</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>lld</string>
+			<key>one</key>
+			<string>%lld album</string>
+			<key>few</key>
+			<string>%lld albumy</string>
+			<key>many</key>
+			<string>%lld albumów</string>
+			<key>other</key>
+			<string>%lld albumu</string>
+		</dict>
+	</dict>
+	<key>%lld músicas</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%#@n@</string>
+		<key>n</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>lld</string>
+			<key>one</key>
+			<string>%lld utwór</string>
+			<key>few</key>
+			<string>%lld utwory</string>
+			<key>many</key>
+			<string>%lld utworów</string>
+			<key>other</key>
+			<string>%lld utworu</string>
+		</dict>
+	</dict>
+	<key>%lld músicas selecionadas</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%#@n@</string>
+		<key>n</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>lld</string>
+			<key>one</key>
+			<string>%lld utwór zaznaczony</string>
+			<key>few</key>
+			<string>%lld utwory zaznaczone</string>
+			<key>many</key>
+			<string>%lld utworów zaznaczonych</string>
+			<key>other</key>
+			<string>%lld utworu zaznaczonego</string>
+		</dict>
+	</dict>
+	<key>Remover as %lld músicas selecionadas desta playlist?</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%#@n@</string>
+		<key>n</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>lld</string>
+			<key>one</key>
+			<string>Usunąć %lld zaznaczony utwór z tej playlisty?</string>
+			<key>few</key>
+			<string>Usunąć %lld zaznaczone utwory z tej playlisty?</string>
+			<key>many</key>
+			<string>Usunąć %lld zaznaczonych utworów z tej playlisty?</string>
+			<key>other</key>
+			<string>Usunąć %lld zaznaczonego utworu z tej playlisty?</string>
+		</dict>
+	</dict>
+	<key>%lld playlists neste perfil</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%#@n@</string>
+		<key>n</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>lld</string>
+			<key>one</key>
+			<string>%lld playlista w tym profilu</string>
+			<key>few</key>
+			<string>%lld playlisty w tym profilu</string>
+			<key>many</key>
+			<string>%lld playlist w tym profilu</string>
+			<key>other</key>
+			<string>%lld playlisty w tym profilu</string>
+		</dict>
+	</dict>
+	<key>Importar %lld playlists</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%#@n@</string>
+		<key>n</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>lld</string>
+			<key>one</key>
+			<string>Importuj %lld playlistę</string>
+			<key>few</key>
+			<string>Importuj %lld playlisty</string>
+			<key>many</key>
+			<string>Importuj %lld playlist</string>
+			<key>other</key>
+			<string>Importuj %lld playlisty</string>
+		</dict>
+	</dict>
+	<key>Importar %lld músicas</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%#@n@</string>
+		<key>n</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>lld</string>
+			<key>one</key>
+			<string>Importuj %lld utwór</string>
+			<key>few</key>
+			<string>Importuj %lld utwory</string>
+			<key>many</key>
+			<string>Importuj %lld utworów</string>
+			<key>other</key>
+			<string>Importuj %lld utworu</string>
+		</dict>
+	</dict>
+	<key>%lld cifras salvas para offline</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%#@n@</string>
+		<key>n</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>lld</string>
+			<key>one</key>
+			<string>%lld utwór zapisany offline</string>
+			<key>few</key>
+			<string>%lld utwory zapisane offline</string>
+			<key>many</key>
+			<string>%lld utworów zapisanych offline</string>
+			<key>other</key>
+			<string>%lld utworu zapisanego offline</string>
+		</dict>
+	</dict>
+</dict>
+</plist>

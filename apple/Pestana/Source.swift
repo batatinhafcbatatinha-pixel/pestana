@@ -23,9 +23,11 @@ enum Source {
         return URLSession(configuration: c)
     }()
 
-    private static func get(_ url: String) async throws -> (Int, String) {
-        guard let u = URL(string: url) else { throw SourceError.message("Link inválido") }
-        let (data, resp) = try await session.data(from: u)
+    private static func get(_ url: String, agent: String? = nil) async throws -> (Int, String) {
+        guard let u = URL(string: url) else { throw SourceError.message(String(localized: "Link inválido")) }
+        var req = URLRequest(url: u)
+        if let agent { req.setValue(agent, forHTTPHeaderField: "User-Agent") }
+        let (data, resp) = try await session.data(for: req)
         let code = (resp as? HTTPURLResponse)?.statusCode ?? 0
         return (code, String(decoding: data, as: UTF8.self))
     }
@@ -34,7 +36,7 @@ enum Source {
     static func search(_ query: String, limit: Int = 10) async throws -> SearchResults {
         let q = query.trimmingCharacters(in: .whitespaces).addingPercentEncoding(withAllowedCharacters: .urlQueryAllowed) ?? ""
         let (code, body) = try await get(searchURL + q + "&limit=\(limit)")
-        guard code == 200 else { throw SourceError.message("Busca indisponível (\(code))") }
+        guard code == 200 else { throw SourceError.message(String(localized: "Busca indisponível (\(code))")) }
         return parseSearch(body)
     }
 
@@ -226,25 +228,25 @@ enum Source {
     /// Cifra Club answers a version the song does not have with the main sheet;
     /// that is a failure here, not the main sheet under another name.
     static func fetchSheet(_ url: String, songId: String, title: String, artist: String, version: Bool = false) async throws -> Sheet {
-        if version && missingVersions.contains(url) { throw SourceError.message("A música não tem essa versão.") }
+        if version && missingVersions.contains(url) { throw SourceError.message(String(localized: "A música não tem essa versão.")) }
         var html: String?
         if let r = try? await get(url), r.0 == 200, r.1.range(of: "<pre", options: .caseInsensitive) != nil || r.1.contains("wiki_tab") {
             html = r.1
         }
         if html == nil { html = await WebFetcher.fetch(url, wait: .chords) }
-        guard let page = html else { throw SourceError.message("Não consegui abrir a cifra. Verifique a conexão.") }
+        guard let page = html else { throw SourceError.message(String(localized: "Não consegui abrir a cifra. Verifique a conexão.")) }
         let json = await Task.detached { Core.extractPage(page, url: url) }.value
         if version {
             let o = (try? JSONSerialization.jsonObject(with: Data(json.utf8))) as? [String: Any] ?? [:]
             let own = o["canonical"] as? String ?? ""
             if !own.isEmpty && !samePage(own, url) {
                 missingVersions.insert(url)
-                throw SourceError.message("A música não tem essa versão.")
+                throw SourceError.message(String(localized: "A música não tem essa versão."))
             }
         }
         let sheet = Sheet.fromExtract(json, url: url, songId: songId, title: title, artist: artist)
         if sheet.text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
-            throw SourceError.message("A página não tem cifra para violão/guitarra.")
+            throw SourceError.message(String(localized: "A página não tem cifra para violão/guitarra."))
         }
         return sheet
     }
@@ -275,13 +277,156 @@ enum Source {
             if !p.songs.isEmpty || !p.playlists.isEmpty { return p }
         }
         guard let html = await WebFetcher.fetch(url, wait: .links) else {
-            throw SourceError.message("Não consegui abrir o link. Verifique a conexão.")
+            throw SourceError.message(String(localized: "Não consegui abrir o link. Verifique a conexão."))
         }
         let p = parse(html)
         if p.songs.isEmpty && p.playlists.isEmpty {
-            throw SourceError.message("Não achei músicas nem playlists nessa página. A playlist é pública?")
+            throw SourceError.message(String(localized: "Não achei músicas nem playlists nessa página. A playlist é pública?"))
         }
         return p
+    }
+
+    // Ultimate Guitar. Its search page carries the results in its data only
+    // when asked by a desktop browser; a phone gets a page drawn later.
+    private static let ugSearchURL = "https://www.ultimate-guitar.com/search.php?search_type=title&value="
+    private static let desktopUA = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/130.0.0.0 Safari/537.36"
+
+    /// One sheet on Ultimate Guitar. `kind` is "chords", "tab" or "bass".
+    struct UgTab {
+        var title: String
+        var artist: String
+        var kind: String
+        var url: String
+        var votes: Int
+    }
+
+    static func isUg(_ url: String) -> Bool { url.contains("ultimate-guitar.com/tab/") }
+
+    /// "chords", "tab" or "bass" out of an address such as ".../wonderwall-chords-27596".
+    static func ugKind(_ url: String) -> String {
+        var u = url
+        while u.hasSuffix("/") { u.removeLast() }
+        let parts = u.split(separator: "-")
+        guard parts.count >= 3, Int(parts[parts.count - 1]) != nil else { return "" }
+        switch parts[parts.count - 2] {
+        case "chords": return "chords"
+        case "tabs": return "tab"
+        case "bass": return "bass"
+        default: return ""
+        }
+    }
+
+    static func ugSearch(_ query: String) async throws -> [UgTab] {
+        let q = query.trimmingCharacters(in: .whitespaces).addingPercentEncoding(withAllowedCharacters: .alphanumerics) ?? ""
+        let (code, body) = try await get(ugSearchURL + q, agent: desktopUA)
+        guard code == 200 else { throw SourceError.message(String(localized: "Busca do Ultimate Guitar indisponível (\(code))")) }
+        let json = await Task.detached { Core.ugSearch(body) }.value
+        let o = (try? JSONSerialization.jsonObject(with: Data(json.utf8))) as? [String: Any] ?? [:]
+        return (o["results"] as? [[String: Any]] ?? []).compactMap { r in
+            guard let url = r["url"] as? String, let kind = r["kind"] as? String else { return nil }
+            return UgTab(title: r["title"] as? String ?? "", artist: r["artist"] as? String ?? "", kind: kind, url: url, votes: r["votes"] as? Int ?? 0)
+        }
+    }
+
+    /// Ultimate Guitar's songs for a search, one entry per song: its best voted
+    /// chord sheet (a tab or bass tab when the song has no chords).
+    static func ugSongs(_ query: String, limit: Int = 10) async throws -> [SongRef] {
+        let order = ["chords", "tab", "bass"]
+        var best: [String: UgTab] = [:]
+        var keys: [String] = []
+        for t in try await ugSearch(query) {
+            let k = t.artist.lowercased() + "\u{1}" + t.title.lowercased()
+            guard let cur = best[k] else { best[k] = t; keys.append(k); continue }
+            let (a, b) = (order.firstIndex(of: t.kind) ?? 9, order.firstIndex(of: cur.kind) ?? 9)
+            if a < b || (a == b && t.votes > cur.votes) { best[k] = t }
+        }
+        return keys.prefix(limit).compactMap { best[$0] }.map { SongRef.fromLink($0.url, title: $0.title, artist: $0.artist) }
+    }
+
+    // The same song on the other site is kept among a sheet's versions under these labels.
+    static let ugLabel = "Ultimate Guitar"
+    static let ccLabel = "Cifra Club"
+
+    static func isOtherSite(_ v: Version) -> Bool { v.label == ugLabel || v.label == ccLabel }
+
+    /// A sheet downloaded again keeps what was found for it before and its page
+    /// does not name: the song on the other site and, on Ultimate Guitar, its versions.
+    static func keepFound(_ fresh: Sheet, old: Sheet?) -> Sheet {
+        guard let old else { return fresh }
+        let kept = old.versions.filter { v in
+            (isOtherSite(v) || (isUg(fresh.url) && isUg(v.url))) && !fresh.versions.contains { $0.url == v.url || $0.label == v.label }
+        }
+        var s = fresh
+        s.versions += kept
+        return s
+    }
+
+    /// A name compared loosely: no accents, case, punctuation or spaces ("Legião Urbana" = "legiaourbana").
+    static func loose(_ s: String) -> String {
+        String(s.folding(options: [.diacriticInsensitive, .caseInsensitive], locale: nil).lowercased().unicodeScalars
+            .filter { CharacterSet.alphanumerics.contains($0) }.map(Character.init))
+    }
+
+    /// Songs looked for on the other site and not found there, on this run.
+    private static var notOnOther = Set<String>()
+
+    /// The same song on the other site: Ultimate Guitar's best voted chord sheet
+    /// (a tab when it has no chords) when `ug`, Cifra Club's song page otherwise.
+    /// Matched by artist and title. Nil when the site does not have it.
+    static func counterpart(artist: String, title: String, ug: Bool) async throws -> String? {
+        var name = title
+        for suffix in [" (Tab)", " (Baixo)"] where name.hasSuffix(suffix) { name.removeLast(suffix.count) }
+        let key = "\(ug)|\(loose(artist))|\(loose(name))"
+        if notOnOther.contains(key) { return nil }
+        var url: String?
+        if ug {
+            let order = ["chords", "tab"]
+            url = try await ugSearch("\(artist) \(name)")
+                .filter { order.contains($0.kind) && loose($0.title) == loose(name) && loose($0.artist) == loose(artist) }
+                .min { a, b in
+                    let (x, y) = (order.firstIndex(of: a.kind)!, order.firstIndex(of: b.kind)!)
+                    return x != y ? x < y : a.votes > b.votes
+                }?.url
+        } else {
+            url = try await search("\(artist) \(name)", limit: 30).songs
+                .first { loose($0.title) == loose(name) && loose($0.artist) == loose(artist) }?.url
+        }
+        if url == nil { notOnOther.insert(key) }
+        return url
+    }
+
+    /// One list of songs for a search: Cifra Club's, then those only Ultimate
+    /// Guitar has. A song on both sites shows once; it opens on the site chosen in the sheet.
+    static func mergeSongs(_ cc: [SongRef], _ ug: [SongRef], extra: Int = 5) -> [SongRef] {
+        let known = Set(cc.map { loose($0.artist) + "\u{1}" + loose($0.title) })
+        return cc + ug.filter { !known.contains(loose($0.artist) + "\u{1}" + loose($0.title)) }.prefix(extra)
+    }
+
+    /// Songs whose versions were looked up on this run, found or not.
+    private static var ugLooked = Set<String>()
+
+    static func ugVersionsLooked(_ url: String) -> Bool { ugLooked.contains(url) }
+
+    /// The song's other sheets on Ultimate Guitar, few as on Cifra Club: the
+    /// best voted tab ("Tab") and bass tab ("Baixo", read in bass mode), and the
+    /// chords ("Cifra") when the sheet open is not a chord sheet.
+    static func ugVersions(_ sheet: Sheet) async -> [Version] {
+        // A version's title reads "Song (Tab)": the search knows the song's own name.
+        var title = sheet.title
+        for suffix in [" (Tab)", " (Baixo)"] where title.hasSuffix(suffix) { title.removeLast(suffix.count) }
+        let found = try? await ugSearch("\(sheet.artist) \(title)")
+        ugLooked.insert(sheet.url)
+        guard let found else { return [] }
+        func same(_ a: String, _ b: String) -> Bool {
+            a.trimmingCharacters(in: .whitespaces).caseInsensitiveCompare(b.trimmingCharacters(in: .whitespaces)) == .orderedSame
+        }
+        let own = ugKind(sheet.url)
+        let names = ["chords": "Cifra", "tab": "Tab", "bass": "Baixo"]
+        return ["chords", "tab", "bass"].filter { $0 != own }.compactMap { kind in
+            found.filter { $0.kind == kind && same($0.title, title) && same($0.artist, sheet.artist) }
+                .max { $0.votes < $1.votes }
+                .map { Version(label: names[kind]!, url: $0.url) }
+        }
     }
 
     static func prettySlug(_ slug: String) -> String {

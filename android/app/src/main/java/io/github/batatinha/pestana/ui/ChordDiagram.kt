@@ -20,13 +20,20 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import io.github.batatinha.pestana.ChordShape
+import io.github.batatinha.pestana.R
+import androidx.compose.ui.res.stringResource
 
-/** Guitar chord box: strings vertical (low E on the left), 5 frets. */
+/** Chord box: strings vertical (the lowest-tuned on the left), 5 frets; 6 strings, or 4 for bass, ukulele and cavaquinho. */
 @Composable
-fun ChordDiagram(name: String, width: Dp = 64.dp, leftHanded: Boolean = false, showName: Boolean = true, bass: Boolean = false) {
+fun ChordDiagram(name: String, width: Dp = 64.dp, leftHanded: Boolean = false, showName: Boolean = true, instrument: String = "guitar") {
     val t = LocalReading.current
-    val shape = remember(name, bass) { ChordShape.of(name, bass) }
+    val shape = remember(name, instrument) { ChordShape.of(name, instrument) }
     val measurer = rememberTextMeasurer()
+    // The fret the box starts on, when it is not the nut; its label ("3fr", "3ª") depends on the language.
+    val fretted = shape?.frets?.filter { it > 0 }.orEmpty()
+    val maxF = fretted.maxOrNull() ?: 0
+    val base = if (maxF <= 5) 1 else (fretted.minOrNull() ?: 1)
+    val baseLabel = if (base > 1) stringResource(R.string.fret_position, base) else ""
     Column(horizontalAlignment = Alignment.CenterHorizontally) {
         if (showName) {
             Text(name, color = t.chord, fontWeight = FontWeight.Bold, fontSize = (width.value / 4.6f).sp, maxLines = 1)
@@ -46,9 +53,6 @@ fun ChordDiagram(name: String, width: Dp = 64.dp, leftHanded: Boolean = false, s
                 drawText(measurer, "?", Offset(w / 2 - 6, h / 2 - 12), TextStyle(color = t.muted, fontSize = 18.sp))
                 return@Canvas
             }
-            val fretted = shape.frets.filter { it > 0 }
-            val maxF = fretted.maxOrNull() ?: 0
-            val base = if (maxF <= 5) 1 else (fretted.minOrNull() ?: 1)
             fun x(s: Int) = if (leftHanded) right - s * sx else left + s * sx
             // frets
             for (f in 0..5) {
@@ -57,7 +61,7 @@ fun ChordDiagram(name: String, width: Dp = 64.dp, leftHanded: Boolean = false, s
             }
             for (s in 0 until n) drawLine(line, Offset(x(s), top), Offset(x(s), bottom), strokeWidth = w * (0.01f + (n - 1 - s) * 0.003f))
             if (base > 1) {
-                drawText(measurer, "${base}ª", Offset(0f, top + fy * 0.15f), TextStyle(color = t.muted, fontSize = (w / 7.5f / density).sp))
+                drawText(measurer, baseLabel, Offset(0f, top + fy * 0.15f), TextStyle(color = t.muted, fontSize = (w / 7.5f / density).sp))
             }
             val r = sx * 0.36f
             if (shape.barre > 0) {

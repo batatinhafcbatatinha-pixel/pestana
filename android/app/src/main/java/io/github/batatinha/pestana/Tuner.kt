@@ -2,6 +2,7 @@ package io.github.batatinha.pestana
 
 import android.annotation.SuppressLint
 import android.content.Context
+import androidx.annotation.StringRes
 import android.media.AudioFormat
 import android.media.AudioManager
 import android.media.AudioRecord
@@ -16,12 +17,12 @@ import kotlin.math.roundToInt
 
 private val SHARPS = arrayOf("C", "C#", "D", "D#", "E", "F", "F#", "G", "G#", "A", "A#", "B")
 private val FLATS = arrayOf("C", "Db", "D", "Eb", "E", "F", "Gb", "G", "Ab", "A", "Bb", "B")
-private val SOLFEGE = arrayOf("Dó", "Dó#", "Ré", "Ré#", "Mi", "Fá", "Fá#", "Sol", "Sol#", "Lá", "Lá#", "Si")
 
 object Notes {
     fun name(midi: Int, flats: Boolean = false) = (if (flats) FLATS else SHARPS)[Math.floorMod(midi, 12)]
     fun octave(midi: Int) = Math.floorDiv(midi, 12) - 1
-    fun solfege(midi: Int) = SOLFEGE[Math.floorMod(midi, 12)]
+    /** `names`: the twelve fixed-do names of the phone's language (none where letters are used). */
+    fun solfege(midi: Int, names: List<String>) = names.getOrNull(Math.floorMod(midi, 12)).orEmpty()
     fun freq(midi: Int, a4: Float) = a4 * 2f.pow((midi - 69) / 12f)
     fun midiFloat(freq: Float, a4: Float) = 69f + 12f * log2(freq / a4)
 
@@ -35,7 +36,11 @@ object Notes {
     }
 }
 
-class Tuning(val id: String, val group: String, val name: String, notes: String) {
+/**
+ * `group` and `nameRes` are string resources (display only; `id` is what is stored).
+ * `name` is a fixed name ("Drop D") or, after `nameRes`, a suffix (" (GCEA)").
+ */
+class Tuning(val id: String, @StringRes val group: Int, @StringRes val nameRes: Int, val name: String, notes: String) {
     /** MIDI notes, lowest string first. */
     val strings: List<Int> = notes.split(' ').map(Notes::parse)
     val label: String = notes.split(' ').joinToString(" ") { it.trimEnd { c -> c.isDigit() } }
@@ -44,29 +49,29 @@ class Tuning(val id: String, val group: String, val name: String, notes: String)
 
 object Tunings {
     val all = listOf(
-        Tuning("guitar_std", "Violão / Guitarra", "Padrão", "E2 A2 D3 G3 B3 E4"),
-        Tuning("guitar_eb", "Violão / Guitarra", "Meio tom abaixo", "Eb2 Ab2 Db3 Gb3 Bb3 Eb4"),
-        Tuning("guitar_d", "Violão / Guitarra", "Um tom abaixo", "D2 G2 C3 F3 A3 D4"),
-        Tuning("guitar_dropd", "Violão / Guitarra", "Drop D", "D2 A2 D3 G3 B3 E4"),
-        Tuning("guitar_dropcs", "Violão / Guitarra", "Drop C#", "C#2 G#2 C#3 F#3 A#3 D#4"),
-        Tuning("guitar_dropc", "Violão / Guitarra", "Drop C", "C2 G2 C3 F3 A3 D4"),
-        Tuning("guitar_dropb", "Violão / Guitarra", "Drop B", "B1 F#2 B2 E3 G#3 C#4"),
-        Tuning("guitar_dadgad", "Violão / Guitarra", "DADGAD", "D2 A2 D3 G3 A3 D4"),
-        Tuning("guitar_openg", "Violão / Guitarra", "Open G", "D2 G2 D3 G3 B3 D4"),
-        Tuning("guitar_opend", "Violão / Guitarra", "Open D", "D2 A2 D3 F#3 A3 D4"),
-        Tuning("guitar_opene", "Violão / Guitarra", "Open E", "E2 B2 E3 G#3 B3 E4"),
-        Tuning("guitar_opena", "Violão / Guitarra", "Open A", "E2 A2 E3 A3 C#4 E4"),
-        Tuning("guitar_openc", "Violão / Guitarra", "Open C", "C2 G2 C3 G3 C4 E4"),
-        Tuning("guitar_7", "Violão / Guitarra", "7 cordas (Si)", "B1 E2 A2 D3 G3 B3 E4"),
-        Tuning("guitar_7c", "Violão / Guitarra", "7 cordas (Dó, choro)", "C2 E2 A2 D3 G3 B3 E4"),
-        Tuning("bass_4", "Baixo", "4 cordas", "E1 A1 D2 G2"),
-        Tuning("bass_5", "Baixo", "5 cordas", "B0 E1 A1 D2 G2"),
-        Tuning("bass_dropd", "Baixo", "Drop D", "D1 A1 D2 G2"),
-        Tuning("ukulele", "Ukulele", "Padrão (GCEA)", "G4 C4 E4 A4"),
-        Tuning("cavaco", "Cavaquinho", "Natural (DGBD)", "D4 G4 B4 D5"),
-        Tuning("viola_cebolao_e", "Viola caipira", "Cebolão em Mi", "B2 E3 G#3 B3 E4"),
-        Tuning("viola_cebolao_d", "Viola caipira", "Cebolão em Ré", "A2 D3 F#3 A3 D4"),
-        Tuning("viola_rio_abaixo", "Viola caipira", "Rio Abaixo", "G2 D3 G3 B3 D4"),
+        Tuning("guitar_std", R.string.instrument_guitar, R.string.tuning_standard, "", "E2 A2 D3 G3 B3 E4"),
+        Tuning("guitar_eb", R.string.instrument_guitar, R.string.tuning_half_down, "", "Eb2 Ab2 Db3 Gb3 Bb3 Eb4"),
+        Tuning("guitar_d", R.string.instrument_guitar, R.string.tuning_whole_down, "", "D2 G2 C3 F3 A3 D4"),
+        Tuning("guitar_dropd", R.string.instrument_guitar, 0, "Drop D", "D2 A2 D3 G3 B3 E4"),
+        Tuning("guitar_dropcs", R.string.instrument_guitar, 0, "Drop C#", "C#2 G#2 C#3 F#3 A#3 D#4"),
+        Tuning("guitar_dropc", R.string.instrument_guitar, 0, "Drop C", "C2 G2 C3 F3 A3 D4"),
+        Tuning("guitar_dropb", R.string.instrument_guitar, 0, "Drop B", "B1 F#2 B2 E3 G#3 C#4"),
+        Tuning("guitar_dadgad", R.string.instrument_guitar, 0, "DADGAD", "D2 A2 D3 G3 A3 D4"),
+        Tuning("guitar_openg", R.string.instrument_guitar, 0, "Open G", "D2 G2 D3 G3 B3 D4"),
+        Tuning("guitar_opend", R.string.instrument_guitar, 0, "Open D", "D2 A2 D3 F#3 A3 D4"),
+        Tuning("guitar_opene", R.string.instrument_guitar, 0, "Open E", "E2 B2 E3 G#3 B3 E4"),
+        Tuning("guitar_opena", R.string.instrument_guitar, 0, "Open A", "E2 A2 E3 A3 C#4 E4"),
+        Tuning("guitar_openc", R.string.instrument_guitar, 0, "Open C", "C2 G2 C3 G3 C4 E4"),
+        Tuning("guitar_7", R.string.instrument_guitar, R.string.tuning_guitar_7, "", "B1 E2 A2 D3 G3 B3 E4"),
+        Tuning("guitar_7c", R.string.instrument_guitar, R.string.tuning_guitar_7c, "", "C2 E2 A2 D3 G3 B3 E4"),
+        Tuning("bass_4", R.string.instrument_bass, R.string.tuning_bass_4, "", "E1 A1 D2 G2"),
+        Tuning("bass_5", R.string.instrument_bass, R.string.tuning_bass_5, "", "B0 E1 A1 D2 G2"),
+        Tuning("bass_dropd", R.string.instrument_bass, 0, "Drop D", "D1 A1 D2 G2"),
+        Tuning("ukulele", R.string.instrument_ukulele, R.string.tuning_standard, " (GCEA)", "G4 C4 E4 A4"),
+        Tuning("cavaco", R.string.instrument_cavaquinho, R.string.tuning_natural, " (DGBD)", "D4 G4 B4 D5"),
+        Tuning("viola_cebolao_e", R.string.tuning_group_viola, R.string.tuning_cebolao_e, "", "B2 E3 G#3 B3 E4"),
+        Tuning("viola_cebolao_d", R.string.tuning_group_viola, R.string.tuning_cebolao_d, "", "A2 D3 F#3 A3 D4"),
+        Tuning("viola_rio_abaixo", R.string.tuning_group_viola, 0, "Rio Abaixo", "G2 D3 G3 B3 D4"),
     )
 
     fun byId(id: String) = all.firstOrNull { it.id == id } ?: all[0]

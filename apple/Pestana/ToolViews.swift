@@ -71,18 +71,19 @@ struct TunerView: View {
         let inTune = has && engine.active && abs(r.cents) < 2
         let tone: Color = !has || !engine.active ? t.muted : (inTune ? t.good : (abs(r.cents) < 10 ? t.chord : t.text))
         let hint: String = {
-            if !has { return "Toque uma corda" }
+            if !has { return String(localized: "Toque uma corda") }
             if !engine.active { return "…" }
-            if inTune { return "Afinado ✓" }
-            if byString { return r.cents < 0 ? "Aperte a corda (está baixa)" : "Afrouxe a corda (está alta)" }
-            return r.cents < 0 ? "Baixo" : "Alto"
+            if inTune { return String(localized: "Afinado ✓") }
+            if byString { return r.cents < 0 ? String(localized: "Aperte a corda (está baixa)") : String(localized: "Afrouxe a corda (está alta)") }
+            // Own keys: "Baixo" alone is the bass (the instrument).
+            return r.cents < 0 ? String(localized: "tuner.low", defaultValue: "Baixo") : String(localized: "tuner.high", defaultValue: "Alto")
         }()
         return ScrollView {
             VStack(spacing: 14) {
-                Text("\(tuning.group) · \(tuning.name)").font(.subheadline).foregroundColor(t.muted)
+                Text(verbatim: "\(tuning.groupName) · \(tuning.displayName)").font(.subheadline).foregroundColor(t.muted)
                 HStack(spacing: 8) {
-                    Pill(text: "Automático", selected: !byString) { byString = false }
-                    Pill(text: "Por corda", selected: byString) { byString = true }
+                    Pill(text: String(localized: "Automático"), selected: !byString) { byString = false }
+                    Pill(text: String(localized: "Por corda"), selected: byString) { byString = true }
                 }
                 ZStack(alignment: .bottom) {
                     Gauge(cents: has ? max(-50, min(50, r.cents)) : 0, tone: tone)
@@ -90,9 +91,12 @@ struct TunerView: View {
                     VStack(spacing: 0) {
                         HStack(alignment: .lastTextBaseline, spacing: 2) {
                             Text(r.note >= 0 ? Notes.name(r.note, flats: tuning.flats) : " ").font(.system(size: 76, weight: .bold)).foregroundColor(tone)
-                            if r.note >= 0 { Text("\(Notes.octave(r.note))").font(.title3).foregroundColor(t.muted) }
+                            if r.note >= 0 { Text(verbatim: "\(Notes.octave(r.note))").font(.title3).foregroundColor(t.muted) }
                         }
-                        Text(r.note >= 0 ? Notes.solfege[Notes.pc(r.note)] : " ").foregroundColor(t.muted)
+                        // Do-re-mi only in the languages that name notes that way.
+                        if !Notes.solfege.isEmpty {
+                            Text(r.note >= 0 ? Notes.solfegeName(r.note) ?? " " : " ").foregroundColor(t.muted)
+                        }
                     }
                 }
                 .frame(maxWidth: 420)
@@ -116,13 +120,14 @@ struct TunerView: View {
                     }
                     .padding(.horizontal, 16)
                 }
-                Text(byString ? "Toque numa corda para fixar · \"Auto\" detecta sozinho" : (settings.leftHanded ? "Agudo → grave" : "Grave → agudo"))
+                Text(byString ? String(localized: "Toque numa corda para fixar · \"Auto\" detecta sozinho")
+                              : (settings.leftHanded ? String(localized: "Agudo → grave") : String(localized: "Grave → agudo")))
                     .font(.caption).foregroundColor(t.muted)
                 HStack {
                     Text("Referência A4").foregroundColor(t.text)
                     Spacer()
                     Button { settings.a4 = max(415, settings.a4 - 1) } label: { Image(systemName: "minus") }.buttonStyle(.plain)
-                    Text("\(Int(settings.a4)) Hz").font(.headline).foregroundColor(t.chord).frame(width: 80)
+                    Text(verbatim: "\(Int(settings.a4)) Hz").font(.headline).foregroundColor(t.chord).frame(width: 80)
                     Button { settings.a4 = min(466, settings.a4 + 1) } label: { Image(systemName: "plus") }.buttonStyle(.plain)
                 }
                 .frame(maxWidth: 420)
@@ -155,19 +160,20 @@ struct TunerView: View {
     private var tuningPicker: some View {
         NavigationStack {
             List {
-                // The current instrument's tunings come first.
+                // The current instrument's tunings come first. Grouped by the
+                // Portuguese group name (a key); only what is shown is translated.
                 let groups = Dictionary(grouping: Tunings.all, by: \.group)
-                let mine = settings.instrument == "bass" ? "Baixo" : "Violão / Guitarra"
+                let mine = ["bass": "Baixo", "ukulele": "Ukulele", "cavaquinho": "Cavaquinho"][settings.instrument] ?? "Violão / Guitarra"
                 let order = [mine] + ["Violão / Guitarra", "Baixo", "Ukulele", "Cavaquinho", "Viola caipira"].filter { $0 != mine }
                 ForEach(order, id: \.self) { g in
-                    Section(g) {
+                    Section(loc(g)) {
                         ForEach(groups[g] ?? []) { tu in
                             Button {
                                 settings.tuning = tu.id
                                 picker = false
                             } label: {
                                 HStack {
-                                    Text(tu.name).foregroundColor(t.text)
+                                    Text(tu.displayName).foregroundColor(t.text)
                                     Spacer()
                                     Text(tu.label).font(.footnote.weight(.semibold)).foregroundColor(t.chord)
                                     if tu.id == settings.tuning { Image(systemName: "checkmark").foregroundColor(t.chord) }
@@ -269,8 +275,8 @@ struct MetronomeView: View {
                     roundButton("−5") { settings.bpm = max(20, settings.bpm - 5); sync() }
                     Button { settings.bpm = max(20, settings.bpm - 1); sync() } label: { Image(systemName: "minus") }.buttonStyle(.plain)
                     VStack(spacing: 0) {
-                        Text("\(settings.bpm)").font(.system(size: 72, weight: .bold)).foregroundColor(t.text)
-                        Text("BPM").font(.footnote).tracking(2).foregroundColor(t.muted)
+                        Text(verbatim: "\(settings.bpm)").font(.system(size: 72, weight: .bold)).foregroundColor(t.text)
+                        Text(verbatim: "BPM").font(.footnote).tracking(2).foregroundColor(t.muted)
                     }
                     .frame(minWidth: 140)
                     Button { settings.bpm = min(300, settings.bpm + 1); sync() } label: { Image(systemName: "plus") }.buttonStyle(.plain)
@@ -290,14 +296,14 @@ struct MetronomeView: View {
                             sync()
                         }
                     } label: {
-                        Text("TAP").font(.headline).foregroundColor(t.text).frame(width: 64, height: 64).background(Circle().fill(t.surface))
+                        Text(verbatim: "TAP").font(.headline).foregroundColor(t.text).frame(width: 64, height: 64).background(Circle().fill(t.surface))
                     }.buttonStyle(.plain)
                     Button { sync(); metronome.toggle() } label: {
                         Image(systemName: metronome.playing ? "pause.fill" : "play.fill").font(.system(size: 32))
                             .foregroundColor(t.bg).frame(width: 84, height: 84).background(Circle().fill(t.chord))
                     }.buttonStyle(.plain)
                     Button { settings.accent.toggle(); sync() } label: {
-                        Text(">").font(.title2.bold()).foregroundColor(settings.accent ? t.chord : t.muted)
+                        Text(verbatim: ">").font(.title2.bold()).foregroundColor(settings.accent ? t.chord : t.muted)
                             .frame(width: 64, height: 64).background(Circle().fill(settings.accent ? t.surface2 : t.surface))
                     }.buttonStyle(.plain)
                 }
@@ -359,7 +365,7 @@ struct SettingsView: View {
                     .padding(.vertical, 4)
                 }
                 Stepper("Tamanho da letra: \(Int(settings.fontSize))", value: $settings.fontSize, in: 10...32, step: 1)
-                Stepper(String(format: "Espaçamento: %.2f", settings.lineSpacing), value: $settings.lineSpacing, in: 1...2, step: 0.05)
+                Stepper("Espaçamento: \(settings.lineSpacing, specifier: "%.2f")", value: $settings.lineSpacing, in: 1...2, step: 0.05)
             }
             Section("Cores") {
                 Picker("Acordes", selection: $settings.chordColor) {
@@ -374,15 +380,15 @@ struct SettingsView: View {
                 Toggle("Mostrar diagramas dos acordes", isOn: $settings.showDiagrams)
                 Toggle("Manter a tela ligada", isOn: $settings.keepScreenOn)
                 Picker("Acidentes", selection: $settings.accidentals) {
-                    Text("Auto").tag(0); Text("♯").tag(1); Text("♭").tag(2)
+                    Text("Auto").tag(0); Text(verbatim: "♯").tag(1); Text(verbatim: "♭").tag(2)
                 }
             }
             Section("Afinador") {
                 Stepper("Referência A4: \(Int(settings.a4)) Hz", value: $settings.a4, in: 415...466, step: 1)
             }
             Section("Seus dados (só neste aparelho)") {
-                Button("Apagar cifras salvas para offline (\(cached))") { model.store.clearCache(); cached = 0; model.say("Cache apagado") }
-                Button("Limpar histórico") { model.store.clearRecents(); model.changed(); model.say("Histórico limpo") }
+                Button("Apagar cifras salvas para offline (\(cached))") { model.store.clearCache(); cached = 0; model.say(String(localized: "Cache apagado")) }
+                Button("Limpar histórico") { model.store.clearRecents(); model.changed(); model.say(String(localized: "Histórico limpo")) }
             }
             Section("Sobre") {
                 Text("Pestana · código aberto (MIT). As cifras pertencem aos seus autores e sites de origem; o app só as exibe para uso pessoal.")
@@ -403,16 +409,17 @@ struct SettingsView: View {
         let selected = settings.theme == id
         return Button { settings.theme = id } label: {
             VStack(alignment: .leading, spacing: 2) {
-                Text("G      D/F#").font(.system(size: 12, weight: .heavy, design: .monospaced)).foregroundColor(p.chord)
+                Text(verbatim: "G      D/F#").font(.system(size: 12, weight: .heavy, design: .monospaced)).foregroundColor(p.chord)
+                // A line of lyrics, for the preview.
                 Text("Quando eu ").font(.system(size: 12, design: .monospaced)).foregroundColor(p.text)
                 HStack(spacing: 0) {
-                    Text("e|--").foregroundColor(p.tab.opacity(0.75))
-                    Text("3").bold().foregroundColor(p.chord)
-                    Text("--").foregroundColor(p.tab.opacity(0.75))
-                    Text("2").bold().foregroundColor(p.chord)
+                    Text(verbatim: "e|--").foregroundColor(p.tab.opacity(0.75))
+                    Text(verbatim: "3").bold().foregroundColor(p.chord)
+                    Text(verbatim: "--").foregroundColor(p.tab.opacity(0.75))
+                    Text(verbatim: "2").bold().foregroundColor(p.chord)
                 }
                 .font(.system(size: 12, design: .monospaced))
-                Text(th?.name ?? "Do sistema").font(.caption2).foregroundColor(p.muted).padding(.top, 4)
+                Text(th?.name ?? String(localized: "Do sistema")).font(.caption2).foregroundColor(p.muted).padding(.top, 4)
             }
             .padding(12)
             .frame(width: 128, alignment: .leading)

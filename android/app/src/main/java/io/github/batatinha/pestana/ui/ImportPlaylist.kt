@@ -37,6 +37,9 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.res.pluralStringResource
+import androidx.compose.ui.res.stringResource
+import io.github.batatinha.pestana.R
 import io.github.batatinha.pestana.AppState
 import io.github.batatinha.pestana.Screen
 import io.github.batatinha.pestana.SongRef
@@ -62,17 +65,17 @@ fun ImportPlaylistScreen(state: AppState, initialLink: String) {
 
     fun read() {
         val l = link.trim()
-        if (!l.startsWith("http")) { status = "Cole o link da playlist ou do perfil"; return }
-        busy = true; status = "Lendo a página…"; page = null
+        if (!l.startsWith("http")) { status = ctx.getString(R.string.paste_playlist_link); return }
+        busy = true; status = ctx.getString(R.string.reading_page); page = null
         scope.launch {
             runCatching { Source.readPlaylistPage(ctx, l) }
                 .onSuccess { p ->
                     page = p
-                    name = p.title.ifBlank { "Playlist importada" }
+                    name = p.title.ifBlank { ctx.getString(R.string.imported_playlist) }
                     picked.clear(); picked.addAll(p.playlists.map { it.url })
                     status = null
                 }
-                .onFailure { status = it.message ?: "Não consegui ler esse link." }
+                .onFailure { status = it.message ?: ctx.getString(R.string.error_read_link) }
             busy = false
         }
     }
@@ -89,7 +92,7 @@ fun ImportPlaylistScreen(state: AppState, initialLink: String) {
         scope.launch {
             val all = ArrayList<SongRef>()
             if (p.songs.isNotEmpty()) {
-                val id = save(name.trim().ifBlank { "Playlist importada" }, p.songs)
+                val id = save(name.trim().ifBlank { ctx.getString(R.string.imported_playlist) }, p.songs)
                 all += p.songs
                 state.changed()
                 if (offline) state.downloadForOffline(all)
@@ -98,7 +101,7 @@ fun ImportPlaylistScreen(state: AppState, initialLink: String) {
                 val chosen = p.playlists.filter { it.url in picked }
                 var done = 0
                 for (pl in chosen) {
-                    status = "Importando ${pl.label} (${done + 1}/${chosen.size})…"
+                    status = ctx.getString(R.string.importing_playlist, pl.label, done + 1, chosen.size)
                     runCatching { Source.readPlaylistPage(ctx, pl.url) }.onSuccess { sub ->
                         if (sub.songs.isNotEmpty()) {
                             save(pl.label, sub.songs)
@@ -108,7 +111,7 @@ fun ImportPlaylistScreen(state: AppState, initialLink: String) {
                     done++
                 }
                 state.changed()
-                state.toast = "${chosen.size} playlists importadas"
+                state.toast = ctx.resources.getQuantityString(R.plurals.playlists_imported, chosen.size, chosen.size)
                 if (offline && all.isNotEmpty()) state.downloadForOffline(all.distinctBy { it.id })
                 state.tab(Screen.Library)
             }
@@ -119,19 +122,19 @@ fun ImportPlaylistScreen(state: AppState, initialLink: String) {
     LaunchedEffect(initialLink) { if (initialLink.isNotBlank()) read() }
 
     Column(Modifier.fillMaxSize().imePadding()) {
-        TopBar("Importar playlist", "Cifra Club → seu aparelho", onBack = { state.back() })
+        TopBar(stringResource(R.string.import_playlist), stringResource(R.string.import_playlist_subtitle), onBack = { state.back() })
         if (busy) LinearProgressIndicator(Modifier.fillMaxWidth(), color = t.chord, trackColor = t.bg)
         LazyColumn(Modifier.weight(1f)) {
             item {
                 Column(Modifier.padding(horizontal = 16.dp)) {
                     Text(
-                        "Cole o link de uma playlist pública, ou do seu perfil para escolher várias. Não precisa entrar na conta.",
+                        stringResource(R.string.import_playlist_help),
                         color = t.muted, fontSize = 14.sp, modifier = Modifier.padding(vertical = 8.dp),
                     )
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         OutlinedTextField(link, { link = it }, Modifier.weight(1f), singleLine = true, placeholder = { Text("https://www.cifraclub.com.br/…") })
                         Spacer(Modifier.size(8.dp))
-                        Button(onClick = ::read, enabled = !busy, colors = ButtonDefaults.buttonColors(containerColor = t.chord, contentColor = t.bg)) { Text("Ler") }
+                        Button(onClick = ::read, enabled = !busy, colors = ButtonDefaults.buttonColors(containerColor = t.chord, contentColor = t.bg)) { Text(stringResource(R.string.read)) }
                     }
                     status?.let { Text(it, color = t.muted, fontSize = 13.sp, modifier = Modifier.padding(top = 8.dp)) }
                 }
@@ -141,20 +144,20 @@ fun ImportPlaylistScreen(state: AppState, initialLink: String) {
                 item {
                     Row(Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
                         Column(Modifier.weight(1f)) {
-                            Text("Baixar cifras para usar offline", color = t.text, fontSize = 15.sp)
-                            Text("Ficam salvas no aparelho", color = t.muted, fontSize = 12.sp)
+                            Text(stringResource(R.string.download_offline), color = t.text, fontSize = 15.sp)
+                            Text(stringResource(R.string.download_offline_sub), color = t.muted, fontSize = 12.sp)
                         }
                         Switch(offline, { offline = it }, colors = SwitchDefaults.colors(checkedTrackColor = t.chord, checkedThumbColor = t.bg))
                     }
                 }
                 if (p.songs.isNotEmpty()) {
                     item {
-                        OutlinedTextField(name, { name = it }, Modifier.fillMaxWidth().padding(horizontal = 16.dp), singleLine = true, label = { Text("Nome da playlist") })
-                        SectionTitle("${p.songs.size} músicas")
+                        OutlinedTextField(name, { name = it }, Modifier.fillMaxWidth().padding(horizontal = 16.dp), singleLine = true, label = { Text(stringResource(R.string.playlist_name)) })
+                        SectionTitle(pluralStringResource(R.plurals.songs_count, p.songs.size, p.songs.size))
                     }
                     items(p.songs, key = { it.id }) { s -> ListRow(s.title, s.artist, leading = { SongThumb(s) }) {} }
                 } else {
-                    item { SectionTitle("${p.playlists.size} playlists neste perfil") }
+                    item { SectionTitle(pluralStringResource(R.plurals.playlists_in_profile, p.playlists.size, p.playlists.size)) }
                     items(p.playlists, key = { it.url }) { pl ->
                         ListRow(pl.label, null, leading = { Monogram(pl.label, Ic.Playlist, round = false) }, trailing = {
                             Checkbox(pl.url in picked, { on -> if (on) picked.add(pl.url) else picked.remove(pl.url) },
@@ -174,7 +177,7 @@ fun ImportPlaylistScreen(state: AppState, initialLink: String) {
                     modifier = Modifier.fillMaxWidth().height(48.dp),
                     shape = RoundedCornerShape(24.dp),
                     colors = ButtonDefaults.buttonColors(containerColor = t.chord, contentColor = t.bg),
-                ) { Text(if (p.songs.isNotEmpty()) "Importar $n músicas" else "Importar $n playlists") }
+                ) { Text(if (p.songs.isNotEmpty()) pluralStringResource(R.plurals.import_n_songs, n, n) else pluralStringResource(R.plurals.import_n_playlists, n, n)) }
             }
         }
     }
