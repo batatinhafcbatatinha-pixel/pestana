@@ -2,17 +2,27 @@
 
 use jni::objects::{JClass, JFloatArray, JString};
 use jni::sys::{jboolean, jfloatArray, jint, jlong, jstring};
-use jni::JNIEnv;
+use jni::{EnvUnowned, Outcome};
 
 use crate::pitch::Detector;
 use crate::sheet::{Options, View};
 
+type JNIEnv<'a> = EnvUnowned<'a>;
+
+/// Runs `f` with the JNI env; an error or a panic gives `fallback` (never unwinds into the JVM).
+fn with<'a, T>(env: &mut JNIEnv<'a>, fallback: T, f: impl FnOnce(&mut jni::Env<'a>) -> jni::errors::Result<T>) -> T {
+    match env.with_env(f).into_outcome() {
+        Outcome::Ok(v) => v,
+        _ => fallback,
+    }
+}
+
 fn get(env: &mut JNIEnv, s: &JString) -> String {
-    env.get_string(s).map(|s| s.into()).unwrap_or_default()
+    with(env, String::new(), |e| s.try_to_string(e))
 }
 
 fn out(env: &mut JNIEnv, s: &str) -> jstring {
-    env.new_string(s).map(|s| s.into_raw()).unwrap_or(std::ptr::null_mut())
+    with(env, std::ptr::null_mut(), |e| Ok(JString::new(e, s)?.into_raw()))
 }
 
 #[no_mangle]
@@ -79,9 +89,9 @@ pub extern "system" fn Java_io_github_batatinha_pestana_Native_render(
     let k = get(&mut env, &key);
     let opts = Options {
         transpose,
-        simplify: simplify != 0,
+        simplify,
         view: View::from(view),
-        show_tabs: show_tabs != 0,
+        show_tabs,
         accidentals,
         cols: cols.max(8) as usize,
     };
@@ -144,8 +154,9 @@ pub extern "system" fn Java_io_github_batatinha_pestana_Native_freeDetector(_env
 
 /// Returns [frequency Hz (-1 if none), clarity 0..1, rms].
 #[no_mangle]
+#[allow(clippy::too_many_arguments)]
 pub extern "system" fn Java_io_github_batatinha_pestana_Native_detect(
-    env: JNIEnv,
+    mut env: JNIEnv,
     _: JClass,
     ptr: jlong,
     samples: JFloatArray,
@@ -154,21 +165,19 @@ pub extern "system" fn Java_io_github_batatinha_pestana_Native_detect(
     min_hz: f32,
     max_hz: f32,
 ) -> jfloatArray {
-    let mut result = [-1.0f32, 0.0, 0.0];
-    if ptr != 0 {
-        let det = unsafe { &mut *(ptr as *mut Detector) };
-        let len = env.get_array_length(&samples).unwrap_or(0).min(count).max(0) as usize;
-        let mut buf = vec![0f32; len];
-        if env.get_float_array_region(&samples, 0, &mut buf).is_ok() {
-            let p = det.detect(&buf, sample_rate as f32, min_hz, max_hz);
-            result = [p.freq, p.clarity, p.rms];
+    with(&mut env, std::ptr::null_mut(), |e| {
+        let mut result = [-1.0f32, 0.0, 0.0];
+        if ptr != 0 {
+            let det = unsafe { &mut *(ptr as *mut Detector) };
+            let len = samples.len(e).unwrap_or(0).min(count.max(0) as usize);
+            let mut buf = vec![0f32; len];
+            if samples.get_region(e, 0, &mut buf).is_ok() {
+                let p = det.detect(&buf, sample_rate as f32, min_hz, max_hz);
+                result = [p.freq, p.clarity, p.rms];
+            }
         }
-    }
-    match env.new_float_array(3) {
-        Ok(arr) => {
-            let _ = env.set_float_array_region(&arr, 0, &result);
-            arr.into_raw()
-        }
-        Err(_) => std::ptr::null_mut(),
-    }
+        let arr = JFloatArray::new(e, 3)?;
+        arr.set_region(e, 0, &result)?;
+        Ok(arr.into_raw())
+    })
 }
