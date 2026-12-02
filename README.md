@@ -1,5 +1,7 @@
 # Pestana
 
+**Português (Brasil)** | [English](docs/README.en.md)
+
 <p>
   <a href="https://github.com/batatinhafcbatatinha-pixel/pestana/actions/workflows/build.yml"><img src="https://github.com/batatinhafcbatatinha-pixel/pestana/actions/workflows/build.yml/badge.svg" alt="Build"></a>
   <a href="https://github.com/batatinhafcbatatinha-pixel/pestana/actions/workflows/codeql.yml"><img src="https://github.com/batatinhafcbatatinha-pixel/pestana/actions/workflows/codeql.yml/badge.svg" alt="CodeQL"></a>
