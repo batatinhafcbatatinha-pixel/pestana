@@ -376,4 +376,6 @@
         <item quantity="other">%d cifras: favoritas, de playlists, de álbuns favoritos e as 10 últimas abertas · toque para apagar</item>
     </plurals>
     <string name="tuning_e_standard">E (padrão)</string>
+    <string name="shape_previous">Desenho anterior</string>
+    <string name="shape_next">Próximo desenho</string>
 </resources>

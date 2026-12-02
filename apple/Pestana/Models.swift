@@ -15,7 +15,11 @@ struct SongRef: Hashable, Identifiable {
         let parts = id.split(separator: "/").map(String.init)
         if id.hasPrefix("web/") {
             // One version kept by its own link: "web/host/artist/song/x.html".
-            return parts.count == 5 && parts[1].hasSuffix("cifraclub.com.br") && parts[4].hasSuffix(".html") ? parts[2] : ""
+            if parts.count == 5 && parts[1].hasSuffix("cifraclub.com.br") && parts[4].hasSuffix(".html") { return parts[2] }
+            // Ultimate Guitar: "web/tabs.ultimate-guitar.com/tab/artist/song-chords-1": the
+            // same slug as Cifra Club's for most artists (their photo).
+            if parts.count == 5 && parts[1].hasSuffix("ultimate-guitar.com") && parts[2] == "tab" { return parts[3] }
+            return ""
         }
         return parts.first ?? ""
     }
@@ -175,6 +179,32 @@ struct ChordShape {
     private static var cache: [String: ChordShape?] = [:]
     private static let lock = NSLock()
 
+    private static var choices: [String: [ChordShape]] = [:]
+
+    /// Every diagram offered for the chord, the usual one (of) first.
+    static func all(_ name: String, instrument: String = "guitar") -> [ChordShape] {
+        lock.lock(); defer { lock.unlock() }
+        let key = instrument + ":" + name
+        if let c = choices[key] { return c }
+        let json = Core.instrumentShapes(name, instrument: instrument)
+        let o = (try? JSONSerialization.jsonObject(with: Data(json.utf8))) as? [String: Any]
+        let list: [ChordShape] = (o?["shapes"] as? [[String: Any]] ?? []).compactMap { s in
+            guard let f = s["frets"] as? [Int], f.count >= 4 else { return nil }
+            return ChordShape(frets: f, barre: s["barre"] as? Int ?? 0, barreFrom: s["barreFrom"] as? Int ?? 0, root: s["root"] as? Int ?? -1)
+        }
+        choices[key] = list
+        return list
+    }
+
+    /// The diagram number `variant` of the chord (0 = the usual one).
+    static func pick(_ name: String, instrument: String, variant: Int) -> ChordShape? {
+        if variant > 0 {
+            let a = all(name, instrument: instrument)
+            if variant < a.count { return a[variant] }
+        }
+        return of(name, instrument: instrument)
+    }
+
     /// `instrument`: "guitar", "bass", "ukulele" or "cavaquinho".
     static func of(_ name: String, instrument: String = "guitar") -> ChordShape? {
         lock.lock(); defer { lock.unlock() }
@@ -202,6 +232,26 @@ struct SongPrefs: Equatable {
     /// The tuning the player is in, as semitones from standard plus 20
     /// (19 = Eb); 0 = the song's own. The chords move to sound the same.
     var tuning = 0
+    /// Diagrams chosen for this song's chords, other than the usual one:
+    /// "guitar:D=2;ukulele:C=1" (instrument, chord as shown, its number).
+    var shapes = ""
+
+    private var shapeMap: [String: Int] {
+        var m: [String: Int] = [:]
+        for part in shapes.split(separator: ";") {
+            guard let eq = part.lastIndex(of: "="), let n = Int(part[part.index(after: eq)...]) else { continue }
+            m[String(part[..<eq])] = n
+        }
+        return m
+    }
+
+    func shapeFor(_ instrument: String, _ chord: String) -> Int { shapeMap["\(instrument):\(chord)"] ?? 0 }
+
+    mutating func setShape(_ instrument: String, _ chord: String, _ n: Int) {
+        var m = shapeMap
+        m["\(instrument):\(chord)"] = n > 0 ? n : nil
+        shapes = m.sorted { $0.key < $1.key }.map { "\($0.key)=\($0.value)" }.joined(separator: ";")
+    }
 }
 
 struct Playlist: Hashable, Identifiable {

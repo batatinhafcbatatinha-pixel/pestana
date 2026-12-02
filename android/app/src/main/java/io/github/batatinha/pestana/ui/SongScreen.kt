@@ -65,17 +65,16 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.text.AnnotatedString
-import androidx.compose.ui.text.LinkAnnotation
 import androidx.compose.ui.text.SpanStyle
-import androidx.compose.ui.text.TextLinkStyles
+import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.buildAnnotatedString
+import androidx.compose.ui.text.withAnnotation
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.style.TextOverflow
-import androidx.compose.ui.text.withLink
 import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -233,6 +232,12 @@ fun SongScreen(state: AppState, song: SongRef, queue: List<SongRef>) {
     }
 
     LaunchedEffect(song.id, wantUg) { load(false) }
+    // A sheet saved by an older version of the app: read the page again quietly, keep the old one offline.
+    LaunchedEffect(main?.url) {
+        val m = main ?: return@LaunchedEffect
+        if (song.isLocal || !state.db.isStale(m.url)) return@LaunchedEffect
+        sheetAt(m.url, true, m.title, m.artist).onSuccess { fresh -> if (main?.url == fresh.url) main = fresh }
+    }
     // Reading the song's own site: look for it on the other one too, to offer it.
     LaunchedEffect(main?.url) {
         val m = main ?: return@LaunchedEffect
@@ -245,15 +250,22 @@ fun SongScreen(state: AppState, song: SongRef, queue: List<SongRef>) {
 
     // Ultimate Guitar: the song's other sheets (chords, tabs, bass) come from the
     // site's search; looked up once and kept with the sheet.
-    LaunchedEffect(main) {
+    // Keyed on the address: the sheet object changes as links are added, which must not cancel the search.
+    LaunchedEffect(main?.url) {
         val m = main ?: return@LaunchedEffect
         if (ugChecked) return@LaunchedEffect
-        if (!Source.isUg(m.url) || m.versions.any { Source.isUg(it.url) } || Source.ugVersionsLooked(m.url)) { ugChecked = true; return@LaunchedEffect }
+        // Looked up once per run while the song lacks one of its kinds (a bass tab most often).
+        val kinds = (listOf("chords", "tab", "bass") - Source.ugKind(m.url)).filter { k -> m.versions.none { Source.isUg(it.url) && Source.ugKind(it.url) == k } }
+        if (!Source.isUg(m.url) || kinds.isEmpty() || Source.ugVersionsLooked(m.url)) { ugChecked = true; return@LaunchedEffect }
         val found = Source.ugVersions(ctx, m)
-        if (found.isNotEmpty()) {
-            val known = m.copy(versions = m.versions + found)
+        // The sheet may have been read again meanwhile (the other site's link added): add to the current one.
+        val now = main
+        if (now == null || now.url != m.url) return@LaunchedEffect
+        val new = found.filter { v -> now.versions.none { it.url == v.url } }
+        if (new.isNotEmpty()) {
+            val known = now.copy(versions = now.versions + new)
             state.db.saveSheet(known)
-            if (main === m) main = known
+            main = known
         }
         ugChecked = true
     }
@@ -361,7 +373,11 @@ fun SongScreen(state: AppState, song: SongRef, queue: List<SongRef>) {
     val capo = prefs.capo.coerceAtLeast(0)
     // A song in another tuning (Eb…) played in the player's: the chords move to
     // sound the same (Eb song, D C G -> Db B Gb in standard).
-    val songTuning = remember(m?.tuning) { Native.tuningOffset(m?.tuning ?: "") }
+    // Only a sheet with chords: a tab's fret numbers do not move (a bass tab, a solo).
+    val tuningOf = base ?: m
+    val songTuning = remember(tuningOf?.tuning, flags?.hasChords) {
+        if (flags?.hasChords == true) Native.tuningOffset(tuningOf?.tuning ?: "") else 0
+    }
     val playTuning = if (songTuning == 0 || prefs.tuning == 0) songTuning else prefs.tuning - 20
     val tuningShift = songTuning - playTuning
     val shapeShift = prefs.transpose - capo + tuningShift
@@ -414,20 +430,20 @@ fun SongScreen(state: AppState, song: SongRef, queue: List<SongRef>) {
     val focus = remember { FocusRequester() }
     LaunchedEffect(Unit) { runCatching { focus.requestFocus() } }
 
-    val annotated = remember(rendered, t, settings.fontSize) {
-        val r = rendered ?: return@remember AnnotatedString("")
-        buildAnnotatedString {
-            r.lines.forEachIndexed { i, line ->
+    // The sheet in blocks of lines: Android looks up a text's styles for every
+    // line it lays out, so one text holding a whole long sheet costs a second.
+    val blocks = remember(rendered, t, settings.fontSize) {
+        val r = rendered ?: return@remember emptyList()
+        r.lines.chunked(SHEET_BLOCK).map { lines -> buildAnnotatedString {
+            lines.forEachIndexed { i, line ->
                 for (sp in line.spans) {
                     when (sp.style) {
-                        Style.CHORD -> withLink(
-                            LinkAnnotation.Clickable(
-                                sp.text,
-                                TextLinkStyles(
-                                    SpanStyle(color = t.chord, fontWeight = FontWeight.ExtraBold),
-                                ),
-                            ) { chordPopup = sp.text },
-                        ) { append(sp.text) }
+                        // A plain annotation, not a link: Compose measures the bounds of
+                        // every link when laying out, seconds for a long sheet. The tap is
+                        // resolved once, from the character touched (below).
+                        Style.CHORD -> withAnnotation(CHORD_TAG, sp.text) {
+                            withStyle(SpanStyle(color = t.chord, fontWeight = FontWeight.ExtraBold)) { append(sp.text) }
+                        }
                         Style.HEADER -> withStyle(SpanStyle(color = t.header, fontWeight = FontWeight.SemiBold)) { append(sp.text) }
                         Style.TAB -> withStyle(SpanStyle(color = t.tab.copy(alpha = 0.75f))) { append(sp.text) }
                         Style.TAB_NOTE -> withStyle(SpanStyle(color = t.chord, fontWeight = FontWeight.Bold)) { append(sp.text) }
@@ -436,9 +452,9 @@ fun SongScreen(state: AppState, song: SongRef, queue: List<SongRef>) {
                         else -> append(sp.text)
                     }
                 }
-                if (i < r.lines.lastIndex) append('\n')
+                if (i < lines.lastIndex) append('\n')
             }
-        }
+        } }
     }
 
     Box(
@@ -462,7 +478,8 @@ fun SongScreen(state: AppState, song: SongRef, queue: List<SongRef>) {
                         m?.artist?.ifBlank { null } ?: song.artist,
                         onBack = { state.back() },
                         // The artist's name opens the artist's page (imports have none).
-                        onSubtitle = if (song.isLocal || song.artistSlug.isBlank()) null else {
+                        // Not for Ultimate Guitar songs: the artist page is Cifra Club's.
+                        onSubtitle = if (song.isLocal || song.artistSlug.isBlank() || Source.isUg(song.url)) null else {
                             { state.go(Screen.Artist(ArtistRef(song.artistSlug, m?.artist?.ifBlank { null } ?: song.artist))) }
                         },
                     ) {
@@ -535,7 +552,7 @@ fun SongScreen(state: AppState, song: SongRef, queue: List<SongRef>) {
                                 horizontalArrangement = Arrangement.spacedBy(14.dp),
                             ) {
                                 r.chords.forEach { c ->
-                                    Box(Modifier.clickable { chordPopup = c }) { ChordDiagram(c, 54.dp, settings.leftHanded, instrument = instrument) }
+                                    Box(Modifier.clickable { chordPopup = c }) { ChordDiagram(c, 54.dp, settings.leftHanded, instrument = instrument, variant = prefs.shapeFor(instrument, c)) }
                                 }
                             }
                         } else {
@@ -544,12 +561,28 @@ fun SongScreen(state: AppState, song: SongRef, queue: List<SongRef>) {
                         if (r != null && r.lines.isEmpty()) {
                             EmptyState(stringResource(R.string.nothing_here), stringResource(R.string.nothing_here_body))
                         }
-                        Text(
-                            annotated,
-                            style = mono.copy(color = t.text, lineHeight = (settings.fontSize * settings.lineSpacing).sp),
-                            softWrap = false,
-                            overflow = TextOverflow.Clip,
-                        )
+                        blocks.forEach { block ->
+                            var layout by remember(block) { mutableStateOf<TextLayoutResult?>(null) }
+                            Text(
+                                block,
+                                style = mono.copy(color = t.text, lineHeight = (settings.fontSize * settings.lineSpacing).sp),
+                                softWrap = false,
+                                overflow = TextOverflow.Clip,
+                                onTextLayout = { layout = it },
+                                modifier = Modifier.pointerInput(block) {
+                                    detectTapGestures { pos ->
+                                        val chord = layout?.let { l ->
+                                            val line = l.getLineForVerticalPosition(pos.y)
+                                            val at = l.getOffsetForPosition(pos)
+                                            // Only on the text itself, not past the end of the line.
+                                            if (pos.x > l.getLineRight(line)) null
+                                            else block.getStringAnnotations(CHORD_TAG, at, at).firstOrNull()?.item
+                                        }
+                                        if (chord != null) chordPopup = chord else { chrome = !chrome; panel = Panel.NONE }
+                                    }
+                                },
+                            )
+                        }
                         Footer(state, song, queue)
                         Spacer(Modifier.height(if (chrome) 160.dp else 80.dp))
                     }
@@ -609,7 +642,21 @@ fun SongScreen(state: AppState, song: SongRef, queue: List<SongRef>) {
         Dialog(onDismissRequest = { chordPopup = null }) {
             Surface(shape = RoundedCornerShape(20.dp), color = t.surface) {
                 Column(Modifier.padding(24.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-                    ChordDiagram(name, 170.dp, settings.leftHanded, instrument = instrument)
+                    // Other diagrams of the chord, one chosen per song (the sheet's diagrams follow).
+                    val count = remember(name, instrument) { io.github.batatinha.pestana.ChordShape.all(name, instrument).size }
+                    val n = prefs.shapeFor(instrument, name).coerceIn(0, (count - 1).coerceAtLeast(0))
+                    ChordDiagram(name, 170.dp, settings.leftHanded, instrument = instrument, variant = n)
+                    if (count > 1) {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            IconButton(onClick = { prefs = prefs.withShape(instrument, name, (n - 1 + count) % count) }) {
+                                Icon(Ic.Back, stringResource(R.string.shape_previous), tint = t.text)
+                            }
+                            Text("${n + 1}/$count", color = t.text, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
+                            IconButton(onClick = { prefs = prefs.withShape(instrument, name, (n + 1) % count) }) {
+                                Icon(Ic.Forward, stringResource(R.string.shape_next), tint = t.text)
+                            }
+                        }
+                    }
                     Spacer(Modifier.height(8.dp))
                     Text(stringResource(R.string.tap_outside_to_close), color = t.muted, fontSize = 12.sp)
                 }
@@ -862,13 +909,18 @@ private fun versionLabel(label: String): String {
 }
 
 private fun isAcousticVersion(v: io.github.batatinha.pestana.Version) =
-    !Source.isOtherSite(v) && v.label.contains("acústic", true) || v.label.contains("acustic", true) || v.url.contains("acustic", true)
+    !Source.isOtherSite(v) && (v.label.contains("acústic", true) || v.label.contains("acustic", true) || v.url.contains("acustic", true))
 
 private fun isBassVersion(v: io.github.batatinha.pestana.Version) =
     // An Ultimate Guitar address names its kind ("-bass-718956"); the song's own name may say "bass" too.
     if (Source.isOtherSite(v)) false
     else if (Source.isUg(v.url)) Source.ugKind(v.url) == "bass"
     else v.label.contains("baixo", true) || v.url.contains("baixo", true) || v.url.contains("bass", true)
+
+private const val CHORD_TAG = "chord"
+
+/** Lines of the sheet per text (see blocks). */
+private const val SHEET_BLOCK = 12
 
 /** A tuning as semitones from standard: "E (standard)", "Eb", "D"… */
 @Composable

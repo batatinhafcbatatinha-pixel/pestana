@@ -359,9 +359,14 @@ pub fn extract(html: &str, page_url: &str) -> String {
     let mut key = String::new();
     if let Some(i) = text_low.find("tom:") {
         let after = &text[i + 4..];
-        if let Some(tok) = after.split_whitespace().next() {
-            if Chord::parse(tok).is_some() {
-                key = tok.to_string();
+        // "Tom: Ebm (com forma de Em)": the sheet's chords are written in the shape's key.
+        let line: String = after.split_whitespace().take(8).collect::<Vec<_>>().join(" ");
+        let shape = line.to_lowercase().find("forma de ").map(|j| &line[j + "forma de ".len()..]);
+        let tok = shape.and_then(|s| s.split(|c: char| c.is_whitespace() || c == ')').next());
+        for t in tok.into_iter().chain(after.split_whitespace().next()) {
+            if Chord::parse(t).is_some() {
+                key = t.to_string();
+                break;
             }
         }
     }
@@ -380,7 +385,8 @@ pub fn extract(html: &str, page_url: &str) -> String {
     let mut tuning = String::new();
     if let Some(i) = text_low.find("afinação:") {
         let after = &text[i + "afinação:".len()..];
-        tuning = after.lines().next().unwrap_or("").trim().chars().take(40).collect();
+        // The value may sit in its own element: the first line with text.
+        tuning = after.lines().map(str::trim).find(|l| !l.is_empty()).unwrap_or("").chars().take(40).collect();
     }
 
     // Versions: links under the same song path whose text names a version.
@@ -681,6 +687,17 @@ mod tests {
   Todos os dias quando acordo
 <span class="tablatura"><span class="cnt">E|--3--&amp;--|</span></span>
 </pre></body></html>"#;
+
+    #[test]
+    fn extracts_shape_key_and_tuning() {
+        let page = r#"<html><body><h1>Sweet Child O' Mine</h1><div><span>Tom<!-- -->: </span> <button>Ebm<!-- --> (com forma de Em)</button></div><div><span>Afinação<!-- -->:</span> <button>1/2 tom abaixo</button></div><pre>[Intro] <b>D</b>  <b>C</b></pre></body></html>"#;
+        let j = extract(page, "https://www.site.com/guns-n-roses/sweet-child-o-mine/");
+        assert!(j.contains(r#""key":"Em""#), "{j}");
+        assert!(j.contains(r#""tuning":"1/2 tom abaixo""#), "{j}");
+        assert_eq!(crate::chord::tuning_offset("1/2 tom abaixo"), -1);
+        assert_eq!(crate::chord::tuning_offset("1 1/2 tom abaixo"), -3);
+        assert_eq!(crate::chord::tuning_offset("1 tom abaixo"), -2);
+    }
 
     #[test]
     fn extracts() {

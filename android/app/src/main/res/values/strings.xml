@@ -371,4 +371,6 @@
         <item quantity="other">%d sheets: favorites, from playlists, from favorite albums and the last 10 opened · tap to delete</item>
     </plurals>
     <string name="tuning_e_standard">E (standard)</string>
+    <string name="shape_previous">Previous diagram</string>
+    <string name="shape_next">Next diagram</string>
 </resources>

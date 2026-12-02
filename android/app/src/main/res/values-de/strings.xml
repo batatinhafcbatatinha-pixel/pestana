@@ -360,4 +360,6 @@
         <item quantity="other">%d Songs: Favoriten, aus Playlists, aus Lieblingsalben und die 10 zuletzt geöffneten · zum Löschen tippen</item>
     </plurals>
     <string name="tuning_e_standard">E (Standard)</string>
+    <string name="shape_previous">Vorheriges Griffbild</string>
+    <string name="shape_next">Nächstes Griffbild</string>
 </resources>

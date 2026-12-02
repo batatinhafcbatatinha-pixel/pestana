@@ -17,6 +17,8 @@ char *pestana_chord_shape(const char *name);
 char *pestana_bass_shape(const char *name);
 /// instrument: "guitar", "bass", "ukulele" or "cavaquinho".
 char *pestana_instrument_shape(const char *name, const char *instrument);
+/// Every diagram offered for a chord, the usual one first: {"shapes":[...]}. Free with pestana_free.
+char *pestana_instrument_shapes(const char *name, const char *instrument);
 /// Semitones a tuning sits from standard when every string moves alike (-1 for Eb), else 0.
 int32_t pestana_tuning_offset(const char *tuning);
 

@@ -152,6 +152,12 @@ fn evaluate(fr: &[i8; 6], tuning: &[u8; 6], need: &[u8], allow: &[u8], bass: u8,
 }
 
 pub fn find(chord: &Chord, tuning: &[u8; 6]) -> Option<Shape> {
+    find_all(chord, tuning).into_iter().next()
+}
+
+/// Every voicing worth offering, the most playable first: the best of each
+/// 4-fret window up the neck, each shape once.
+pub fn find_all(chord: &Chord, tuning: &[u8; 6]) -> Vec<Shape> {
     let (req, opt) = chord.intervals();
     let root = chord.root;
     let mut need: Vec<u8> = req.iter().map(|i| (root + i) % 12).collect();
@@ -166,17 +172,23 @@ pub fn find(chord: &Chord, tuning: &[u8; 6]) -> Option<Shape> {
         need.retain(|p| *p != (root + 7) % 12);
     }
 
-    let mut best: Option<([i8; 6], i32)> = None;
+    let mut found: Vec<([i8; 6], i32)> = Vec::new();
     for w in 0..=12i8 {
+        let mut best: Option<([i8; 6], i32)> = None;
         let mut opts: Vec<i8> = vec![-1, 0];
         let lo = if w == 0 { 1 } else { w };
         for f in lo..lo + 4 {
             opts.push(f);
         }
-        let n = opts.len();
+        // Per string, only frets that sound a note of the chord (evaluate
+        // rejects any other): the same result, a fraction of the combinations.
+        let per: Vec<Vec<i8>> = tuning
+            .iter()
+            .map(|t| opts.iter().copied().filter(|f| *f < 0 || allow.contains(&((t + *f as u8) % 12))).collect())
+            .collect();
         let mut idx = [0usize; 6];
         loop {
-            let fr = [opts[idx[0]], opts[idx[1]], opts[idx[2]], opts[idx[3]], opts[idx[4]], opts[idx[5]]];
+            let fr = [per[0][idx[0]], per[1][idx[1]], per[2][idx[2]], per[3][idx[3]], per[4][idx[4]], per[5][idx[5]]];
             if let Some(s) = evaluate(&fr, tuning, &need, &allow, bass, root) {
                 if best.as_ref().map_or(true, |b| s < b.1) {
                     best = Some((fr, s));
@@ -185,7 +197,7 @@ pub fn find(chord: &Chord, tuning: &[u8; 6]) -> Option<Shape> {
             let mut k = 0;
             loop {
                 idx[k] += 1;
-                if idx[k] < n {
+                if idx[k] < per[k].len() {
                     break;
                 }
                 idx[k] = 0;
@@ -198,8 +210,15 @@ pub fn find(chord: &Chord, tuning: &[u8; 6]) -> Option<Shape> {
                 break;
             }
         }
+        if let Some(b) = best {
+            if !found.iter().any(|f| f.0 == b.0) {
+                found.push(b);
+            }
+        }
     }
-    best.map(|(fr, _)| with_barre(fr))
+    // Stable: on a tie the lower window stays first, as the single best always was.
+    found.sort_by_key(|f| f.1);
+    found.into_iter().map(|(fr, _)| with_barre(fr)).collect()
 }
 
 fn with_barre(fr: [i8; 6]) -> Shape {
@@ -264,6 +283,30 @@ pub fn bass_box(chord: &Chord) -> ([i8; 4], usize) {
     (frets, string)
 }
 
+/// The bass box with its root on the other string (E or A) than bass_box's.
+fn bass_box_other(chord: &Chord) -> Option<([i8; 4], usize)> {
+    let (first, string) = bass_box(chord);
+    let other = 1 - string;
+    let root = chord.bass.unwrap_or(chord.root);
+    let fret = ((root as i32 - BASS[other] as i32).rem_euclid(12)) as i8;
+    let shift = fret - first[string];
+    let mut frets = [-1i8; 4];
+    for (i, f) in first.iter().enumerate() {
+        if *f >= 0 {
+            // The same box one string over: move every note to the string beside.
+            let to = i as i32 + other as i32 - string as i32;
+            if !(0..4).contains(&to) {
+                return None;
+            }
+            frets[to as usize] = *f + shift;
+        }
+    }
+    if frets.iter().any(|f| *f > 15) {
+        return None;
+    }
+    Some((frets, other))
+}
+
 /// JSON for a bass diagram: {"frets":[4],"barre":0,"barreFrom":0,"root":i} or "{}".
 pub fn bass_shape_json(name: &str) -> String {
     let mut j = Json::object();
@@ -324,6 +367,11 @@ fn known_ukulele(name: &str) -> Option<[i8; 4]> {
 /// string sounds, as is usual on ukulele and cavaquinho). The lowest note
 /// need not be the root; a slash chord prefers its bass on the lowest string.
 pub fn find4(chord: &Chord, tuning: &[u8; 4], reentrant: bool) -> Option<[i8; 4]> {
+    find4_all(chord, tuning, reentrant).into_iter().next()
+}
+
+/// Every 4-string voicing worth offering, the most playable first (see find_all).
+pub fn find4_all(chord: &Chord, tuning: &[u8; 4], reentrant: bool) -> Vec<[i8; 4]> {
     let (req, opt) = chord.intervals();
     let root = chord.root;
     let mut need: Vec<u8> = req.iter().map(|i| (root + i) % 12).collect();
@@ -341,8 +389,9 @@ pub fn find4(chord: &Chord, tuning: &[u8; 4], reentrant: bool) -> Option<[i8; 4]
     if need.len() > 4 {
         need.retain(|p| *p != root);
     }
-    let mut best: Option<([i8; 4], i32)> = None;
+    let mut found: Vec<([i8; 4], i32)> = Vec::new();
     for w in 0..=10i8 {
+        let mut best: Option<([i8; 4], i32)> = None;
         let lo = if w == 0 { 1 } else { w };
         let mut opts: Vec<i8> = vec![0];
         opts.extend(lo..lo + 4);
@@ -381,8 +430,14 @@ pub fn find4(chord: &Chord, tuning: &[u8; 4], reentrant: bool) -> Option<[i8; 4]
                 best = Some((fr, score));
             }
         }
+        if let Some(b) = best {
+            if !found.iter().any(|f| f.0 == b.0) {
+                found.push(b);
+            }
+        }
     }
-    best.map(|b| b.0)
+    found.sort_by_key(|f| f.1);
+    found.into_iter().map(|b| b.0).collect()
 }
 
 /// A barre for 4-string shapes: the lowest fret held on 3 or more strings up to the top one.
@@ -422,9 +477,96 @@ pub fn instrument_shape_json(name: &str, instrument: &str) -> String {
     j.finish()
 }
 
+/// Most diagrams offered for one chord.
+const MAX_SHAPES: usize = 8;
+
+fn shape_obj(j: &mut Json, frets: &[i8], barre: i8, from: usize, root: Option<usize>) {
+    j.begin_object();
+    j.key("frets").begin_array();
+    for f in frets {
+        j.int(*f as i64);
+    }
+    j.end_array();
+    j.key("barre").int(barre as i64);
+    j.key("barreFrom").int(from as i64);
+    if let Some(r) = root {
+        j.key("root").int(r as i64);
+    }
+    j.end_object();
+}
+
+/// Every diagram offered for a chord, the usual one first (the one
+/// instrument_shape_json gives): {"shapes":[{"frets":[...],"barre":n,"barreFrom":i[,"root":i]},...]}.
+pub fn instrument_shapes_json(name: &str, instrument: &str) -> String {
+    let mut j = Json::object();
+    j.key("shapes").begin_array();
+    let chord = Chord::parse(name);
+    match instrument {
+        "bass" => {
+            if let Some(c) = &chord {
+                let (fr, root) = bass_box(c);
+                shape_obj(&mut j, &fr, 0, 0, Some(root));
+                if let Some((fr, root)) = bass_box_other(c) {
+                    shape_obj(&mut j, &fr, 0, 0, Some(root));
+                }
+            }
+        }
+        "ukulele" | "cavaquinho" => {
+            let (tuning, reentrant) = if instrument == "ukulele" { (UKULELE, true) } else { (CAVAQUINHO, false) };
+            let mut all: Vec<[i8; 4]> = (if reentrant { known_ukulele(name) } else { None }).into_iter().collect();
+            if let Some(c) = &chord {
+                for fr in find4_all(c, &tuning, reentrant) {
+                    if !all.contains(&fr) {
+                        all.push(fr);
+                    }
+                }
+            }
+            for fr in all.iter().take(MAX_SHAPES) {
+                let (barre, from) = barre4(fr);
+                shape_obj(&mut j, fr, barre, from, None);
+            }
+        }
+        _ => {
+            let mut all: Vec<Shape> = known(name).map(with_barre).into_iter().collect();
+            if let Some(c) = &chord {
+                for s in find_all(c, &STANDARD) {
+                    if !all.iter().any(|a| a.frets == s.frets) {
+                        all.push(s);
+                    }
+                }
+            }
+            for s in all.iter().take(MAX_SHAPES) {
+                shape_obj(&mut j, &s.frets, s.barre, s.barre_from, None);
+            }
+        }
+    }
+    j.end_array();
+    j.finish()
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn shape_choices() {
+        // The usual diagram first, then others up the neck, each once.
+        for (name, inst) in [("D", "guitar"), ("Db", "guitar"), ("C#m7(b5)/G", "guitar"), ("G", "ukulele"), ("Am", "cavaquinho"), ("C", "bass")] {
+            let all = crate::json::parse(&instrument_shapes_json(name, inst)).unwrap();
+            let shapes = all.get("shapes").unwrap().items();
+            assert!(!shapes.is_empty(), "{name} {inst}");
+            let one = crate::json::parse(&instrument_shape_json(name, inst)).unwrap();
+            let frets = |v: &crate::json::Value| v.get("frets").unwrap().items().iter().map(|f| f.num() as i64).collect::<Vec<_>>();
+            assert_eq!(frets(&shapes[0]), frets(&one), "{name} {inst}");
+            let mut seen: Vec<Vec<i64>> = shapes.iter().map(frets).collect();
+            seen.dedup();
+            assert_eq!(seen.len(), shapes.len());
+        }
+        let d = crate::json::parse(&instrument_shapes_json("D", "guitar")).unwrap();
+        assert!(d.get("shapes").unwrap().items().len() >= 3);
+        // Bass: root on E and on A.
+        assert!(instrument_shapes_json("C", "bass").matches("\"root\"").count() == 2);
+    }
 
     #[test]
     fn four_string_shapes() {

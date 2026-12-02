@@ -316,9 +316,14 @@ object Source {
         else -> ""
     }
 
-    suspend fun ugSearch(ctx: Context, query: String): List<UgTab> = withContext(Dispatchers.IO) {
+    /** The site's codes for a kind of sheet, to search only for it. */
+    private val UG_TYPES = mapOf("tab" to 200, "chords" to 300, "bass" to 400)
+
+    /** `kind` ("chords", "tab", "bass") searches only that kind: a song's bass tabs are seldom on the first page of all. */
+    suspend fun ugSearch(ctx: Context, query: String, kind: String? = null): List<UgTab> = withContext(Dispatchers.IO) {
+        val type = UG_TYPES[kind]?.let { "&type=$it" } ?: ""
         val (code, body) = kotlinx.coroutines.withTimeout(15_000) {
-            kotlinx.coroutines.runInterruptible { get(ctx, UG_SEARCH + URLEncoder.encode(query.trim(), "UTF-8"), agent = DESKTOP_UA) }
+            kotlinx.coroutines.runInterruptible { get(ctx, UG_SEARCH + URLEncoder.encode(query.trim(), "UTF-8") + type, agent = DESKTOP_UA) }
         }
         if (code != 200) error(ctx.getString(R.string.error_ug_search_unavailable, code))
         val rs = JSONObject(Native.ugSearch(body)).getJSONArray("results")
@@ -422,9 +427,10 @@ object Source {
         fun same(a: String, b: String) = a.trim().equals(b.trim(), ignoreCase = true)
         val own = ugKind(sheet.url)
         val names = mapOf("chords" to "Cifra", "tab" to "Tab", "bass" to "Baixo")
-        return listOf("chords", "tab", "bass").filter { it != own }.mapNotNull { kind ->
-            found.filter { it.kind == kind && same(it.title, title) && same(it.artist, sheet.artist) }
-                .maxByOrNull { it.votes }
+        return listOf("chords", "tab", "bass").filter { it != own && sheet.versions.none { v -> isUg(v.url) && ugKind(v.url) == it } }.mapNotNull { kind ->
+            fun best(tabs: List<UgTab>) = tabs.filter { it.kind == kind && same(it.title, title) && same(it.artist, sheet.artist) }.maxByOrNull { it.votes }
+            // Not on the first page of all kinds: search that kind alone.
+            (best(found) ?: runCatching { best(ugSearch(ctx, "${sheet.artist} $title", kind)) }.getOrNull())
                 ?.let { Version(names.getValue(kind), it.url) }
         }
     }

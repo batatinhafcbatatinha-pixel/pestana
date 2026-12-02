@@ -50,6 +50,11 @@ enum Core {
     static func instrumentShape(_ name: String, instrument: String) -> String {
         take(pestana_instrument_shape(name, instrument))
     }
+
+    /// Every diagram offered for a chord, the usual one first: {"shapes":[...]}.
+    static func instrumentShapes(_ name: String, instrument: String) -> String {
+        take(pestana_instrument_shapes(name, instrument))
+    }
 }
 
 /// McLeod pitch detector (Rust). Not thread-safe: use from one queue.
