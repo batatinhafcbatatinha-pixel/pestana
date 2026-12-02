@@ -37,6 +37,8 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.res.stringResource
+import io.github.batatinha.pestana.R
 import io.github.batatinha.pestana.AppState
 import io.github.batatinha.pestana.Metronome
 import kotlinx.coroutines.isActive
@@ -74,7 +76,7 @@ fun MetronomeScreen(state: AppState) {
     val taps = remember { mutableStateListOf<Long>() }
 
     Column(Modifier.fillMaxSize()) {
-        TopBar("Metrônomo", tempoName(s.bpm))
+        TopBar(stringResource(R.string.nav_metronome), tempoName(s.bpm))
         Column(
             Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 24.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
@@ -94,12 +96,12 @@ fun MetronomeScreen(state: AppState) {
             Spacer(Modifier.height(28.dp))
             Row(verticalAlignment = Alignment.CenterVertically) {
                 RoundButton("−5") { s.putBpm(s.bpm - 5); sync() }
-                IconButton(onClick = { s.putBpm(s.bpm - 1); sync() }) { Icon(Ic.Minus, "Menos", tint = t.text) }
+                IconButton(onClick = { s.putBpm(s.bpm - 1); sync() }) { Icon(Ic.Minus, stringResource(R.string.less), tint = t.text) }
                 Column(Modifier.widthIn(min = 130.dp), horizontalAlignment = Alignment.CenterHorizontally) {
                     Text("${s.bpm}", color = t.text, fontSize = 72.sp, fontWeight = FontWeight.Bold)
                     Text("BPM", color = t.muted, fontSize = 13.sp, letterSpacing = 2.sp)
                 }
-                IconButton(onClick = { s.putBpm(s.bpm + 1); sync() }) { Icon(Ic.Plus, "Mais", tint = t.text) }
+                IconButton(onClick = { s.putBpm(s.bpm + 1); sync() }) { Icon(Ic.Plus, stringResource(R.string.more), tint = t.text) }
                 RoundButton("+5") { s.putBpm(s.bpm + 5); sync() }
             }
             Slider(
@@ -126,18 +128,18 @@ fun MetronomeScreen(state: AppState) {
                 Box(
                     Modifier.size(84.dp).clip(CircleShape).background(t.chord).clickable { sync(); Metronome.toggle() },
                     contentAlignment = Alignment.Center,
-                ) { Icon(if (Metronome.playing) Ic.Pause else Ic.Play, if (Metronome.playing) "Parar" else "Tocar", Modifier.size(36.dp), tint = t.bg) }
+                ) { Icon(if (Metronome.playing) Ic.Pause else Ic.Play, stringResource(if (Metronome.playing) R.string.stop else R.string.play), Modifier.size(36.dp), tint = t.bg) }
                 Box(
                     Modifier.size(64.dp).clip(CircleShape).background(if (s.accent) t.surface2 else t.surface).clickable { s.putAccent(!s.accent); sync() },
                     contentAlignment = Alignment.Center,
                 ) { Text(">", color = if (s.accent) t.chord else t.muted, fontWeight = FontWeight.Bold, fontSize = 22.sp) }
             }
-            Text("toque no ritmo  ·  tocar  ·  acento", color = t.muted, fontSize = 11.sp, modifier = Modifier.padding(top = 6.dp))
-            SectionTitle("Compasso", Modifier.fillMaxWidth().padding(start = 0.dp))
+            Text(stringResource(R.string.metronome_hint), color = t.muted, fontSize = 11.sp, modifier = Modifier.padding(top = 6.dp))
+            SectionTitle(stringResource(R.string.time_signature), Modifier.fillMaxWidth().padding(start = 0.dp))
             Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 SIGNATURES.forEach { (label, n) -> Pill(label, s.beats == n) { s.putBeats(n); sync() } }
             }
-            SectionTitle("Subdivisão", Modifier.fillMaxWidth().padding(start = 0.dp))
+            SectionTitle(stringResource(R.string.subdivision), Modifier.fillMaxWidth().padding(start = 0.dp))
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 SUBDIVISIONS.forEach { (label, n) -> Pill(label, s.subdivision == n) { s.putSubdivision(n); sync() } }
             }

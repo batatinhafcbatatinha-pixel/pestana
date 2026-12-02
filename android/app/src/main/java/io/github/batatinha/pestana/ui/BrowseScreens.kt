@@ -45,6 +45,9 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.res.pluralStringResource
+import androidx.compose.ui.res.stringResource
+import io.github.batatinha.pestana.R
 import io.github.batatinha.pestana.AlbumRef
 import io.github.batatinha.pestana.AppState
 import io.github.batatinha.pestana.ArtistRef
@@ -88,8 +91,19 @@ fun HomeScreen(state: AppState) {
         loading = true
         error = null
         // Asked for more than shown, so songs and albums each reach 10 even when the other kind fills the answer.
-        results = runCatching { Source.search(ctx, query, limit = 50).let { it.copy(songs = it.songs.take(10), albums = it.albums.take(10)) } }.getOrElse { error = "Sem conexão com a busca."; SearchResults() }
+        results = runCatching { Source.search(ctx, query, limit = 50).let { it.copy(songs = it.songs.take(10), albums = it.albums.take(10)) } }.getOrElse { error = ctx.getString(R.string.error_search_offline); SearchResults() }
         loading = false
+    }
+    // Ultimate Guitar answers on its own, usually a little later; a failure there only leaves its songs out.
+    var ugSongs by remember { mutableStateOf<List<SongRef>>(emptyList()) }
+    var ugLoading by remember { mutableStateOf(false) }
+    LaunchedEffect(query) {
+        ugSongs = emptyList()
+        if (query.isBlank()) { ugLoading = false; return@LaunchedEffect }
+        delay(280)
+        ugLoading = true
+        ugSongs = runCatching { Source.ugSongs(ctx, query) }.getOrDefault(emptyList())
+        ugLoading = false
     }
 
     Column(Modifier.fillMaxSize()) {
@@ -99,9 +113,9 @@ fun HomeScreen(state: AppState) {
         ) {
             Logo(26.dp)
             Spacer(Modifier.width(10.dp))
-            Text("Pestana", fontSize = 21.sp, fontWeight = FontWeight.Bold, color = t.text, modifier = Modifier.weight(1f))
-            IconButton(onClick = { state.go(Screen.Import()) }) { Icon(Ic.Import, "Importar cifra", tint = t.muted) }
-            IconButton(onClick = { state.go(Screen.Settings) }) { Icon(Ic.Settings, "Ajustes", tint = t.muted) }
+            Text(stringResource(R.string.app_name), fontSize = 21.sp, fontWeight = FontWeight.Bold, color = t.text, modifier = Modifier.weight(1f))
+            IconButton(onClick = { state.go(Screen.Import()) }) { Icon(Ic.Import, stringResource(R.string.import_sheet), tint = t.muted) }
+            IconButton(onClick = { state.go(Screen.Settings) }) { Icon(Ic.Settings, stringResource(R.string.settings), tint = t.muted) }
         }
         // Search field
         Row(
@@ -112,7 +126,7 @@ fun HomeScreen(state: AppState) {
             Icon(Ic.Search, null, Modifier.size(20.dp), tint = t.muted)
             Spacer(Modifier.width(10.dp))
             Box(Modifier.weight(1f)) {
-                if (query.isEmpty()) Text("Música, artista ou álbum", color = t.muted, fontSize = 16.sp)
+                if (query.isEmpty()) Text(stringResource(R.string.search_hint), color = t.muted, fontSize = 16.sp)
                 BasicTextField(
                     query, { query = it }, singleLine = true,
                     textStyle = TextStyle(color = t.text, fontSize = 16.sp),
@@ -123,47 +137,49 @@ fun HomeScreen(state: AppState) {
                 )
             }
             if (query.isNotEmpty()) {
-                Icon(Ic.Close, "Limpar", Modifier.size(20.dp).clickable { query = "" }, tint = t.muted)
+                Icon(Ic.Close, stringResource(R.string.action_clear), Modifier.size(20.dp).clickable { query = "" }, tint = t.muted)
             }
         }
         Box(Modifier.height(3.dp).fillMaxWidth().padding(horizontal = 32.dp)) {
-            if (loading) LinearProgressIndicator(Modifier.fillMaxWidth(), color = t.chord, trackColor = t.bg)
+            if (loading || ugLoading) LinearProgressIndicator(Modifier.fillMaxWidth(), color = t.chord, trackColor = t.bg)
         }
         LazyColumn(Modifier.fillMaxSize(), contentPadding = ListPadding) {
             if (query.isBlank()) {
                 if (recents.isEmpty()) {
                     item {
                         EmptyState(
-                            "Comece buscando uma música",
-                            "As cifras que você abrir ficam salvas no aparelho e funcionam sem internet.",
+                            stringResource(R.string.home_empty_title),
+                            stringResource(R.string.home_empty_body),
                         )
                     }
                 } else {
-                    item { SectionTitle("Abertas recentemente") }
+                    item { SectionTitle(stringResource(R.string.recently_opened)) }
                     items(recents, key = { "r" + it.id }) { SongRow(state, it) }
                 }
             } else {
-                error?.let { item { EmptyState("Ops", it) } }
+                // One list of songs from both sites; each opens on the site chosen in the sheet.
+                val songs = Source.mergeSongs(results.songs, ugSongs)
+                if (error != null && songs.isEmpty()) item { EmptyState(stringResource(R.string.oops), error!!) }
+                if (songs.isNotEmpty()) {
+                    item { SectionTitle(stringResource(R.string.songs)) }
+                    items(songs, key = { "s" + it.id }) { SongRow(state, it) }
+                }
                 if (results.artists.isNotEmpty()) {
-                    item { SectionTitle("Artistas") }
+                    item { SectionTitle(stringResource(R.string.artists)) }
                     items(results.artists, key = { "a" + it.slug }) { a ->
                         ListRow(a.name, null, leading = { Monogram(a.name, url = a.img.ifEmpty { null } ?: io.github.batatinha.pestana.Images.artist(a.slug)) }) { state.go(Screen.Artist(a)) }
                     }
                 }
-                if (results.songs.isNotEmpty()) {
-                    item { SectionTitle("Músicas") }
-                    items(results.songs, key = { "s" + it.id }) { SongRow(state, it) }
-                }
                 if (results.albums.isNotEmpty()) {
-                    item { SectionTitle("Álbuns") }
+                    item { SectionTitle(stringResource(R.string.albums)) }
                     items(results.albums, key = { "l" + it.artistSlug + it.slug }) { a ->
                         ListRow(a.name, listOf(a.artist, a.year).filter { it.isNotBlank() }.joinToString(" · "), leading = { Monogram(a.name, Ic.Album, round = false, url = a.img.ifEmpty { null } ?: io.github.batatinha.pestana.Images.album(a.key)) }) {
                             state.go(Screen.Album(a))
                         }
                     }
                 }
-                if (!loading && error == null && results.isEmpty) {
-                    item { EmptyState("Nada encontrado", "Tente outro nome, ou importe a cifra colando o texto.") }
+                if (!loading && !ugLoading && error == null && results.isEmpty && songs.isEmpty()) {
+                    item { EmptyState(stringResource(R.string.nothing_found), stringResource(R.string.nothing_found_body)) }
                 }
             }
         }
@@ -214,7 +230,7 @@ fun ArtistScreen(state: AppState, artist: ArtistRef) {
             FavButton(fav) { fav = state.toggleFavArtist(artist.copy(img = img ?: "")) }
         }
         LazyColumn(Modifier.fillMaxSize(), contentPadding = ListPadding) {
-            item { Header(artist.name, "Artista", img, round = true, icon = null) }
+            item { Header(artist.name, stringResource(R.string.artist), img, round = true, icon = null) }
             val top = page?.top.orEmpty()
             // Every album the site lists; what the search found until that arrives.
             val discs = page?.albums?.takeIf { it.isNotEmpty() } ?: albums
@@ -222,21 +238,21 @@ fun ArtistScreen(state: AppState, artist: ArtistRef) {
             val others = songs.orEmpty().filter { s -> top.none { it.id == s.id } }
             if (loading) item { LinearProgressIndicator(Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 8.dp), color = LocalReading.current.chord, trackColor = LocalReading.current.bg) }
             if (top.isEmpty() && others.isEmpty() && songs != null && !loading) {
-                item { EmptyState("Sem músicas", "Não encontrei cifras desse artista agora.") }
+                item { EmptyState(stringResource(R.string.no_songs), stringResource(R.string.artist_no_songs_body)) }
             }
             if (top.isNotEmpty()) {
-                item { SectionTitle("Mais tocadas") }
+                item { SectionTitle(stringResource(R.string.most_played)) }
                 items(top, key = { "t" + it.id }) { SongRow(state, it, top) }
             }
             if (discs.isNotEmpty()) {
-                item { SectionTitle(if (discs.size == 1) "1 álbum" else "${discs.size} álbuns") }
+                item { SectionTitle(pluralStringResource(R.plurals.albums_count, discs.size, discs.size)) }
                 items(discs, key = { "l" + it.slug }) { a ->
-                    val sub = listOf(a.year, if (a.kind == "single") "Single/EP" else "").filter { it.isNotBlank() }.joinToString(" · ")
+                    val sub = listOf(a.year, if (a.kind == "single") stringResource(R.string.single_ep) else "").filter { it.isNotBlank() }.joinToString(" · ")
                     ListRow(a.name, sub, leading = { Monogram(a.name, Ic.Album, round = false, url = a.img.ifEmpty { null } ?: io.github.batatinha.pestana.Images.album(a.key)) }) { state.go(Screen.Album(a)) }
                 }
             }
             if (others.isNotEmpty()) {
-                item { SectionTitle(if (top.isEmpty()) "Músicas" else "Outras músicas") }
+                item { SectionTitle(stringResource(if (top.isEmpty()) R.string.songs else R.string.other_songs)) }
                 items(others, key = { it.id }) { SongRow(state, it, others) }
             }
         }
@@ -256,7 +272,7 @@ fun AlbumScreen(state: AppState, album: AlbumRef) {
         loading = false
     }
     // Inside one album, ordering by artist, album or release says nothing.
-    val order = rememberSongOrder(state, "album", songs.orEmpty(), "Faixas", sorts = listOf(Sort.MANUAL, Sort.PLAYED, Sort.TITLE))
+    val order = rememberSongOrder(state, "album", songs.orEmpty(), stringResource(R.string.order_tracks), sorts = listOf(Sort.MANUAL, Sort.PLAYED, Sort.TITLE))
     Column(Modifier.fillMaxSize()) {
         TopBar("", null, onBack = { state.back() }) {
             FavButton(fav) { fav = state.toggleFavAlbum(album) }
@@ -267,10 +283,10 @@ fun AlbumScreen(state: AppState, album: AlbumRef) {
             item { Header(album.name, listOf(album.artist, album.year).filter { it.isNotBlank() }.joinToString(" · "), img, round = false, icon = Ic.Album, onSubtitle = openArtist) }
             if (loading) item { LinearProgressIndicator(Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 8.dp), color = LocalReading.current.chord, trackColor = LocalReading.current.bg) }
             val list = songs.orEmpty()
-            if (list.isEmpty() && !loading) item { EmptyState("Sem músicas", "A busca não trouxe as faixas deste álbum.") }
+            if (list.isEmpty() && !loading) item { EmptyState(stringResource(R.string.no_songs), stringResource(R.string.album_no_songs_body)) }
             if (list.isNotEmpty()) {
                 item { order.bar() }
-                if (order.shown.isEmpty()) item { EmptyState("Nenhuma música com esses filtros", "Os filtros olham as cifras salvas no aparelho.") }
+                if (order.shown.isEmpty()) item { EmptyState(stringResource(R.string.no_filter_match), stringResource(R.string.no_filter_match_body)) }
                 items(order.shown, key = { it.id }) { SongRow(state, it, order.shown) }
             }
         }

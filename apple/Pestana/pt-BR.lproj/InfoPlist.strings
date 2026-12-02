@@ -1,0 +1,3 @@
+/* InfoPlist.strings (Brazilian Portuguese) */
+
+"NSMicrophoneUsageDescription" = "O afinador ouve o instrumento. O som é analisado só no aparelho; nada é gravado ou enviado.";

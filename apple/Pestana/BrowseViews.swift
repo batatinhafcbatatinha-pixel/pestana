@@ -8,14 +8,16 @@ struct SearchView: View {
     @State private var results = SearchResults()
     @State private var loading = false
     @State private var error: String?
+    @State private var ugSongs: [SongRef] = []
+    @State private var ugLoading = false
 
     var body: some View {
         let recents = model.version >= 0 ? model.store.recents() : []
         List {
             if query.trimmingCharacters(in: .whitespaces).isEmpty {
                 if recents.isEmpty {
-                    EmptyStateView(title: "Comece buscando uma música",
-                                   message: "As cifras que você abrir ficam salvas no aparelho e funcionam sem internet.")
+                    EmptyStateView(title: String(localized: "Comece buscando uma música"),
+                                   message: String(localized: "As cifras que você abrir ficam salvas no aparelho e funcionam sem internet."))
                         .rowBackground(t)
                 } else {
                     Section("Abertas recentemente") {
@@ -23,7 +25,14 @@ struct SearchView: View {
                     }
                 }
             } else {
-                if let error { EmptyStateView(title: "Ops", message: error).rowBackground(t) }
+                // One list of songs from both sites; each opens on the site chosen in the sheet.
+                let songs = Source.mergeSongs(results.songs, ugSongs)
+                if let error, songs.isEmpty { EmptyStateView(title: String(localized: "Ops"), message: error).rowBackground(t) }
+                if !songs.isEmpty {
+                    Section("Músicas") {
+                        ForEach(songs) { SongRowLink(song: $0).rowBackground(t) }
+                    }
+                }
                 if !results.artists.isEmpty {
                     Section("Artistas") {
                         ForEach(results.artists, id: \.slug) { a in
@@ -34,11 +43,6 @@ struct SearchView: View {
                                 }
                             }.rowBackground(t)
                         }
-                    }
-                }
-                if !results.songs.isEmpty {
-                    Section("Músicas") {
-                        ForEach(results.songs) { SongRowLink(song: $0).rowBackground(t) }
                     }
                 }
                 if !results.albums.isEmpty {
@@ -53,13 +57,13 @@ struct SearchView: View {
                         }
                     }
                 }
-                if !loading && error == nil && results.isEmpty {
-                    EmptyStateView(title: "Nada encontrado", message: "Tente outro nome, ou importe a cifra colando o texto.").rowBackground(t)
+                if !loading && !ugLoading && error == nil && results.isEmpty && songs.isEmpty {
+                    EmptyStateView(title: String(localized: "Nada encontrado"), message: String(localized: "Tente outro nome, ou importe a cifra colando o texto.")).rowBackground(t)
                 }
             }
         }
         .themedList(t)
-        .overlay(alignment: .top) { if loading { ProgressView().padding(.top, 8) } }
+        .overlay(alignment: .top) { if loading || ugLoading { ProgressView().padding(.top, 8) } }
         .searchable(text: $query, prompt: "Música, artista ou álbum")
         .navigationTitle("Pestana")
         .toolbar {
@@ -86,8 +90,21 @@ struct SearchView: View {
                 r.songs = Array(r.songs.prefix(10))
                 r.albums = Array(r.albums.prefix(10))
                 results = r
-            } catch { self.error = "Sem conexão com a busca."; results = SearchResults() }
+            } catch { self.error = String(localized: "Sem conexão com a busca."); results = SearchResults() }
             loading = false
+        }
+        // Ultimate Guitar answers on its own, usually a little later; a failure there only leaves its songs out.
+        .task(id: query) {
+            ugSongs = []
+            let q = query.trimmingCharacters(in: .whitespaces)
+            guard !q.isEmpty else { ugLoading = false; return }
+            try? await Task.sleep(nanoseconds: 280_000_000)
+            if Task.isCancelled { return }
+            ugLoading = true
+            let found = (try? await Source.ugSongs(q)) ?? []
+            if Task.isCancelled { return }
+            ugSongs = found
+            ugLoading = false
         }
     }
 }
@@ -143,16 +160,17 @@ struct ArtistView: View {
         // The search's songs that are not among the most played already.
         let others = songs.filter { s in !top.contains(where: { $0.id == s.id }) }
         return List {
-            HeaderView(title: artist.name, subtitle: "Artista", url: img, round: true, symbol: nil).rowBackground(t)
+            HeaderView(title: artist.name, subtitle: String(localized: "Artista"), url: img, round: true, symbol: nil).rowBackground(t)
             if loading { ProgressView().frame(maxWidth: .infinity).rowBackground(t) }
             if top.isEmpty && others.isEmpty && !loading {
-                EmptyStateView(title: "Sem músicas", message: "Não encontrei cifras desse artista agora.").rowBackground(t)
+                EmptyStateView(title: String(localized: "Sem músicas"), message: String(localized: "Não encontrei cifras desse artista agora.")).rowBackground(t)
             }
             if !top.isEmpty {
                 Section("Mais tocadas") { ForEach(top) { SongRowLink(song: $0, queue: top).rowBackground(t) } }
             }
             if !discs.isEmpty {
-                Section(discs.count == 1 ? "1 álbum" : "\(discs.count) álbuns") {
+                // "%lld álbuns" is a plural in Localizable.stringsdict ("1 álbum").
+                Section(String(localized: "\(discs.count) álbuns")) {
                     ForEach(discs, id: \.key) { a in
                         NavigationLink(value: Route.album(a)) {
                             HStack(spacing: 14) {
@@ -164,7 +182,7 @@ struct ArtistView: View {
                 }
             }
             if !others.isEmpty {
-                Section(top.isEmpty ? "Músicas" : "Outras músicas") { ForEach(others) { SongRowLink(song: $0, queue: others).rowBackground(t) } }
+                Section(top.isEmpty ? String(localized: "Músicas") : String(localized: "Outras músicas")) { ForEach(others) { SongRowLink(song: $0, queue: others).rowBackground(t) } }
             }
         }
         .themedList(t)
@@ -201,7 +219,7 @@ struct AlbumView: View {
     @State private var loading = true
     @State private var fav = false
     // Inside one album, ordering by artist, album or release says nothing.
-    @StateObject private var order = SongOrder(key: "album", firstLabel: "Faixas", sorts: [.manual, .played, .title])
+    @StateObject private var order = SongOrder(key: "album", firstLabel: String(localized: "Faixas"), sorts: [.manual, .played, .title])
 
     var body: some View {
         let shown = order.shown(songs)
@@ -214,16 +232,16 @@ struct AlbumView: View {
             if !songs.isEmpty {
                 ScrollView(.horizontal, showsIndicators: false) {
                     HStack {
-                        Pill(text: "Baixar offline", selected: false) { model.downloadForOffline(songs) }
+                        Pill(text: String(localized: "Baixar offline"), selected: false) { model.downloadForOffline(songs) }
                     }
                 }.rowBackground(t)
                 SongOrderBar(order: order, songs: songs).rowBackground(t)
                 if shown.isEmpty {
-                    EmptyStateView(title: "Nenhuma música com esses filtros", message: "Os filtros olham as cifras salvas no aparelho.").rowBackground(t)
+                    EmptyStateView(title: String(localized: "Nenhuma música com esses filtros"), message: String(localized: "Os filtros olham as cifras salvas no aparelho.")).rowBackground(t)
                 }
                 ForEach(shown) { SongRowLink(song: $0, queue: shown).rowBackground(t) }
             } else if !loading {
-                EmptyStateView(title: "Sem músicas", message: "A busca não trouxe as faixas deste álbum.").rowBackground(t)
+                EmptyStateView(title: String(localized: "Sem músicas"), message: String(localized: "A busca não trouxe as faixas deste álbum.")).rowBackground(t)
             }
         }
         .themedList(t)

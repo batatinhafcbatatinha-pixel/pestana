@@ -12,7 +12,7 @@ import org.json.JSONObject
  * downloaded sheets (offline cache), favorites, playlists, per-song settings
  * and history. No account, no server.
  */
-class Db(context: Context) : SQLiteOpenHelper(context, "pestana.db", null, 5) {
+class Db(context: Context) : SQLiteOpenHelper(context, "pestana.db", null, 6) {
 
     override fun onCreate(db: SQLiteDatabase) {
         db.execSQL(
@@ -29,7 +29,7 @@ class Db(context: Context) : SQLiteOpenHelper(context, "pestana.db", null, 5) {
             """CREATE TABLE playlist_items(playlist INTEGER NOT NULL, pos INTEGER, song_id TEXT NOT NULL,
                title TEXT, artist TEXT, PRIMARY KEY(playlist, song_id))""",
         )
-        db.execSQL("CREATE TABLE prefs(song_id TEXT PRIMARY KEY, transpose INTEGER, speed INTEGER, simplify INTEGER, capo INTEGER, section TEXT)")
+        db.execSQL("CREATE TABLE prefs(song_id TEXT PRIMARY KEY, transpose INTEGER, speed INTEGER, simplify INTEGER, capo INTEGER, section TEXT, tuning INTEGER)")
         db.execSQL("CREATE TABLE recents(song_id TEXT PRIMARY KEY, title TEXT, artist TEXT, ts INTEGER)")
         createImages(db)
         createAlbumSongs(db)
@@ -60,6 +60,7 @@ class Db(context: Context) : SQLiteOpenHelper(context, "pestana.db", null, 5) {
         if (oldVersion < 4) createSongInfo(db)
         // The version (Principal, Simplificada…) last opened of each song.
         if (oldVersion < 5) db.execSQL("ALTER TABLE prefs ADD COLUMN section TEXT")
+        if (oldVersion < 6) db.execSQL("ALTER TABLE prefs ADD COLUMN tuning INTEGER")
     }
 
     fun allImages(): Map<String, String> = readableDatabase.rawQuery("SELECT key, url FROM images", null).use { c ->
@@ -280,13 +281,13 @@ class Db(context: Context) : SQLiteOpenHelper(context, "pestana.db", null, 5) {
     // ---- per-song settings ----
 
     fun prefs(songId: String): SongPrefs = readableDatabase.rawQuery(
-        "SELECT transpose, speed, simplify, capo, section FROM prefs WHERE song_id = ?", arrayOf(songId),
-    ).use { c -> if (c.moveToFirst()) SongPrefs(c.getInt(0), c.getInt(1), c.getInt(2) != 0, c.getInt(3), c.getString(4) ?: "") else SongPrefs() }
+        "SELECT transpose, speed, simplify, capo, section, tuning FROM prefs WHERE song_id = ?", arrayOf(songId),
+    ).use { c -> if (c.moveToFirst()) SongPrefs(c.getInt(0), c.getInt(1), c.getInt(2) != 0, c.getInt(3), c.getString(4) ?: "", c.getInt(5)) else SongPrefs() }
 
     fun savePrefs(songId: String, p: SongPrefs) {
         writableDatabase.insertWithOnConflict("prefs", null, ContentValues().apply {
             put("song_id", songId); put("transpose", p.transpose); put("speed", p.speed)
-            put("simplify", if (p.simplify) 1 else 0); put("capo", p.capo); put("section", p.section)
+            put("simplify", if (p.simplify) 1 else 0); put("capo", p.capo); put("section", p.section); put("tuning", p.tuning)
         }, SQLiteDatabase.CONFLICT_REPLACE)
     }
 
@@ -355,10 +356,13 @@ class Db(context: Context) : SQLiteOpenHelper(context, "pestana.db", null, 5) {
         put("local", dump("SELECT * FROM sheets WHERE url LIKE 'local:%'"))
     }.toString()
 
+    /** The file chosen is not a Pestana backup (the screen says so in the phone's language). */
+    class NotBackup : IllegalArgumentException("not a Pestana backup")
+
     /** Merges a backup into the current data. Returns how many rows were read. */
     fun importJson(json: String): Int {
         val o = JSONObject(json)
-        require(o.optString("app") == "pestana") { "Arquivo não é um backup do Pestana" }
+        if (o.optString("app") != "pestana") throw NotBackup()
         var n = 0
         val db = writableDatabase
         db.beginTransaction()

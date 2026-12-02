@@ -3,6 +3,13 @@
 name: Pestana
 options:
   bundleIdPrefix: io.github.batatinha
+  # English is the development region and the fallback for languages the app
+  # does not have. The other regions come from the Pestana/<lang>.lproj folders
+  # (en, pt-BR, es, fr, de, it, nl, pl), which `sources: [Pestana]` picks up as
+  # localized resources (Localizable.strings, Localizable.stringsdict,
+  # InfoPlist.strings) in both targets; XcodeGen lists them as known regions.
+  # The generated Info.plist sets CFBundleDevelopmentRegion from it.
+  developmentLanguage: en
   deploymentTarget:
     iOS: "16.0"
     macOS: "13.0"
@@ -17,7 +24,8 @@ settings:
     PRODUCT_NAME: Pestana
     PRODUCT_BUNDLE_IDENTIFIER: io.github.batatinha.pestana
     INFOPLIST_KEY_CFBundleDisplayName: Pestana
-    INFOPLIST_KEY_NSMicrophoneUsageDescription: "O afinador ouve o instrumento. O som é analisado só no aparelho; nada é gravado ou enviado."
+    # English; each <lang>.lproj/InfoPlist.strings translates it.
+    INFOPLIST_KEY_NSMicrophoneUsageDescription: "The tuner listens to your instrument. The sound is analyzed only on the device; nothing is recorded or sent."
     ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
     ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME: AccentColor
     ENABLE_USER_SCRIPT_SANDBOXING: NO

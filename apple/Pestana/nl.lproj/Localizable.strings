@@ -1,0 +1,270 @@
+/*
+  Localizable.strings (Dutch)
+  Pestana
+
+  Keys are the Brazilian Portuguese texts written in the Swift code (a few
+  have their own key: "panel.sheet", "tuner.low", "tuner.high"). Plurals are
+  in Localizable.stringsdict. Version labels ("Principal", "Cifra", "Baixo"…),
+  tuning names and groups are data in the code, translated here only for display.
+*/
+
+/* Tabs and screens */
+"Buscar" = "Zoeken";
+"Biblioteca" = "Bibliotheek";
+"Afinador" = "Stemapparaat";
+"Metrônomo" = "Metronoom";
+"Ajustes" = "Instellingen";
+"Pestana" = "Pestana";
+"Favoritar" = "Aan favorieten toevoegen";
+"Remover dos favoritos" = "Uit favorieten verwijderen";
+
+/* Search, artist, album */
+"Comece buscando uma música" = "Begin met een nummer zoeken";
+"As cifras que você abrir ficam salvas no aparelho e funcionam sem internet." = "Akkoorden die je opent, worden op het apparaat bewaard en werken offline.";
+"Abertas recentemente" = "Recent geopend";
+"Ops" = "Oeps";
+"Músicas" = "Nummers";
+"Artistas" = "Artiesten";
+"Álbuns" = "Albums";
+"Nada encontrado" = "Niets gevonden";
+"Tente outro nome, ou importe a cifra colando o texto." = "Probeer een andere naam, of importeer de akkoorden door de tekst te plakken.";
+"Música, artista ou álbum" = "Nummer, artiest of album";
+"Importar cifra" = "Akkoorden importeren";
+"Importar playlist" = "Playlist importeren";
+"Sem conexão com a busca." = "Geen verbinding met de zoekfunctie.";
+"Artista" = "Artiest";
+"Sem músicas" = "Geen nummers";
+"Não encontrei cifras desse artista agora." = "Kon nu geen akkoorden van deze artiest vinden.";
+"Mais tocadas" = "Meest gespeeld";
+"Outras músicas" = "Andere nummers";
+"Faixas" = "Tracks";
+"Baixar offline" = "Offline downloaden";
+"Nenhuma música com esses filtros" = "Geen nummers met deze filters";
+"Os filtros olham as cifras salvas no aparelho." = "De filters kijken naar de akkoorden op dit apparaat.";
+"A busca não trouxe as faixas deste álbum." = "De zoekopdracht gaf de tracks van dit album niet.";
+
+/* Library and playlists */
+"Playlists" = "Playlists";
+"Minhas cifras" = "Mijn akkoorden";
+"Ordem padrão" = "Standaardvolgorde";
+"Ordem da lista" = "Volgorde van de lijst";
+"Nenhuma playlist" = "Geen playlists";
+"Crie listas para ensaios, shows ou estudo." = "Maak lijsten voor repetities, optredens of oefenen.";
+"Apagar playlist" = "Playlist verwijderen";
+"Nenhuma música favorita" = "Geen favoriete nummers";
+"Toque no coração ao abrir uma cifra." = "Tik op het hartje als je akkoorden opent.";
+"Nenhum artista favorito" = "Geen favoriete artiesten";
+"Favorite artistas pela busca." = "Voeg artiesten toe aan favorieten via Zoeken.";
+"Nenhum álbum favorito" = "Geen favoriete albums";
+"Favorite álbuns pela busca ou na página do artista." = "Voeg albums toe aan favorieten via Zoeken of de pagina van de artiest.";
+"Nenhuma cifra própria" = "Geen eigen akkoorden";
+"Importe colando o texto de uma cifra ou um link." = "Importeer door akkoordtekst of een link te plakken.";
+"Nova playlist" = "Nieuwe playlist";
+"Importar playlist da Cifra Club" = "Playlist van Cifra Club importeren";
+"Nome" = "Naam";
+"Criar" = "Maken";
+"Cancelar" = "Annuleer";
+"Apagar \"%@\"? As cifras continuam salvas." = "“%@” verwijderen? De akkoorden blijven bewaard.";
+"Apagar" = "Verwijderen";
+"Playlist vazia" = "Lege playlist";
+"Abra uma cifra e use ⋯ › Adicionar à playlist." = "Open akkoorden en kies ⋯ › Aan playlist toevoegen.";
+"Selecionar" = "Selecteren";
+"Adicionar a outra playlist" = "Aan andere playlist toevoegen";
+"Remover da playlist" = "Uit playlist verwijderen";
+"Remover a música selecionada desta playlist?" = "Geselecteerd nummer uit deze playlist verwijderen?";
+"Remover" = "Verwijderen";
+"Renomear" = "Naam wijzigen";
+"Salvar" = "Bewaar";
+"Selecionar músicas" = "Nummers selecteren";
+"Baixar para usar offline" = "Downloaden voor offline gebruik";
+"Suas playlists" = "Je playlists";
+"Nome (ex.: Ensaio sábado)" = "Naam (bijv. Repetitie zaterdag)";
+"Já está nesta playlist" = "Staat al in deze playlist";
+"Já estão todas nesta playlist" = "Staan al allemaal in deze playlist";
+"Adicionar à playlist" = "Aan playlist toevoegen";
+"%lld adicionadas a %@ (%lld já estavam)" = "%1$lld toegevoegd aan %2$@ (%3$lld stonden er al)";
+"Adicionada a %@" = "Toegevoegd aan %@";
+"%lld músicas adicionadas a %@" = "%1$lld nummers toegevoegd aan %2$@";
+
+/* Import */
+"De um link (Cifra Club, Ultimate Guitar…)" = "Via een link (Cifra Club, Ultimate Guitar…)";
+"https://…" = "https://…";
+"Abrir" = "Openen";
+"Ou cole o texto" = "Of plak de tekst";
+"Título" = "Titel";
+"Tom (opcional)" = "Toonsoort (optioneel)";
+"Salvar e abrir" = "Bewaar en open";
+"Sem título" = "Zonder titel";
+"Cole um link começando com http" = "Plak een link die met http begint";
+"Cole o link de uma playlist pública, ou do seu perfil para escolher várias. Não precisa entrar na conta." = "Plak de link van een openbare playlist, of van je profiel om er meerdere te kiezen. Inloggen is niet nodig.";
+"https://www.cifraclub.com.br/…" = "https://www.cifraclub.com.br/…";
+"Ler" = "Lezen";
+"Baixar cifras para usar offline" = "Akkoorden downloaden voor offline gebruik";
+"Nome da playlist" = "Naam van de playlist";
+"Cole o link da playlist ou do perfil" = "Plak de link van de playlist of het profiel";
+"Lendo a página…" = "Pagina lezen…";
+"Playlist importada" = "Geïmporteerde playlist";
+"Importando %@ (%lld/%lld)…" = "%1$@ importeren (%2$lld/%3$lld)…";
+
+/* Downloads */
+"Já estou baixando outras cifras" = "Er worden al andere akkoorden gedownload";
+"Tudo já está salvo para usar offline" = "Alles is al bewaard voor offline gebruik";
+"%lld de %lld cifras salvas" = "%1$lld van %2$lld akkoorden bewaard";
+
+/* Sheet screen */
+"Principal" = "Hoofdversie";
+"Simplificada" = "Vereenvoudigd";
+"Solos" = "Solo’s";
+"Riffs" = "Riffs";
+"Acústica" = "Akoestisch";
+"Cifra" = "Akkoorden";
+"Tab" = "Tab";
+"panel.sheet" = "Akkoorden";
+"Não deu para abrir" = "Kon niet openen";
+"Tentar de novo" = "Opnieuw proberen";
+"Nada aqui" = "Niets hier";
+"Esta parte não existe nesta versão da cifra." = "Dit deel bestaat niet in deze versie.";
+"Formas em %@ · capo %lldª casa (soa %@)" = "Vormen in %1$@ · capo op fret %2$lld (klinkt %3$@)";
+"Tom: %@" = "Toonsoort: %@";
+"Tom: %@ (original %@)" = "Toonsoort: %1$@ (origineel %2$@)";
+"Capotraste na %lldª casa" = "Capo op fret %lld";
+"Afinação: %@" = "Stemming: %@";
+"‹ Anterior" = "‹ Vorige";
+"Próxima ›" = "Volgende ›";
+"Tom" = "Toonsoort";
+"Texto" = "Tekst";
+"Rolagem automática" = "Automatisch scrollen";
+"Opções da cifra" = "Akkoordopties";
+"Capotraste" = "Capo";
+"sem" = "geen";
+"%lldª" = "%llde";
+"Simplificar acordes" = "Akkoorden vereenvoudigen";
+"Acidentes" = "Voortekens";
+"Auto" = "Auto";
+"Voltar ao original" = "Terug naar origineel";
+"Tamanho" = "Grootte";
+"Espaçamento" = "Regelafstand";
+"Acordes" = "Akkoorden";
+"Letra" = "Songtekst";
+"Sistema" = "Systeem";
+"Canhoto" = "Linkshandig";
+"Tablaturas" = "Tabs";
+"Diagramas dos acordes" = "Akkoorddiagrammen";
+"Parar metrônomo" = "Metronoom stoppen";
+"Metrônomo (%lld)" = "Metronoom (%lld)";
+"Baixar de novo" = "Opnieuw downloaden";
+"Abrir no site" = "Openen op de website";
+"Apagar cifra" = "Akkoorden verwijderen";
+"Fechar" = "Sluiten";
+"Cifra não encontrada." = "Akkoorden niet gevonden.";
+"Não consegui abrir no %@. Mostrando a outra fonte." = "Kon niet openen op %@. De andere bron wordt getoond.";
+
+/* Sorting and filters */
+"Tocadas por último" = "Recent gespeeld";
+"Lançamento" = "Releasedatum";
+"A–Z" = "A–Z";
+"Álbum" = "Album";
+"Inverter a ordem" = "Volgorde omkeren";
+"Com solo" = "Met solo";
+"Com riff" = "Met riff";
+"Com capotraste" = "Met capo";
+"Afinação padrão" = "Standaardstemming";
+"Limpar filtros" = "Filters wissen";
+"Filtros" = "Filters";
+"Filtros · %lld" = "Filters · %lld";
+
+/* Tuner */
+"O afinador precisa ouvir o instrumento" = "Het stemapparaat moet je instrument horen";
+"Permita o microfone nos Ajustes do sistema. O som é analisado só no aparelho, nada é gravado ou enviado." = "Sta de microfoon toe in de systeeminstellingen. Het geluid wordt alleen op het apparaat geanalyseerd; er wordt niets opgenomen of verstuurd.";
+"Trocar afinação" = "Stemming wijzigen";
+"Toque uma corda" = "Speel een snaar";
+"Afinado ✓" = "Gestemd ✓";
+"Aperte a corda (está baixa)" = "Span de snaar (te laag)";
+"Afrouxe a corda (está alta)" = "Laat de snaar vieren (te hoog)";
+"tuner.low" = "Te laag";
+"tuner.high" = "Te hoog";
+"Automático" = "Automatisch";
+"Por corda" = "Per snaar";
+"Toque numa corda para fixar · \"Auto\" detecta sozinho" = "Tik op een snaar om die vast te zetten · ‘Auto’ herkent zelf";
+"Agudo → grave" = "Hoog → laag";
+"Grave → agudo" = "Laag → hoog";
+"Referência A4" = "Referentie A4";
+"Afinação" = "Stemming";
+/* Do-re-mi names, C to B, separated by spaces; "-" where notes go by letters only. */
+"Dó Dó# Ré Ré# Mi Fá Fá# Sol Sol# Lá Lá# Si" = "-";
+
+/* Instruments and tunings */
+"Violão / Guitarra" = "Gitaar";
+"Baixo" = "Bas";
+"Ukulele" = "Ukelele";
+"Cavaquinho" = "Cavaquinho";
+"Viola caipira" = "Viola caipira";
+"Padrão" = "Standaard";
+"Meio tom abaixo" = "Halve toon lager";
+"Um tom abaixo" = "Hele toon lager";
+"7 cordas (Si)" = "7-snarig (B)";
+"7 cordas (Dó, choro)" = "7-snarig (C, choro)";
+"4 cordas" = "4-snarig";
+"5 cordas" = "5-snarig";
+"Padrão (GCEA)" = "Standaard (GCEA)";
+"Natural (DGBD)" = "Standaard (DGBD)";
+"Cebolão em Mi" = "Cebolão in E";
+"Cebolão em Ré" = "Cebolão in D";
+"Rio Abaixo" = "Rio Abaixo";
+
+/* Metronome */
+"toque no ritmo  ·  tocar  ·  acento" = "tempo tikken  ·  start  ·  accent";
+"COMPASSO" = "MAATSOORT";
+"SUBDIVISÃO" = "ONDERVERDELING";
+
+/* Settings */
+"Instrumento" = "Instrument";
+"Muda os diagramas de acorde, abre a versão para baixo quando existir e ajusta o afinador. Canhoto espelha os diagramas e inverte as cordas do afinador." = "Wijzigt de akkoorddiagrammen, opent de basversie als die er is en stelt het stemapparaat in. Linkshandig spiegelt de diagrammen en draait de snaren van het stemapparaat om.";
+"Tema de leitura" = "Leesthema";
+"Tamanho da letra: %lld" = "Tekstgrootte: %lld";
+"Espaçamento: %.2f" = "Regelafstand: %.2f";
+"Cores" = "Kleuren";
+"Cifras" = "Akkoorden";
+"Mostrar tablaturas" = "Tabs tonen";
+"Mostrar diagramas dos acordes" = "Akkoorddiagrammen tonen";
+"Manter a tela ligada" = "Scherm aan laten";
+"Referência A4: %lld Hz" = "Referentie A4: %lld Hz";
+"Seus dados (só neste aparelho)" = "Je gegevens (alleen op dit apparaat)";
+"Apagar cifras salvas para offline (%lld)" = "Offline bewaarde akkoorden verwijderen (%lld)";
+"Cache apagado" = "Cache gewist";
+"Limpar histórico" = "Geschiedenis wissen";
+"Histórico limpo" = "Geschiedenis gewist";
+"Sobre" = "Over";
+"Pestana · código aberto (MIT). As cifras pertencem aos seus autores e sites de origem; o app só as exibe para uso pessoal." = "Pestana · open source (MIT). De akkoorden zijn van hun auteurs en bronwebsites; de app toont ze alleen voor persoonlijk gebruik.";
+"Código-fonte e verificação de segurança" = "Broncode en beveiligingscontrole";
+"Quando eu " = "Als ik ";
+"Do sistema" = "Systeem";
+"Escuro" = "Donker";
+"Claro" = "Licht";
+"Sépia (Kindle)" = "Sepia (Kindle)";
+"Papel (E-ink)" = "Papier (E-ink)";
+"Noturno (luz quente)" = "Nacht (warm licht)";
+"Preto (AMOLED)" = "Zwart (AMOLED)";
+"Alto contraste" = "Hoog contrast";
+"Do tema" = "Van thema";
+"Contraste máximo" = "Maximaal contrast";
+"Cinza suave" = "Zacht grijs";
+"Azul-noite" = "Nachtblauw";
+"Sépia" = "Sepia";
+"Verde-musgo" = "Mosgroen";
+"Laranja" = "Oranje";
+"Azul" = "Blauw";
+"Vermelho" = "Rood";
+"Verde" = "Groen";
+"Roxo" = "Paars";
+
+/* Errors */
+"Link inválido" = "Ongeldige link";
+"Busca indisponível (%lld)" = "Zoeken niet beschikbaar (%lld)";
+"A música não tem essa versão." = "Het nummer heeft die versie niet.";
+"Não consegui abrir a cifra. Verifique a conexão." = "Kon de akkoorden niet openen. Controleer de verbinding.";
+"A página não tem cifra para violão/guitarra." = "De pagina heeft geen gitaarakkoorden.";
+"Não consegui abrir o link. Verifique a conexão." = "Kon de link niet openen. Controleer de verbinding.";
+"Não achei músicas nem playlists nessa página. A playlist é pública?" = "Geen nummers of playlists op die pagina gevonden. Is de playlist openbaar?";
+"Busca do Ultimate Guitar indisponível (%lld)" = "Zoeken op Ultimate Guitar niet beschikbaar (%lld)";
+"E (padrão)" = "E (standaard)";

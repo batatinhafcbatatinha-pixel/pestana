@@ -45,11 +45,14 @@ class Settings(context: Context) {
     /** Index in ChordColors (0 = theme colour). */
     var chordColor by mutableIntStateOf(p.getInt("chordColor", 0))
         private set
-    /** "guitar" or "bass": changes chord diagrams, the preferred version and the tuner. */
+    /** "guitar", "bass", "ukulele" or "cavaquinho": changes chord diagrams, the preferred version and the tuner. */
     var instrument by mutableStateOf(p.getString("instrument", "guitar")!!)
         private set
     /** Index in LyricColors (0 = theme colour). */
     var lyricColor by mutableIntStateOf(p.getInt("lyricColor", 0))
+        private set
+    /** Where sheets are read from: "cifraclub" or "ug" (Ultimate Guitar). Chosen inside a sheet, kept for the next ones. */
+    var source by mutableStateOf(p.getString("source", "cifraclub")!!)
         private set
 
 
@@ -71,11 +74,12 @@ class Settings(context: Context) {
         if (v == instrument) return
         instrument = v
         // Tuner follows the instrument.
-        val t = if (v == "bass") "bass_4" else "guitar_std"
+        val t = Instruments.tuning(v)
         tuning = t
         p.edit().putString("instrument", v).putString("tuning", t).apply()
     }
     fun putLyricColor(v: Int) { lyricColor = v; p.edit().putInt("lyricColor", v).apply() }
     fun putChordColor(v: Int) { chordColor = v; p.edit().putInt("chordColor", v).apply() }
+    fun putSource(v: String) { source = v; p.edit().putString("source", v).apply() }
     fun putAccent(v: Boolean) { accent = v; p.edit().putBoolean("accent", v).apply() }
 }

@@ -56,7 +56,7 @@ class AppState(context: Context) {
     /** Saves every sheet of `songs` that is not on the phone yet. */
     fun downloadForOffline(songs: List<SongRef>) {
         if (downloadJob?.isActive == true) {
-            toast = "Já estou baixando outras cifras"
+            toast = app.getString(R.string.toast_already_downloading)
             return
         }
         // The visible download takes over from the quiet one.
@@ -64,7 +64,7 @@ class AppState(context: Context) {
         saving.clear()
         val todo = songs.filter { !it.isLocal && !db.hasSheet(it.url) }
         if (todo.isEmpty()) {
-            toast = "Tudo já está salvo para usar offline"
+            toast = app.getString(R.string.toast_all_offline)
             return
         }
         downloadJob = scope.launch {
@@ -80,7 +80,8 @@ class AppState(context: Context) {
             }
             download = null
             changed()
-            toast = if (ok == todo.size) "$ok cifras salvas para offline" else "$ok de ${todo.size} cifras salvas (algumas falharam)"
+            toast = if (ok == todo.size) app.resources.getQuantityString(R.plurals.toast_saved_offline, ok, ok)
+            else app.resources.getQuantityString(R.plurals.toast_saved_offline_partial, todo.size, ok, todo.size)
         }
     }
 

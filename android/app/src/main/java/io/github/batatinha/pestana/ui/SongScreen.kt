@@ -91,6 +91,8 @@ import io.github.batatinha.pestana.SongPrefs
 import io.github.batatinha.pestana.SongRef
 import io.github.batatinha.pestana.Source
 import io.github.batatinha.pestana.Style
+import io.github.batatinha.pestana.R
+import androidx.compose.ui.res.stringResource
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
@@ -149,6 +151,7 @@ fun SongScreen(state: AppState, song: SongRef, queue: List<SongRef>) {
     val failed = remember(song.id) { mutableStateMapOf<String, Boolean>() }
     var bassSheet by remember(song.id) { mutableStateOf<Sheet?>(null) }
     var bassMissing by remember(song.id) { mutableStateOf(false) }
+    var ugChecked by remember(song.id) { mutableStateOf(false) }
     var rendered by remember(song.id) { mutableStateOf<Rendered?>(null) }
     var chrome by remember { mutableStateOf(true) }
     var panel by remember { mutableStateOf(Panel.NONE) }
@@ -161,31 +164,108 @@ fun SongScreen(state: AppState, song: SongRef, queue: List<SongRef>) {
     val scroll = rememberScrollState()
     @Suppress("DEPRECATION") val clipboard = androidx.compose.ui.platform.LocalClipboardManager.current
 
+    // The site sheets are read from, chosen in the sheet and kept for the next
+    // ones. The song is read on the chosen site when that one has it, found by
+    // artist and title; its own site's page is downloaded only when it is the
+    // one read. The other site is offered only when it has the song.
+    val wantUg = settings.source == "ug"
+    val ownUg = Source.isUg(song.url)
+    var otherUrl by remember(song.id) { mutableStateOf<String?>(null) }
+    var otherLooked by remember(song.id) { mutableStateOf(false) }
+    var otherNote by remember(song.id) { mutableStateOf<String?>(null) }
+    var switching by remember(song.id) { mutableStateOf(false) }
+    val otherLabel = if (ownUg) Source.CC_LABEL else Source.UG_LABEL
+
+    /** Looks for the song on the other site once, and keeps the answer with its own sheet when that is saved. */
+    suspend fun lookOther(title: String, artist: String) {
+        if (otherLooked || song.isLocal || title.isBlank()) return
+        val cur = state.db.sheet(song.url)
+        otherUrl = cur?.versions?.firstOrNull { it.label == otherLabel }?.url
+            ?: runCatching { Source.counterpart(ctx, artist, title, !ownUg) }.getOrNull()
+                ?.also { u -> cur?.let { state.db.saveSheet(it.copy(versions = it.versions + io.github.batatinha.pestana.Version(otherLabel, u))) } }
+        otherLooked = true
+    }
+
+    /** A sheet from the database, or downloaded (always, when `force`). */
+    suspend fun sheetAt(url: String, force: Boolean, title: String, artist: String): Result<Sheet> {
+        if (!force) state.db.sheet(url)?.let { return Result.success(it) }
+        return runCatching { Source.fetchSheet(ctx, url, song.id, title, artist) }
+            // The page does not name what was found for it before (the other site, Ultimate Guitar's versions): keep it.
+            .map { Source.keepFound(it, state.db.sheet(url)) }
+            .onSuccess { state.db.saveSheet(it) }
+    }
+
     suspend fun load(force: Boolean) {
         error = null
-        val url = song.url
-        val cached = if (force) null else state.db.sheet(url)
-        val sheet = cached ?: run {
-            if (song.isLocal) { error = "Cifra não encontrada."; return }
-            runCatching { Source.fetchSheet(ctx, url, song.id, song.title, song.artist) }
-                .onSuccess { state.db.saveSheet(it) }
-                .getOrElse { error = it.message ?: "Erro ao abrir a cifra."; return }
+        otherNote = null
+        val wantsOther = !song.isLocal && ownUg != wantUg
+        val known = state.db.sheet(song.url)
+        var sheet: Sheet? = null
+        if (wantsOther) {
+            lookOther(known?.title ?: song.title, known?.artist ?: song.artist)
+            val u = otherUrl
+            if (u != null) {
+                switching = true
+                sheet = sheetAt(u, force, known?.title ?: song.title, known?.artist ?: song.artist).getOrNull()
+                switching = false
+                if (sheet == null) otherNote = ctx.getString(R.string.other_site_failed, if (wantUg) Source.UG_LABEL else Source.CC_LABEL)
+            }
+        }
+        if (sheet == null) {
+            if (song.isLocal && known == null) { error = ctx.getString(R.string.error_sheet_not_found); return }
+            var own = sheetAt(song.url, force && !song.isLocal, song.title, song.artist).getOrElse { error = it.message ?: ctx.getString(R.string.error_opening_sheet); return }
+            otherUrl?.let { u ->
+                if (own.versions.none { it.label == otherLabel }) {
+                    own = own.copy(versions = own.versions + io.github.batatinha.pestana.Version(otherLabel, u))
+                    state.db.saveSheet(own)
+                }
+            }
+            sheet = own
+        }
+        if (force || main?.url != sheet.url) {
+            extra.clear(); failed.clear(); bassSheet = null; bassMissing = false; ugChecked = false
+            if (!picked) selected = 0
         }
         main = sheet
-        if (force) { extra.clear(); failed.clear(); bassSheet = null; bassMissing = false }
         val ref = SongRef(song.id, sheet.title.ifBlank { song.title }, sheet.artist.ifBlank { song.artist })
         state.db.touchRecent(ref)
         state.db.updateSongMeta(song.id, ref.title, ref.artist)
     }
 
-    LaunchedEffect(song.id) { load(false) }
-
-    // Bass mode reads Cifra Club's bass version (<song>/tabs-baixo/) as the base
-    // sheet: Principal, Simplificada, Solos and Riffs all come from it.
-    val bass = settings.instrument == "bass"
-    LaunchedEffect(main, bass) {
+    LaunchedEffect(song.id, wantUg) { load(false) }
+    // Reading the song's own site: look for it on the other one too, to offer it.
+    LaunchedEffect(main?.url) {
         val m = main ?: return@LaunchedEffect
-        if (!bass || bassSheet != null || bassMissing) return@LaunchedEffect
+        if (m.url == song.url) lookOther(m.title, m.artist)
+    }
+    // Found only once its own page told the song's name: read it on the chosen site now.
+    LaunchedEffect(otherUrl) {
+        if (otherUrl != null && ownUg != wantUg && main?.url == song.url && otherNote == null) load(false)
+    }
+
+    // Ultimate Guitar: the song's other sheets (chords, tabs, bass) come from the
+    // site's search; looked up once and kept with the sheet.
+    LaunchedEffect(main) {
+        val m = main ?: return@LaunchedEffect
+        if (ugChecked) return@LaunchedEffect
+        if (!Source.isUg(m.url) || m.versions.any { Source.isUg(it.url) } || Source.ugVersionsLooked(m.url)) { ugChecked = true; return@LaunchedEffect }
+        val found = Source.ugVersions(ctx, m)
+        if (found.isNotEmpty()) {
+            val known = m.copy(versions = m.versions + found)
+            state.db.saveSheet(known)
+            if (main === m) main = known
+        }
+        ugChecked = true
+    }
+    // The song's bass version: Cifra Club's <song>/tabs-baixo/, Ultimate
+    // Guitar's bass tab. Looked for as the song opens, since bass is offered
+    // only when the song has one. In bass mode it is the base sheet:
+    // Principal, Simplificada, Solos and Riffs all come from it.
+    LaunchedEffect(main, ugChecked) {
+        val m = main ?: return@LaunchedEffect
+        if (bassSheet != null || bassMissing) return@LaunchedEffect
+        // Wait for an Ultimate Guitar song's versions: its bass tab is one of them.
+        if (Source.isUg(m.url) && !ugChecked) return@LaunchedEffect
         val url = m.versions.firstOrNull(::isBassVersion)?.url
             ?: if (m.url.startsWith(Source.SITE)) Source.bassUrl(m.url) else null
         if (url == null) {
@@ -194,6 +274,7 @@ fun SongScreen(state: AppState, song: SongRef, queue: List<SongRef>) {
         }
         val s = state.db.sheet(url) ?: runCatching { Source.fetchSheet(ctx, url, song.id, m.title, m.artist, version = true) }
             .onSuccess { state.db.saveSheet(it) }.getOrNull()
+        if (main?.url != m.url) return@LaunchedEffect
         if (s != null) bassSheet = s else bassMissing = true
     }
 
@@ -210,13 +291,23 @@ fun SongScreen(state: AppState, song: SongRef, queue: List<SongRef>) {
         state.db.saveSheet(known)
         if (main === m) main = known
     }
+    // Bass is read only when the song has a bass version; ukulele and
+    // cavaquinho, whenever the sheet has chords (their diagrams are worked
+    // out here). Otherwise the sheet is read as a guitar one.
+    val wantBass = settings.instrument == "bass"
+    val bass = wantBass && bassSheet != null
+    val chordsOnly = settings.instrument == "ukulele" || settings.instrument == "cavaquinho"
+    val instrument = when {
+        bass -> "bass"
+        chordsOnly && flags?.hasChords != false -> settings.instrument
+        else -> "guitar"
+    }
     LaunchedEffect(bass) { selected = 0 }
-    val usingBass = bass && bassSheet != null
+    val usingBass = bass
     val base: Sheet? = when {
-        !bass -> main
+        !wantBass || bassMissing -> main
         bassSheet != null -> bassSheet
-        bassMissing -> main
-        else -> null // still loading the bass version
+        else -> null // still looking for the bass version
     }
 
     // Which derived sections exist (tabs, solos, riffs) is known from the base text.
@@ -237,7 +328,7 @@ fun SongScreen(state: AppState, song: SongRef, queue: List<SongRef>) {
             if (f != null && f.hasRiffs) add(Section("Riffs", m.url, 3))
             m.versions.filter { v ->
                 !v.label.contains("simplif", true) && !v.url.contains("simplificada") && !v.label.contains("principal", true) &&
-                    !isBassVersion(v)
+                    !isBassVersion(v) && !Source.isOtherSite(v)
             }.forEach { add(Section(it.label.replaceFirstChar { c -> c.uppercase() }, it.url, 0)) }
         }
     }
@@ -268,7 +359,12 @@ fun SongScreen(state: AppState, song: SongRef, queue: List<SongRef>) {
     }
     val simplify = prefs.simplify || (derived && sec?.simplified == true)
     val capo = prefs.capo.coerceAtLeast(0)
-    val shapeShift = prefs.transpose - capo
+    // A song in another tuning (Eb…) played in the player's: the chords move to
+    // sound the same (Eb song, D C G -> Db B Gb in standard).
+    val songTuning = remember(m?.tuning) { Native.tuningOffset(m?.tuning ?: "") }
+    val playTuning = if (songTuning == 0 || prefs.tuning == 0) songTuning else prefs.tuning - 20
+    val tuningShift = songTuning - playTuning
+    val shapeShift = prefs.transpose - capo + tuningShift
     // A bass version is mostly tablature: keep it visible there.
     val showTabs = settings.showTabs || (usingBass && sec?.view == 0)
 
@@ -374,13 +470,35 @@ fun SongScreen(state: AppState, song: SongRef, queue: List<SongRef>) {
                             fav = state.toggleFavSong(SongRef(song.id, m?.title ?: song.title, m?.artist ?: song.artist))
                         }
                     }
+                    // Where the sheet comes from and the instrument, for this sheet and the next ones.
+                    Row(
+                        Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        // Only what this song has: the other site when it has the song, bass when it has a bass version.
+                        val sites = buildList {
+                            if (!ownUg || otherUrl != null) add("cifraclub" to "Cifra Club")
+                            if (ownUg || otherUrl != null) add("ug" to "Ultimate Guitar")
+                        }
+                        val site = if (m != null && Source.isUg(m.url)) "ug" else "cifraclub"
+                        if (!song.isLocal && m != null) SelectChip(sites, site) { settings.putSource(it) }
+                        val instruments = io.github.batatinha.pestana.Instruments.all.filter { (id, _) ->
+                            when (id) {
+                                "bass" -> bassSheet != null
+                                "ukulele", "cavaquinho" -> flags?.hasChords == true
+                                else -> true
+                            }
+                        }.map { (id, name) -> id to stringResource(name) }
+                        SelectChip(instruments, instrument) { settings.putInstrument(it) }
+                    }
                     if (sections.size > 1) {
                         Row(
                             Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 16.dp, vertical = 4.dp),
                             horizontalArrangement = Arrangement.spacedBy(8.dp),
                         ) {
                             sections.forEachIndexed { i, s ->
-                                Pill(s.label, i == selected) {
+                                // The label stays as stored (prefs, versions); only its display is translated.
+                                Pill(versionLabel(s.label), i == selected) {
                                     selected = i; picked = true
                                     prefs = prefs.copy(section = if (i == 0) "" else s.label)
                                 }
@@ -391,15 +509,15 @@ fun SongScreen(state: AppState, song: SongRef, queue: List<SongRef>) {
                 }
             }
             if (!chrome) Spacer(Modifier.statusBarsPadding())
-            if (refreshing || (m != null && source == null)) LinearProgressIndicator(Modifier.fillMaxWidth(), color = t.chord, trackColor = t.bg)
+            if (refreshing || switching || (m != null && source == null)) LinearProgressIndicator(Modifier.fillMaxWidth(), color = t.chord, trackColor = t.bg)
 
             BoxWithConstraints(Modifier.weight(1f).fillMaxWidth()) {
                 val avail = with(density) { (maxWidth - 32.dp).toPx() }
                 LaunchedEffect(avail, charW) { cols = (avail / charW).toInt().coerceAtLeast(12) }
                 when {
                     error != null && m == null -> Column(Modifier.fillMaxSize(), horizontalAlignment = Alignment.CenterHorizontally) {
-                        EmptyState("Não deu para abrir", error ?: "")
-                        Pill("Tentar de novo", false) { scope.launch { load(true) } }
+                        EmptyState(stringResource(R.string.couldnt_open), error ?: "")
+                        Pill(stringResource(R.string.try_again), false) { scope.launch { load(true) } }
                     }
                     m == null -> LinearProgressIndicator(Modifier.fillMaxWidth().padding(24.dp), color = t.chord, trackColor = t.bg)
                     else -> Column(
@@ -408,13 +526,8 @@ fun SongScreen(state: AppState, song: SongRef, queue: List<SongRef>) {
                             .padding(horizontal = 16.dp),
                     ) {
                         Spacer(Modifier.height(10.dp))
-                        InfoLine(base ?: m, rendered, prefs, capo) { chrome = true; panel = Panel.KEY }
-                        if (bass && bassMissing) {
-                            Text(
-                                "Esta cifra não tem versão para baixo no site. Mostrando a cifra com diagramas de baixo.",
-                                color = t.muted, fontSize = 12.sp, modifier = Modifier.padding(top = 4.dp),
-                            )
-                        }
+                        InfoLine(base ?: m, rendered, prefs, capo, playTuning.takeIf { tuningShift != 0 }) { chrome = true; panel = Panel.KEY }
+                        otherNote?.let { Text(it, color = t.muted, fontSize = 12.sp, modifier = Modifier.padding(top = 4.dp)) }
                         val r = rendered
                         if (settings.showDiagrams && r != null && r.chords.isNotEmpty() && sec?.view != 2 && sec?.view != 3) {
                             Row(
@@ -422,14 +535,14 @@ fun SongScreen(state: AppState, song: SongRef, queue: List<SongRef>) {
                                 horizontalArrangement = Arrangement.spacedBy(14.dp),
                             ) {
                                 r.chords.forEach { c ->
-                                    Box(Modifier.clickable { chordPopup = c }) { ChordDiagram(c, 54.dp, settings.leftHanded, bass = bass) }
+                                    Box(Modifier.clickable { chordPopup = c }) { ChordDiagram(c, 54.dp, settings.leftHanded, instrument = instrument) }
                                 }
                             }
                         } else {
                             Spacer(Modifier.height(10.dp))
                         }
                         if (r != null && r.lines.isEmpty()) {
-                            EmptyState("Nada aqui", "Esta parte não existe nesta versão da cifra.")
+                            EmptyState(stringResource(R.string.nothing_here), stringResource(R.string.nothing_here_body))
                         }
                         Text(
                             annotated,
@@ -457,7 +570,7 @@ fun SongScreen(state: AppState, song: SongRef, queue: List<SongRef>) {
             exit = shrinkVertically(shrinkTowards = Alignment.Bottom) + fadeOut(),
         ) {
             Controls(
-                state, prefs, rendered, auto, panel,
+                state, prefs, rendered, auto, panel, songTuning, playTuning,
                 onPrefs = { prefs = it },
                 onAuto = { auto = !auto; if (auto) panel = Panel.NONE },
                 onPanel = { panel = it; if (it != Panel.NONE) lastPanel = it },
@@ -475,7 +588,7 @@ fun SongScreen(state: AppState, song: SongRef, queue: List<SongRef>) {
                     val s = source
                     if (s != null) {
                         clipboard.setText(AnnotatedString(diagnostic(s)))
-                        state.toast = "Texto copiado. Cole na conversa para análise."
+                        state.toast = ctx.getString(R.string.toast_diagnostic_copied)
                     }
                 },
                 isLocal = song.isLocal,
@@ -487,7 +600,7 @@ fun SongScreen(state: AppState, song: SongRef, queue: List<SongRef>) {
                 Box(
                     Modifier.size(52.dp).clip(CircleShape).background(t.surface2).clickable { auto = false },
                     contentAlignment = Alignment.Center,
-                ) { Icon(Ic.Pause, "Pausar", tint = t.chord) }
+                ) { Icon(Ic.Pause, stringResource(R.string.pause), tint = t.chord) }
             }
         }
     }
@@ -496,9 +609,9 @@ fun SongScreen(state: AppState, song: SongRef, queue: List<SongRef>) {
         Dialog(onDismissRequest = { chordPopup = null }) {
             Surface(shape = RoundedCornerShape(20.dp), color = t.surface) {
                 Column(Modifier.padding(24.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-                    ChordDiagram(name, 170.dp, settings.leftHanded, bass = settings.instrument == "bass")
+                    ChordDiagram(name, 170.dp, settings.leftHanded, instrument = instrument)
                     Spacer(Modifier.height(8.dp))
-                    Text("Toque fora para fechar", color = t.muted, fontSize = 12.sp)
+                    Text(stringResource(R.string.tap_outside_to_close), color = t.muted, fontSize = 12.sp)
                 }
             }
         }
@@ -509,16 +622,19 @@ fun SongScreen(state: AppState, song: SongRef, queue: List<SongRef>) {
 }
 
 @Composable
-private fun InfoLine(m: Sheet, r: Rendered?, prefs: SongPrefs, capo: Int, onKey: () -> Unit) {
+private fun InfoLine(m: Sheet, r: Rendered?, prefs: SongPrefs, capo: Int, playTuning: Int? = null, onKey: () -> Unit) {
     val t = LocalReading.current
     val parts = buildList {
         if (r != null && r.key.isNotEmpty()) {
             val sounding = shiftKey(r.origKey, prefs.transpose)
-            if (capo > 0) add("Formas em ${r.key} · capo ${capo}ª casa (soa $sounding)")
-            else add("Tom: ${r.key}" + if (prefs.transpose != 0) " (original ${r.origKey})" else "")
+            if (capo > 0) add(stringResource(R.string.info_capo_shapes, r.key, capo, sounding))
+            else if (prefs.transpose != 0) add(stringResource(R.string.info_key_transposed, r.key, r.origKey))
+            else add(stringResource(R.string.info_key, r.key))
         }
-        if (m.capo > 0 && capo == 0) add("Capotraste na ${m.capo}ª casa")
-        if (m.tuning.isNotBlank()) add("Afinação: ${m.tuning}")
+        if (m.capo > 0 && capo == 0) add(stringResource(R.string.info_capo, m.capo))
+        // The tuning is the site's text ("Meio tom abaixo"), shown as it came.
+        if (playTuning != null) add(stringResource(R.string.info_tuning, tuningName(playTuning)))
+        else if (m.tuning.isNotBlank()) add(stringResource(R.string.info_tuning, m.tuning))
     }
     if (parts.isEmpty()) return
     Text(
@@ -537,7 +653,7 @@ private fun Footer(state: AppState, song: SongRef, queue: List<SongRef>) {
     Row(Modifier.fillMaxWidth().padding(vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
         if (i > 0) {
             Column(Modifier.weight(1f).clip(RoundedCornerShape(12.dp)).clickable { state.replace(Screen.Song(queue[i - 1], queue)) }.padding(8.dp)) {
-                Text("‹ Anterior", color = t.muted, fontSize = 12.sp)
+                Text(stringResource(R.string.previous), color = t.muted, fontSize = 12.sp)
                 Text(queue[i - 1].title, color = t.text, maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
         } else {
@@ -549,7 +665,7 @@ private fun Footer(state: AppState, song: SongRef, queue: List<SongRef>) {
                 Modifier.weight(1f).clip(RoundedCornerShape(12.dp)).clickable { state.replace(Screen.Song(queue[i + 1], queue)) }.padding(8.dp),
                 horizontalAlignment = Alignment.End,
             ) {
-                Text("Próxima ›", color = t.chord, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+                Text(stringResource(R.string.next), color = t.chord, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
                 Text(queue[i + 1].title, color = t.text, maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
         } else {
@@ -565,6 +681,8 @@ private fun Controls(
     r: Rendered?,
     auto: Boolean,
     panel: Panel,
+    songTuning: Int,
+    playTuning: Int,
     onPrefs: (SongPrefs) -> Unit,
     onAuto: () -> Unit,
     onPanel: (Panel) -> Unit,
@@ -583,64 +701,71 @@ private fun Controls(
             // One menu of options, in three parts.
             if (panel != Panel.NONE) {
                 Row(Modifier.padding(start = 16.dp, end = 16.dp, top = 12.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Pill("Tom", panel == Panel.KEY) { onPanel(Panel.KEY) }
-                    Pill("Texto", panel == Panel.TEXT) { onPanel(Panel.TEXT) }
-                    Pill("Cifra", panel == Panel.MORE) { onPanel(Panel.MORE) }
+                    Pill(stringResource(R.string.key), panel == Panel.KEY) { onPanel(Panel.KEY) }
+                    Pill(stringResource(R.string.panel_text), panel == Panel.TEXT) { onPanel(Panel.TEXT) }
+                    Pill(stringResource(R.string.panel_sheet), panel == Panel.MORE) { onPanel(Panel.MORE) }
                 }
             }
             when (panel) {
                 Panel.KEY -> Column(Modifier.padding(horizontal = 20.dp, vertical = 12.dp)) {
-                    Stepper("Tom", if (r == null) "" else shiftKey(r.origKey, prefs.transpose).ifEmpty { "${prefs.transpose}" },
+                    Stepper(stringResource(R.string.key), if (r == null) "" else shiftKey(r.origKey, prefs.transpose).ifEmpty { "${prefs.transpose}" },
                         { onPrefs(prefs.copy(transpose = Math.floorMod(prefs.transpose + 11 + 6, 12) - 6)) },
                         { onPrefs(prefs.copy(transpose = Math.floorMod(prefs.transpose + 1 + 6, 12) - 6)) })
-                    Stepper("Capotraste", if (prefs.capo <= 0) "sem" else "${prefs.capo}ª",
+                    Stepper(stringResource(R.string.capo), if (prefs.capo <= 0) stringResource(R.string.capo_none) else stringResource(R.string.fret_position, prefs.capo),
                         { onPrefs(prefs.copy(capo = (prefs.capo - 1).coerceAtLeast(0))) },
                         { onPrefs(prefs.copy(capo = (prefs.capo.coerceAtLeast(0) + 1).coerceAtMost(11))) })
-                    ToggleRow("Simplificar acordes", prefs.simplify) { onPrefs(prefs.copy(simplify = it)) }
+                    // A song in another tuning (Eb…): play it in yours, the chords move to sound the same.
+                    if (songTuning != 0) {
+                        Row(Modifier.padding(vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+                            Text(stringResource(R.string.tuning), color = t.text, modifier = Modifier.weight(1f))
+                            val choices = (listOf(0, -1, -2, -3, -4, -5) + songTuning).distinct().sortedDescending().map { it.toString() to tuningName(it) }
+                            SelectChip(choices, playTuning.toString()) { v ->
+                                val o = v.toIntOrNull() ?: songTuning
+                                onPrefs(prefs.copy(tuning = if (o == songTuning) 0 else o + 20))
+                            }
+                        }
+                    }
+                    ToggleRow(stringResource(R.string.simplify_chords), prefs.simplify) { onPrefs(prefs.copy(simplify = it)) }
                     Row(Modifier.padding(top = 6.dp), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-                        Text("Acidentes", color = t.text, modifier = Modifier.weight(1f))
-                        Pill("Auto", s.accidentals == 0) { s.putAccidentals(0) }
+                        Text(stringResource(R.string.accidentals), color = t.text, modifier = Modifier.weight(1f))
+                        Pill(stringResource(R.string.auto), s.accidentals == 0) { s.putAccidentals(0) }
                         Pill("♯", s.accidentals == 1) { s.putAccidentals(1) }
                         Pill("♭", s.accidentals == 2) { s.putAccidentals(2) }
                     }
-                    if (prefs.transpose != 0 || prefs.capo > 0) {
+                    if (prefs.transpose != 0 || prefs.capo > 0 || playTuning != songTuning) {
                         Spacer(Modifier.height(6.dp))
-                        Pill("Voltar ao original", false) { onPrefs(prefs.copy(transpose = 0, capo = 0)) }
+                        Pill(stringResource(R.string.back_to_original), false) { onPrefs(prefs.copy(transpose = 0, capo = 0, tuning = 0)) }
                     }
                 }
                 Panel.TEXT -> Column(Modifier.padding(horizontal = 20.dp, vertical = 12.dp)) {
-                    Stepper("Tamanho", "${s.fontSize.toInt()}", { s.putFontSize(s.fontSize - 1) }, { s.putFontSize(s.fontSize + 1) })
-                    Stepper("Espaçamento", "%.2f".format(s.lineSpacing), { s.putLineSpacing(s.lineSpacing - 0.05f) }, { s.putLineSpacing(s.lineSpacing + 0.05f) })
+                    Stepper(stringResource(R.string.size), "${s.fontSize.toInt()}", { s.putFontSize(s.fontSize - 1) }, { s.putFontSize(s.fontSize + 1) })
+                    Stepper(stringResource(R.string.spacing), "%.2f".format(s.lineSpacing), { s.putLineSpacing(s.lineSpacing - 0.05f) }, { s.putLineSpacing(s.lineSpacing + 0.05f) })
                     Spacer(Modifier.height(6.dp))
-                    OptionRow("Acordes") {
-                        ChordColors.all.forEachIndexed { i, (name, _) -> Pill(name, s.chordColor == i) { s.putChordColor(i) } }
+                    OptionRow(stringResource(R.string.chords)) {
+                        ChordColors.all.forEachIndexed { i, (name, _) -> Pill(stringResource(name), s.chordColor == i) { s.putChordColor(i) } }
                     }
-                    OptionRow("Letra") {
-                        LyricColors.all.forEachIndexed { i, (name, _) -> Pill(name, s.lyricColor == i) { s.putLyricColor(i) } }
+                    OptionRow(stringResource(R.string.lyrics)) {
+                        LyricColors.all.forEachIndexed { i, (name, _) -> Pill(stringResource(name), s.lyricColor == i) { s.putLyricColor(i) } }
                     }
-                    OptionRow("Tema") {
-                        Pill("Sistema", s.theme == "auto") { s.putTheme("auto") }
-                        Themes.all.forEach { th -> Pill(th.name, s.theme == th.id) { s.putTheme(th.id) } }
+                    OptionRow(stringResource(R.string.theme)) {
+                        Pill(stringResource(R.string.theme_system_short), s.theme == "auto") { s.putTheme("auto") }
+                        Themes.all.forEach { th -> Pill(stringResource(th.name), s.theme == th.id) { s.putTheme(th.id) } }
                     }
                 }
                 Panel.MORE -> Column(Modifier.padding(horizontal = 20.dp, vertical = 8.dp)) {
-                    Row(Modifier.horizontalScroll(rememberScrollState()).padding(vertical = 4.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        Text("Instrumento", color = t.muted, fontSize = 13.sp, modifier = Modifier.align(Alignment.CenterVertically))
-                        io.github.batatinha.pestana.Instruments.all.forEach { (id, label) -> Pill(label, s.instrument == id) { s.putInstrument(id) } }
-                    }
-                    ToggleRow("Canhoto", s.leftHanded) { s.putLeftHanded(it) }
-                    ToggleRow("Tablaturas", s.showTabs) { s.putShowTabs(it) }
-                    ToggleRow("Diagramas dos acordes", s.showDiagrams) { s.putShowDiagrams(it) }
-                    ToggleRow("Metrônomo (${state.settings.bpm} BPM)", Metronome.playing) {
+                    ToggleRow(stringResource(R.string.left_handed), s.leftHanded) { s.putLeftHanded(it) }
+                    ToggleRow(stringResource(R.string.tabs), s.showTabs) { s.putShowTabs(it) }
+                    ToggleRow(stringResource(R.string.chord_diagrams), s.showDiagrams) { s.putShowDiagrams(it) }
+                    ToggleRow(stringResource(R.string.metronome_bpm, state.settings.bpm), Metronome.playing) {
                         Metronome.bpm = s.bpm; Metronome.beats = s.beats; Metronome.subdivision = s.subdivision; Metronome.accent = s.accent
                         if (it) Metronome.start() else Metronome.stop()
                     }
                     Row(Modifier.horizontalScroll(rememberScrollState()).padding(vertical = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        Pill("Adicionar à playlist", false, onAddToList)
-                        if (!isLocal) Pill("Baixar de novo", false, onRefresh)
-                        if (!isLocal) Pill("Abrir no site", false, onOpenWeb)
-                        if (isLocal) Pill("Apagar cifra", false, onDelete)
-                        Pill("Copiar para diagnóstico", false, onDiagnostic)
+                        Pill(stringResource(R.string.add_to_playlist), false, onAddToList)
+                        if (!isLocal) Pill(stringResource(R.string.download_again), false, onRefresh)
+                        if (!isLocal) Pill(stringResource(R.string.open_on_site), false, onOpenWeb)
+                        if (isLocal) Pill(stringResource(R.string.delete_sheet), false, onDelete)
+                        Pill(stringResource(R.string.copy_diagnostic), false, onDiagnostic)
                     }
                 }
                 Panel.NONE -> {}
@@ -650,7 +775,7 @@ private fun Controls(
                 Box(
                     Modifier.size(44.dp).clip(CircleShape).background(t.chord).clickable(onClick = onAuto),
                     contentAlignment = Alignment.Center,
-                ) { Icon(if (auto) Ic.Pause else Ic.Play, if (auto) "Pausar rolagem" else "Rolagem automática", tint = t.bg) }
+                ) { Icon(if (auto) Ic.Pause else Ic.Play, stringResource(if (auto) R.string.pause_scroll else R.string.auto_scroll), tint = t.bg) }
                 Spacer(Modifier.width(8.dp))
                 androidx.compose.material3.Slider(
                     value = prefs.speed.toFloat(),
@@ -666,7 +791,7 @@ private fun Controls(
                     modifier = Modifier.widthIn(min = 26.dp).padding(start = 4.dp),
                     textAlign = androidx.compose.ui.text.style.TextAlign.Center,
                 )
-                IconButton(onClick = onOptions) { Icon(if (panel == Panel.NONE) Ic.More else Ic.Close, "Opções da cifra", tint = if (panel == Panel.NONE) t.text else t.chord) }
+                IconButton(onClick = onOptions) { Icon(if (panel == Panel.NONE) Ic.More else Ic.Close, stringResource(R.string.sheet_options), tint = if (panel == Panel.NONE) t.text else t.chord) }
             }
         }
     }
@@ -677,9 +802,9 @@ fun Stepper(label: String, value: String, onMinus: () -> Unit, onPlus: () -> Uni
     val t = LocalReading.current
     Row(Modifier.fillMaxWidth().height(48.dp), verticalAlignment = Alignment.CenterVertically) {
         Text(label, color = t.text, modifier = Modifier.weight(1f))
-        IconButton(onClick = onMinus) { Icon(Ic.Minus, "Diminuir", tint = t.text) }
+        IconButton(onClick = onMinus) { Icon(Ic.Minus, stringResource(R.string.decrease), tint = t.text) }
         Text(value, color = t.chord, fontWeight = FontWeight.Bold, fontSize = 17.sp, modifier = Modifier.width(56.dp), textAlign = androidx.compose.ui.text.style.TextAlign.Center)
-        IconButton(onClick = onPlus) { Icon(Ic.Plus, "Aumentar", tint = t.text) }
+        IconButton(onClick = onPlus) { Icon(Ic.Plus, stringResource(R.string.increase), tint = t.text) }
     }
 }
 
@@ -698,7 +823,7 @@ fun ToggleRow(label: String, value: Boolean, sub: String? = null, onChange: (Boo
     }
 }
 
-/** The raw sheet with invisible characters spelled out, to debug parsing. */
+/** The raw sheet with invisible characters spelled out, to debug parsing (for the developer: not translated). */
 private fun diagnostic(s: Sheet): String = buildString {
     append("Pestana diagnóstico\n")
     append("url: ").append(s.url).append('\n')
@@ -712,11 +837,78 @@ private fun diagnostic(s: Sheet): String = buildString {
     }
 }
 
+/**
+ * How a version or section label is shown. Labels are data: they are saved with
+ * the sheet and in the song's prefs and compared as text, so they stay in
+ * Portuguese; only the known ones are translated here, when drawn. Versions named
+ * by the site ("Versão 2") show as they came, apart from the number pattern.
+ */
+@Composable
+private fun versionLabel(label: String): String {
+    val res = when (label.trim().lowercase()) {
+        "principal" -> R.string.version_main
+        "simplificada" -> R.string.version_simplified
+        "solos" -> R.string.version_solos
+        "riffs" -> R.string.version_riffs
+        "acústica", "acustica" -> R.string.version_acoustic
+        "cifra" -> R.string.version_chords
+        "tab" -> R.string.version_tab
+        "baixo" -> R.string.version_bass
+        else -> null
+    }
+    if (res != null) return stringResource(res)
+    val n = Regex("^Versão (\\d+)$", RegexOption.IGNORE_CASE).find(label.trim())?.groupValues?.get(1)?.toIntOrNull()
+    return if (n != null) stringResource(R.string.version_n, n) else label
+}
+
 private fun isAcousticVersion(v: io.github.batatinha.pestana.Version) =
-    v.label.contains("acústic", true) || v.label.contains("acustic", true) || v.url.contains("acustic", true)
+    !Source.isOtherSite(v) && v.label.contains("acústic", true) || v.label.contains("acustic", true) || v.url.contains("acustic", true)
 
 private fun isBassVersion(v: io.github.batatinha.pestana.Version) =
-    v.label.contains("baixo", true) || v.url.contains("baixo", true) || v.url.contains("bass", true)
+    // An Ultimate Guitar address names its kind ("-bass-718956"); the song's own name may say "bass" too.
+    if (Source.isOtherSite(v)) false
+    else if (Source.isUg(v.url)) Source.ugKind(v.url) == "bass"
+    else v.label.contains("baixo", true) || v.url.contains("baixo", true) || v.url.contains("bass", true)
+
+/** A tuning as semitones from standard: "E (standard)", "Eb", "D"… */
+@Composable
+private fun tuningName(offset: Int): String = when (offset) {
+    0 -> stringResource(R.string.tuning_e_standard)
+    1 -> "F"
+    -1 -> "Eb"
+    -2 -> "D"
+    -3 -> "C#"
+    -4 -> "C"
+    -5 -> "B"
+    else -> "Bb"
+}
+
+/** A pill that opens a short list of choices: "Cifra Club ▾". */
+@Composable
+private fun SelectChip(options: List<Pair<String, String>>, value: String, onSelect: (String) -> Unit) {
+    val t = LocalReading.current
+    var open by remember { mutableStateOf(false) }
+    // With nothing else to choose, it is only a label.
+    val choice = options.size > 1
+    Box {
+        Row(
+            Modifier.clip(RoundedCornerShape(50)).background(t.surface).clickable(enabled = choice) { open = true }
+                .padding(start = 14.dp, end = if (choice) 10.dp else 14.dp, top = 7.dp, bottom = 7.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Text(options.firstOrNull { it.first == value }?.second ?: options.firstOrNull()?.second.orEmpty(), color = t.text, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
+            if (choice) Text(" ▾", color = t.muted, fontSize = 13.sp)
+        }
+        androidx.compose.material3.DropdownMenu(open, { open = false }, containerColor = t.surface) {
+            options.forEach { (id, label) ->
+                androidx.compose.material3.DropdownMenuItem(
+                    text = { Text(label, color = t.text, fontWeight = if (id == value) FontWeight.SemiBold else FontWeight.Normal) },
+                    onClick = { open = false; if (id != value) onSelect(id) },
+                )
+            }
+        }
+    }
+}
 
 /** A labelled, horizontally scrolling row of pills with room to breathe. */
 @Composable

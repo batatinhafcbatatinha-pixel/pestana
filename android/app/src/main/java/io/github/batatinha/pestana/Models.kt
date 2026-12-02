@@ -177,9 +177,10 @@ class ChordShape(val frets: IntArray, val barre: Int, val barreFrom: Int, val ro
     companion object {
         private val cache = HashMap<String, ChordShape?>()
 
-        fun of(name: String, bass: Boolean = false): ChordShape? = synchronized(cache) {
-            cache.getOrPut((if (bass) "b:" else "g:") + name) {
-                val o = JSONObject(if (bass) Native.bassShape(name) else Native.chordShape(name))
+        /** `instrument`: "guitar", "bass", "ukulele" or "cavaquinho". */
+        fun of(name: String, instrument: String = "guitar"): ChordShape? = synchronized(cache) {
+            cache.getOrPut("$instrument:$name") {
+                val o = JSONObject(Native.instrumentShape(name, instrument))
                 val f = o.optJSONArray("frets") ?: return@getOrPut null
                 ChordShape(IntArray(f.length()) { f.getInt(it) }, o.optInt("barre"), o.optInt("barreFrom"), o.optInt("root", -1))
             }
@@ -189,7 +190,19 @@ class ChordShape(val frets: IntArray, val barre: Int, val barreFrom: Int, val ro
 
 /** Instruments the app adapts to (diagrams, preferred version, tuner). */
 object Instruments {
-    val all = listOf("guitar" to "Violão / Guitarra", "bass" to "Baixo")
+    /** Setting value to display name (a string resource). */
+    val all = listOf(
+        "guitar" to R.string.instrument_guitar, "bass" to R.string.instrument_bass,
+        "ukulele" to R.string.instrument_ukulele, "cavaquinho" to R.string.instrument_cavaquinho,
+    )
+
+    /** The tuner's tuning for each instrument. */
+    fun tuning(instrument: String) = when (instrument) {
+        "bass" -> "bass_4"
+        "ukulele" -> "ukulele"
+        "cavaquinho" -> "cavaco"
+        else -> "guitar_std"
+    }
 }
 
 /** Per-song reader settings, remembered locally. */
@@ -200,6 +213,11 @@ data class SongPrefs(
     val capo: Int = -1,
     /** The version last opened ("Simplificada", "Solos"…); blank is Principal. */
     val section: String = "",
+    /**
+     * The tuning the player is in, as semitones from standard plus 20 (19 =
+     * Eb); 0 = the song's own. The chords move to sound the same.
+     */
+    val tuning: Int = 0,
 )
 
 data class Playlist(val id: Long, val name: String, val count: Int)

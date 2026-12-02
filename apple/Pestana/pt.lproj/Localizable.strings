@@ -1,0 +1,270 @@
+/*
+  Localizable.strings (Brazilian Portuguese)
+  Pestana
+
+  Keys are the Brazilian Portuguese texts written in the Swift code (a few
+  have their own key: "panel.sheet", "tuner.low", "tuner.high"). Plurals are
+  in Localizable.stringsdict. Version labels ("Principal", "Cifra", "Baixo"…),
+  tuning names and groups are data in the code, translated here only for display.
+*/
+
+/* Tabs and screens */
+"Buscar" = "Buscar";
+"Biblioteca" = "Biblioteca";
+"Afinador" = "Afinador";
+"Metrônomo" = "Metrônomo";
+"Ajustes" = "Ajustes";
+"Pestana" = "Pestana";
+"Favoritar" = "Favoritar";
+"Remover dos favoritos" = "Remover dos favoritos";
+
+/* Search, artist, album */
+"Comece buscando uma música" = "Comece buscando uma música";
+"As cifras que você abrir ficam salvas no aparelho e funcionam sem internet." = "As cifras que você abrir ficam salvas no aparelho e funcionam sem internet.";
+"Abertas recentemente" = "Abertas recentemente";
+"Ops" = "Ops";
+"Músicas" = "Músicas";
+"Artistas" = "Artistas";
+"Álbuns" = "Álbuns";
+"Nada encontrado" = "Nada encontrado";
+"Tente outro nome, ou importe a cifra colando o texto." = "Tente outro nome, ou importe a cifra colando o texto.";
+"Música, artista ou álbum" = "Música, artista ou álbum";
+"Importar cifra" = "Importar cifra";
+"Importar playlist" = "Importar playlist";
+"Sem conexão com a busca." = "Sem conexão com a busca.";
+"Artista" = "Artista";
+"Sem músicas" = "Sem músicas";
+"Não encontrei cifras desse artista agora." = "Não encontrei cifras desse artista agora.";
+"Mais tocadas" = "Mais tocadas";
+"Outras músicas" = "Outras músicas";
+"Faixas" = "Faixas";
+"Baixar offline" = "Baixar offline";
+"Nenhuma música com esses filtros" = "Nenhuma música com esses filtros";
+"Os filtros olham as cifras salvas no aparelho." = "Os filtros olham as cifras salvas no aparelho.";
+"A busca não trouxe as faixas deste álbum." = "A busca não trouxe as faixas deste álbum.";
+
+/* Library and playlists */
+"Playlists" = "Playlists";
+"Minhas cifras" = "Minhas cifras";
+"Ordem padrão" = "Ordem padrão";
+"Ordem da lista" = "Ordem da lista";
+"Nenhuma playlist" = "Nenhuma playlist";
+"Crie listas para ensaios, shows ou estudo." = "Crie listas para ensaios, shows ou estudo.";
+"Apagar playlist" = "Apagar playlist";
+"Nenhuma música favorita" = "Nenhuma música favorita";
+"Toque no coração ao abrir uma cifra." = "Toque no coração ao abrir uma cifra.";
+"Nenhum artista favorito" = "Nenhum artista favorito";
+"Favorite artistas pela busca." = "Favorite artistas pela busca.";
+"Nenhum álbum favorito" = "Nenhum álbum favorito";
+"Favorite álbuns pela busca ou na página do artista." = "Favorite álbuns pela busca ou na página do artista.";
+"Nenhuma cifra própria" = "Nenhuma cifra própria";
+"Importe colando o texto de uma cifra ou um link." = "Importe colando o texto de uma cifra ou um link.";
+"Nova playlist" = "Nova playlist";
+"Importar playlist da Cifra Club" = "Importar playlist da Cifra Club";
+"Nome" = "Nome";
+"Criar" = "Criar";
+"Cancelar" = "Cancelar";
+"Apagar \"%@\"? As cifras continuam salvas." = "Apagar \"%@\"? As cifras continuam salvas.";
+"Apagar" = "Apagar";
+"Playlist vazia" = "Playlist vazia";
+"Abra uma cifra e use ⋯ › Adicionar à playlist." = "Abra uma cifra e use ⋯ › Adicionar à playlist.";
+"Selecionar" = "Selecionar";
+"Adicionar a outra playlist" = "Adicionar a outra playlist";
+"Remover da playlist" = "Remover da playlist";
+"Remover a música selecionada desta playlist?" = "Remover a música selecionada desta playlist?";
+"Remover" = "Remover";
+"Renomear" = "Renomear";
+"Salvar" = "Salvar";
+"Selecionar músicas" = "Selecionar músicas";
+"Baixar para usar offline" = "Baixar para usar offline";
+"Suas playlists" = "Suas playlists";
+"Nome (ex.: Ensaio sábado)" = "Nome (ex.: Ensaio sábado)";
+"Já está nesta playlist" = "Já está nesta playlist";
+"Já estão todas nesta playlist" = "Já estão todas nesta playlist";
+"Adicionar à playlist" = "Adicionar à playlist";
+"%lld adicionadas a %@ (%lld já estavam)" = "%lld adicionadas a %@ (%lld já estavam)";
+"Adicionada a %@" = "Adicionada a %@";
+"%lld músicas adicionadas a %@" = "%lld músicas adicionadas a %@";
+
+/* Import */
+"De um link (Cifra Club, Ultimate Guitar…)" = "De um link (Cifra Club, Ultimate Guitar…)";
+"https://…" = "https://…";
+"Abrir" = "Abrir";
+"Ou cole o texto" = "Ou cole o texto";
+"Título" = "Título";
+"Tom (opcional)" = "Tom (opcional)";
+"Salvar e abrir" = "Salvar e abrir";
+"Sem título" = "Sem título";
+"Cole um link começando com http" = "Cole um link começando com http";
+"Cole o link de uma playlist pública, ou do seu perfil para escolher várias. Não precisa entrar na conta." = "Cole o link de uma playlist pública, ou do seu perfil para escolher várias. Não precisa entrar na conta.";
+"https://www.cifraclub.com.br/…" = "https://www.cifraclub.com.br/…";
+"Ler" = "Ler";
+"Baixar cifras para usar offline" = "Baixar cifras para usar offline";
+"Nome da playlist" = "Nome da playlist";
+"Cole o link da playlist ou do perfil" = "Cole o link da playlist ou do perfil";
+"Lendo a página…" = "Lendo a página…";
+"Playlist importada" = "Playlist importada";
+"Importando %@ (%lld/%lld)…" = "Importando %@ (%lld/%lld)…";
+
+/* Downloads */
+"Já estou baixando outras cifras" = "Já estou baixando outras cifras";
+"Tudo já está salvo para usar offline" = "Tudo já está salvo para usar offline";
+"%lld de %lld cifras salvas" = "%lld de %lld cifras salvas";
+
+/* Sheet screen */
+"Principal" = "Principal";
+"Simplificada" = "Simplificada";
+"Solos" = "Solos";
+"Riffs" = "Riffs";
+"Acústica" = "Acústica";
+"Cifra" = "Cifra";
+"Tab" = "Tab";
+"panel.sheet" = "Cifra";
+"Não deu para abrir" = "Não deu para abrir";
+"Tentar de novo" = "Tentar de novo";
+"Nada aqui" = "Nada aqui";
+"Esta parte não existe nesta versão da cifra." = "Esta parte não existe nesta versão da cifra.";
+"Formas em %@ · capo %lldª casa (soa %@)" = "Formas em %@ · capo %lldª casa (soa %@)";
+"Tom: %@" = "Tom: %@";
+"Tom: %@ (original %@)" = "Tom: %@ (original %@)";
+"Capotraste na %lldª casa" = "Capotraste na %lldª casa";
+"Afinação: %@" = "Afinação: %@";
+"‹ Anterior" = "‹ Anterior";
+"Próxima ›" = "Próxima ›";
+"Tom" = "Tom";
+"Texto" = "Texto";
+"Rolagem automática" = "Rolagem automática";
+"Opções da cifra" = "Opções da cifra";
+"Capotraste" = "Capotraste";
+"sem" = "sem";
+"%lldª" = "%lldª";
+"Simplificar acordes" = "Simplificar acordes";
+"Acidentes" = "Acidentes";
+"Auto" = "Auto";
+"Voltar ao original" = "Voltar ao original";
+"Tamanho" = "Tamanho";
+"Espaçamento" = "Espaçamento";
+"Acordes" = "Acordes";
+"Letra" = "Letra";
+"Sistema" = "Sistema";
+"Canhoto" = "Canhoto";
+"Tablaturas" = "Tablaturas";
+"Diagramas dos acordes" = "Diagramas dos acordes";
+"Parar metrônomo" = "Parar metrônomo";
+"Metrônomo (%lld)" = "Metrônomo (%lld)";
+"Baixar de novo" = "Baixar de novo";
+"Abrir no site" = "Abrir no site";
+"Apagar cifra" = "Apagar cifra";
+"Fechar" = "Fechar";
+"Cifra não encontrada." = "Cifra não encontrada.";
+"Não consegui abrir no %@. Mostrando a outra fonte." = "Não consegui abrir no %@. Mostrando a outra fonte.";
+
+/* Sorting and filters */
+"Tocadas por último" = "Tocadas por último";
+"Lançamento" = "Lançamento";
+"A–Z" = "A–Z";
+"Álbum" = "Álbum";
+"Inverter a ordem" = "Inverter a ordem";
+"Com solo" = "Com solo";
+"Com riff" = "Com riff";
+"Com capotraste" = "Com capotraste";
+"Afinação padrão" = "Afinação padrão";
+"Limpar filtros" = "Limpar filtros";
+"Filtros" = "Filtros";
+"Filtros · %lld" = "Filtros · %lld";
+
+/* Tuner */
+"O afinador precisa ouvir o instrumento" = "O afinador precisa ouvir o instrumento";
+"Permita o microfone nos Ajustes do sistema. O som é analisado só no aparelho, nada é gravado ou enviado." = "Permita o microfone nos Ajustes do sistema. O som é analisado só no aparelho, nada é gravado ou enviado.";
+"Trocar afinação" = "Trocar afinação";
+"Toque uma corda" = "Toque uma corda";
+"Afinado ✓" = "Afinado ✓";
+"Aperte a corda (está baixa)" = "Aperte a corda (está baixa)";
+"Afrouxe a corda (está alta)" = "Afrouxe a corda (está alta)";
+"tuner.low" = "Baixo";
+"tuner.high" = "Alto";
+"Automático" = "Automático";
+"Por corda" = "Por corda";
+"Toque numa corda para fixar · \"Auto\" detecta sozinho" = "Toque numa corda para fixar · \"Auto\" detecta sozinho";
+"Agudo → grave" = "Agudo → grave";
+"Grave → agudo" = "Grave → agudo";
+"Referência A4" = "Referência A4";
+"Afinação" = "Afinação";
+/* Do-re-mi names, C to B, separated by spaces; "-" where notes go by letters only. */
+"Dó Dó# Ré Ré# Mi Fá Fá# Sol Sol# Lá Lá# Si" = "Dó Dó# Ré Ré# Mi Fá Fá# Sol Sol# Lá Lá# Si";
+
+/* Instruments and tunings */
+"Violão / Guitarra" = "Violão / Guitarra";
+"Baixo" = "Baixo";
+"Ukulele" = "Ukulele";
+"Cavaquinho" = "Cavaquinho";
+"Viola caipira" = "Viola caipira";
+"Padrão" = "Padrão";
+"Meio tom abaixo" = "Meio tom abaixo";
+"Um tom abaixo" = "Um tom abaixo";
+"7 cordas (Si)" = "7 cordas (Si)";
+"7 cordas (Dó, choro)" = "7 cordas (Dó, choro)";
+"4 cordas" = "4 cordas";
+"5 cordas" = "5 cordas";
+"Padrão (GCEA)" = "Padrão (GCEA)";
+"Natural (DGBD)" = "Natural (DGBD)";
+"Cebolão em Mi" = "Cebolão em Mi";
+"Cebolão em Ré" = "Cebolão em Ré";
+"Rio Abaixo" = "Rio Abaixo";
+
+/* Metronome */
+"toque no ritmo  ·  tocar  ·  acento" = "toque no ritmo  ·  tocar  ·  acento";
+"COMPASSO" = "COMPASSO";
+"SUBDIVISÃO" = "SUBDIVISÃO";
+
+/* Settings */
+"Instrumento" = "Instrumento";
+"Muda os diagramas de acorde, abre a versão para baixo quando existir e ajusta o afinador. Canhoto espelha os diagramas e inverte as cordas do afinador." = "Muda os diagramas de acorde, abre a versão para baixo quando existir e ajusta o afinador. Canhoto espelha os diagramas e inverte as cordas do afinador.";
+"Tema de leitura" = "Tema de leitura";
+"Tamanho da letra: %lld" = "Tamanho da letra: %lld";
+"Espaçamento: %.2f" = "Espaçamento: %.2f";
+"Cores" = "Cores";
+"Cifras" = "Cifras";
+"Mostrar tablaturas" = "Mostrar tablaturas";
+"Mostrar diagramas dos acordes" = "Mostrar diagramas dos acordes";
+"Manter a tela ligada" = "Manter a tela ligada";
+"Referência A4: %lld Hz" = "Referência A4: %lld Hz";
+"Seus dados (só neste aparelho)" = "Seus dados (só neste aparelho)";
+"Apagar cifras salvas para offline (%lld)" = "Apagar cifras salvas para offline (%lld)";
+"Cache apagado" = "Cache apagado";
+"Limpar histórico" = "Limpar histórico";
+"Histórico limpo" = "Histórico limpo";
+"Sobre" = "Sobre";
+"Pestana · código aberto (MIT). As cifras pertencem aos seus autores e sites de origem; o app só as exibe para uso pessoal." = "Pestana · código aberto (MIT). As cifras pertencem aos seus autores e sites de origem; o app só as exibe para uso pessoal.";
+"Código-fonte e verificação de segurança" = "Código-fonte e verificação de segurança";
+"Quando eu " = "Quando eu ";
+"Do sistema" = "Do sistema";
+"Escuro" = "Escuro";
+"Claro" = "Claro";
+"Sépia (Kindle)" = "Sépia (Kindle)";
+"Papel (E-ink)" = "Papel (E-ink)";
+"Noturno (luz quente)" = "Noturno (luz quente)";
+"Preto (AMOLED)" = "Preto (AMOLED)";
+"Alto contraste" = "Alto contraste";
+"Do tema" = "Do tema";
+"Contraste máximo" = "Contraste máximo";
+"Cinza suave" = "Cinza suave";
+"Azul-noite" = "Azul-noite";
+"Sépia" = "Sépia";
+"Verde-musgo" = "Verde-musgo";
+"Laranja" = "Laranja";
+"Azul" = "Azul";
+"Vermelho" = "Vermelho";
+"Verde" = "Verde";
+"Roxo" = "Roxo";
+
+/* Errors */
+"Link inválido" = "Link inválido";
+"Busca indisponível (%lld)" = "Busca indisponível (%lld)";
+"A música não tem essa versão." = "A música não tem essa versão.";
+"Não consegui abrir a cifra. Verifique a conexão." = "Não consegui abrir a cifra. Verifique a conexão.";
+"A página não tem cifra para violão/guitarra." = "A página não tem cifra para violão/guitarra.";
+"Não consegui abrir o link. Verifique a conexão." = "Não consegui abrir o link. Verifique a conexão.";
+"Não achei músicas nem playlists nessa página. A playlist é pública?" = "Não achei músicas nem playlists nessa página. A playlist é pública?";
+"Busca do Ultimate Guitar indisponível (%lld)" = "Busca do Ultimate Guitar indisponível (%lld)";
+"E (padrão)" = "E (padrão)";

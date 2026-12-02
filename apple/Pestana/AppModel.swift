@@ -54,11 +54,13 @@ final class Settings: ObservableObject {
     @Published var accent: Bool { didSet { d.set(accent, forKey: "accent") } }
     @Published var chordColor: Int { didSet { d.set(chordColor, forKey: "chordColor") } }
     @Published var lyricColor: Int { didSet { d.set(lyricColor, forKey: "lyricColor") } }
-    /// "guitar" or "bass": diagrams, preferred version and tuner follow it.
+    /// Where sheets are read from: "cifraclub" or "ug" (Ultimate Guitar). Chosen inside a sheet, kept for the next ones.
+    @Published var source: String { didSet { d.set(source, forKey: "source") } }
+    /// "guitar", "bass", "ukulele" or "cavaquinho": diagrams, preferred version and tuner follow it.
     @Published var instrument: String {
         didSet {
             d.set(instrument, forKey: "instrument")
-            if oldValue != instrument { tuning = instrument == "bass" ? "bass_4" : "guitar_std" }
+            if oldValue != instrument { tuning = instrumentTuning(instrument) }
         }
     }
 
@@ -66,7 +68,7 @@ final class Settings: ObservableObject {
         d.register(defaults: [
             "theme": "auto", "fontSize": 15.0, "lineSpacing": 1.25, "showTabs": true, "showDiagrams": true,
             "accidentals": 0, "a4": 440.0, "keepScreenOn": true, "leftHanded": false, "tuning": "guitar_std",
-            "bpm": 90, "beats": 4, "subdivision": 1, "accent": true, "chordColor": 0, "lyricColor": 0, "instrument": "guitar",
+            "bpm": 90, "beats": 4, "subdivision": 1, "accent": true, "chordColor": 0, "lyricColor": 0, "instrument": "guitar", "source": "cifraclub",
         ])
         theme = d.string(forKey: "theme") ?? "auto"
         fontSize = d.double(forKey: "fontSize")
@@ -85,10 +87,27 @@ final class Settings: ObservableObject {
         chordColor = d.integer(forKey: "chordColor")
         lyricColor = d.integer(forKey: "lyricColor")
         instrument = d.string(forKey: "instrument") ?? "guitar"
+        source = d.string(forKey: "source") ?? "cifraclub"
     }
 }
 
-let instruments = [("guitar", "Violão / Guitarra"), ("bass", "Baixo")]
+/// The instruments, by the setting's value and the name shown.
+let instruments = [("guitar", String(localized: "Violão / Guitarra")), ("bass", String(localized: "Baixo")),
+                   ("ukulele", String(localized: "Ukulele")), ("cavaquinho", String(localized: "Cavaquinho"))]
+
+/// A Portuguese text kept as data (a tuning's name, a version's label) in the
+/// language the app shows when Localizable.strings has it, as it is otherwise.
+func loc(_ key: String) -> String { NSLocalizedString(key, comment: "") }
+
+/// The tuner's tuning for each instrument.
+func instrumentTuning(_ instrument: String) -> String {
+    switch instrument {
+    case "bass": return "bass_4"
+    case "ukulele": return "ukulele"
+    case "cavaquinho": return "cavaco"
+    default: return "guitar_std"
+    }
+}
 
 enum Route: Hashable {
     case artist(ArtistRef)
@@ -151,9 +170,9 @@ final class AppModel: ObservableObject {
 
     /// Saves every sheet of `songs` that is not on the device yet.
     func downloadForOffline(_ songs: [SongRef]) {
-        guard download == nil else { say("Já estou baixando outras cifras"); return }
+        guard download == nil else { say(String(localized: "Já estou baixando outras cifras")); return }
         let todo = songs.filter { !$0.isLocal && !store.hasSheet($0.url) }
-        guard !todo.isEmpty else { say("Tudo já está salvo para usar offline"); return }
+        guard !todo.isEmpty else { say(String(localized: "Tudo já está salvo para usar offline")); return }
         download = (0, todo.count)
         Task {
             var ok = 0
@@ -167,7 +186,7 @@ final class AppModel: ObservableObject {
             }
             download = nil
             changed()
-            say(ok == todo.count ? "\(ok) cifras salvas para offline" : "\(ok) de \(todo.count) cifras salvas")
+            say(ok == todo.count ? String(localized: "\(ok) cifras salvas para offline") : String(localized: "\(ok) de \(todo.count) cifras salvas"))
         }
     }
 

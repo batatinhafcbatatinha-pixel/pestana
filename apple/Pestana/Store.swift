@@ -28,6 +28,8 @@ final class Store {
         exec("CREATE TABLE IF NOT EXISTS prefs(song_id TEXT PRIMARY KEY, transpose INTEGER, speed INTEGER, simplify INTEGER, capo INTEGER)")
         // The version (Principal, Simplificada…) last opened of each song; fails harmlessly once it exists.
         exec("ALTER TABLE prefs ADD COLUMN section TEXT")
+        // The tuning chosen for the song (SongPrefs.tuning); fails harmlessly once it exists.
+        exec("ALTER TABLE prefs ADD COLUMN tuning INTEGER")
         exec("CREATE TABLE IF NOT EXISTS recents(song_id TEXT PRIMARY KEY, title TEXT, artist TEXT, ts INTEGER)")
         exec("CREATE TABLE IF NOT EXISTS images(key TEXT PRIMARY KEY, url TEXT NOT NULL)")
         // The album each song came out on, as the site's search tells it (list sorting).
@@ -218,14 +220,14 @@ final class Store {
     // MARK: - per-song settings
 
     func prefs(_ id: String) -> SongPrefs {
-        query("SELECT transpose, speed, simplify, capo, section FROM prefs WHERE song_id = ?", [id]) {
-            SongPrefs(transpose: $0.int(0), speed: max(1, $0.int(1)), simplify: $0.int(2) != 0, capo: $0.int(3), section: $0.str(4))
+        query("SELECT transpose, speed, simplify, capo, section, tuning FROM prefs WHERE song_id = ?", [id]) {
+            SongPrefs(transpose: $0.int(0), speed: max(1, $0.int(1)), simplify: $0.int(2) != 0, capo: $0.int(3), section: $0.str(4), tuning: $0.int(5))
         }.first ?? SongPrefs()
     }
 
     func savePrefs(_ id: String, _ p: SongPrefs) {
-        exec("INSERT OR REPLACE INTO prefs(song_id, transpose, speed, simplify, capo, section) VALUES(?,?,?,?,?,?)",
-             [id, p.transpose, p.speed, p.simplify, p.capo, p.section])
+        exec("INSERT OR REPLACE INTO prefs(song_id, transpose, speed, simplify, capo, section, tuning) VALUES(?,?,?,?,?,?,?)",
+             [id, p.transpose, p.speed, p.simplify, p.capo, p.section, p.tuning])
     }
 
     // MARK: - history

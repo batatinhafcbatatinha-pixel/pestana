@@ -223,6 +223,48 @@ impl Chord {
 }
 
 /// Flat keys: F, Bb, Eb, Ab, Db, Gb and their relative minors.
+/// How many semitones a sheet's tuning sits from standard when every string
+/// moves by the same amount ("Eb Ab Db Gb Bb Eb" = -1, "D G C F A D" = -2):
+/// the chords, moved by that much, sound the same on a standard-tuned
+/// instrument. 0 for standard, an unknown or a mixed tuning (Drop D cannot be
+/// matched by moving the chords).
+pub fn tuning_offset(tuning: &str) -> i32 {
+    let low = tuning.to_lowercase();
+    for (words, n) in [
+        (["meio tom abaixo", "half step down", "half-step down", "1/2 step down"], -1),
+        (["um tom abaixo", "whole step down", "full step down", "1 step down"], -2),
+    ] {
+        if words.iter().any(|w| low.contains(w)) {
+            return n;
+        }
+    }
+    let notes: Vec<u8> = tuning
+        .split(|c: char| c.is_whitespace() || c == '-' || c == ',' || c == '|')
+        .filter(|t| !t.is_empty())
+        .map_while(|t| {
+            // "Eb", "e", "D#3": the octave digit is dropped, a lowercase name is the high string.
+            let t = t.trim_end_matches(|c: char| c.is_ascii_digit());
+            let mut s = t.to_string();
+            if let Some(first) = s.get(..1) {
+                s.replace_range(..1, &first.to_uppercase());
+            }
+            note_at(&s).filter(|(_, _, used)| *used == s.len()).map(|(pc, _, _)| pc)
+        })
+        .collect();
+    let standard: &[u8] = match notes.len() {
+        4 => &[4, 9, 2, 7],
+        6 => &[4, 9, 2, 7, 11, 4],
+        7 => &[11, 4, 9, 2, 7, 11, 4],
+        _ => return 0,
+    };
+    let d = (notes[0] as i32 - standard[0] as i32).rem_euclid(12);
+    if notes.iter().zip(standard).any(|(n, s)| (*n as i32 - *s as i32).rem_euclid(12) != d) {
+        return 0;
+    }
+    // Tunings go down more often than up: 11 semitones is one down.
+    if d > 6 { d - 12 } else { d }
+}
+
 pub fn key_prefers_flats(root: u8, minor: bool) -> bool {
     let major_root = if minor { (root + 3) % 12 } else { root };
     matches!(major_root, 5 | 10 | 3 | 8 | 1)
@@ -296,5 +338,20 @@ mod tests {
         assert_eq!(p("Bm7(b5)").intervals().0, vec![0, 3, 6, 10]);
         assert_eq!(p("Cadd9").intervals().0, vec![0, 4, 2]);
         assert_eq!(p("A7(9)").intervals().0, vec![0, 4, 10, 2]);
+    }
+
+    #[test]
+    fn tuning_offsets() {
+        assert_eq!(tuning_offset("Eb Ab Db Gb Bb Eb"), -1);
+        assert_eq!(tuning_offset("D G C F A D"), -2);
+        assert_eq!(tuning_offset("C# F# B E G# C#"), -3);
+        assert_eq!(tuning_offset("E A D G B E"), 0);
+        assert_eq!(tuning_offset("D A D G B E"), 0); // Drop D: no single shift
+        assert_eq!(tuning_offset("Eb2 Ab2 Db3 Gb3 Bb3 eb4"), -1);
+        assert_eq!(tuning_offset("Meio tom abaixo"), -1);
+        assert_eq!(tuning_offset("Half step down (Eb Ab Db Gb Bb Eb)"), -1);
+        assert_eq!(tuning_offset("Eb Ab Db Gb"), -1); // bass
+        assert_eq!(tuning_offset(""), 0);
+        assert_eq!(tuning_offset("Open G"), 0);
     }
 }

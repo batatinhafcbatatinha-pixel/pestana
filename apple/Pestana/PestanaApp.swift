@@ -174,6 +174,7 @@ struct SongRowLink: View {
     }
 }
 
+/// `text` is shown as it is: callers pass it translated (String(localized:)).
 struct Pill: View {
     var text: String
     var selected: Bool
@@ -192,6 +193,38 @@ struct Pill: View {
     }
 }
 
+/// A pill that opens a short list of choices: "Cifra Club ▾".
+struct SelectChip: View {
+    var options: [(String, String)]
+    var value: String
+    var onSelect: (String) -> Void
+    @Environment(\.reading) private var t
+
+    var body: some View {
+        Menu {
+            ForEach(options, id: \.0) { o in
+                Button {
+                    if o.0 != value { onSelect(o.0) }
+                } label: {
+                    if o.0 == value { Label(o.1, systemImage: "checkmark") } else { Text(o.1) }
+                }
+            }
+        } label: {
+            HStack(spacing: 4) {
+                Text(options.first(where: { $0.0 == value })?.1 ?? options.first?.1 ?? "")
+                    .font(.subheadline.weight(.semibold))
+                    .foregroundColor(t.text)
+                Image(systemName: "chevron.down").font(.caption2.weight(.semibold)).foregroundColor(t.muted)
+            }
+            .padding(.leading, 14).padding(.trailing, 10).padding(.vertical, 7)
+            .background(Capsule().fill(t.surface))
+        }
+        .menuStyle(.borderlessButton)
+        .fixedSize()
+    }
+}
+
+/// Texts are shown as they are: callers pass them translated (String(localized:)).
 struct EmptyStateView: View {
     var title: String
     var message: String
@@ -216,7 +249,7 @@ struct FavButton: View {
         Button(action: action) {
             Image(systemName: on ? "heart.fill" : "heart").foregroundColor(on ? t.chord : t.muted)
         }
-        .help(on ? "Remover dos favoritos" : "Favoritar")
+        .help(on ? String(localized: "Remover dos favoritos") : String(localized: "Favoritar"))
     }
 }
 

@@ -1,0 +1,3 @@
+/* InfoPlist.strings (Italian) */
+
+"NSMicrophoneUsageDescription" = "L’accordatore ascolta il tuo strumento. Il suono è analizzato solo sul dispositivo; nulla viene registrato o inviato.";

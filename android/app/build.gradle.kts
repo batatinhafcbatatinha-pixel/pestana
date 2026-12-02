@@ -16,8 +16,9 @@ android {
         targetSdk = 36
         versionCode = 6
         versionName = "0.4.0"
-        // Only Portuguese and English strings; drops other locales from libraries.
-        androidResources.localeFilters += listOf("pt", "en")
+        // Only the app's own languages ship; drops the other locales from libraries.
+        // Keep in step with res/values-* and res/xml/locales_config.xml.
+        androidResources.localeFilters += listOf("en", "pt", "es", "fr", "de", "it", "nl", "pl")
     }
 
     // One APK per architecture, so a phone downloads only its own library.

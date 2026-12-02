@@ -6,7 +6,14 @@ import Foundation
 enum Notes {
     static let sharps = ["C", "C#", "D", "D#", "E", "F", "F#", "G", "G#", "A", "A#", "B"]
     static let flats = ["C", "Db", "D", "Eb", "E", "F", "Gb", "G", "Ab", "A", "Bb", "B"]
-    static let solfege = ["Dó", "Dó#", "Ré", "Ré#", "Mi", "Fá", "Fá#", "Sol", "Sol#", "Lá", "Lá#", "Si"]
+    /// Do-re-mi names, C to B, in the app's language; empty where notes go by letters only.
+    static let solfege: [String] = {
+        let names = loc("Dó Dó# Ré Ré# Mi Fá Fá# Sol Sol# Lá Lá# Si").split(separator: " ").map(String.init)
+        return names.count == 12 ? names : []
+    }()
+
+    /// The do-re-mi name of a note, or nil where the language does not use them.
+    static func solfegeName(_ midi: Int) -> String? { solfege.isEmpty ? nil : solfege[pc(midi)] }
 
     static func pc(_ midi: Int) -> Int { ((midi % 12) + 12) % 12 }
     static func name(_ midi: Int, flats f: Bool = false) -> String { (f ? flats : sharps)[pc(midi)] }
@@ -34,7 +41,9 @@ func centsFrom(_ f: Double, _ target: Double, fold: Bool = false) -> Double {
 
 struct Tuning: Identifiable, Hashable {
     var id: String
+    /// Portuguese, also the key the tuner groups by: shown through `groupName`.
     var group: String
+    /// Portuguese: shown through `displayName`.
     var name: String
     var strings: [Int]
     var label: String
@@ -49,6 +58,9 @@ struct Tuning: Identifiable, Hashable {
         label = parts.map { $0.trimmingCharacters(in: .decimalDigits) }.joined(separator: " ")
         flats = notes.contains("b")
     }
+
+    var groupName: String { loc(group) }
+    var displayName: String { loc(name) }
 
     var minHz: Float { Float(max(25, Notes.freq(strings.min() ?? 40, a4: 440) * 0.7)) }
 }

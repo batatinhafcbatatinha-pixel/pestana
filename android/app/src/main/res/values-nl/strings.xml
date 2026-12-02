@@ -1,0 +1,363 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Navigation -->
+    <string name="nav_search">Zoeken</string>
+    <string name="nav_library">Bibliotheek</string>
+    <string name="nav_tuner">Stemapparaat</string>
+    <string name="nav_metronome">Metronoom</string>
+
+    <!-- Common actions -->
+    <string name="action_back">Terug</string>
+    <string name="action_clear">Wissen</string>
+    <string name="action_favorite">Toevoegen aan favorieten</string>
+    <string name="action_unfavorite">Verwijderen uit favorieten</string>
+    <string name="cancel">Annuleren</string>
+    <string name="create">Maken</string>
+    <string name="create_and_add">Maken en toevoegen</string>
+    <string name="delete">Verwijderen</string>
+    <string name="remove">Weghalen</string>
+    <string name="rename">Naam wijzigen</string>
+    <string name="save">Opslaan</string>
+    <string name="edit">Bewerken</string>
+    <string name="open">Openen</string>
+    <string name="read">Lezen</string>
+    <string name="close">Sluiten</string>
+    <string name="change">Wijzigen</string>
+    <string name="move_up">Omhoog</string>
+    <string name="move_down">Omlaag</string>
+    <string name="decrease">Verlagen</string>
+    <string name="increase">Verhogen</string>
+    <string name="less">Minder</string>
+    <string name="more">Meer</string>
+    <string name="play">Starten</string>
+    <string name="stop">Stoppen</string>
+    <string name="pause">Pauzeren</string>
+    <string name="auto">Auto</string>
+    <string name="automatic">Automatisch</string>
+    <string name="try_again">Opnieuw proberen</string>
+    <string name="oops">Oeps</string>
+    <string name="name">Naam</string>
+    <string name="title">Titel</string>
+    <string name="untitled">Zonder titel</string>
+
+    <!-- Search and browsing -->
+    <string name="settings">Instellingen</string>
+    <string name="search_hint">Nummer, artiest of album</string>
+    <string name="home_empty_title">Zoek eerst een nummer</string>
+    <string name="home_empty_body">Akkoorden die je opent worden op het apparaat bewaard en werken offline.</string>
+    <string name="recently_opened">Recent geopend</string>
+    <string name="songs">Nummers</string>
+    <string name="other_songs">Andere nummers</string>
+    <string name="artists">Artiesten</string>
+    <string name="artist">Artiest</string>
+    <string name="albums">Albums</string>
+    <string name="album">Album</string>
+    <string name="playlists">Playlists</string>
+    <string name="my_sheets">Mijn akkoorden</string>
+    <string name="nothing_found">Niets gevonden</string>
+    <string name="nothing_found_body">Probeer een andere naam, of importeer de akkoorden door de tekst te plakken.</string>
+    <string name="no_songs">Geen nummers</string>
+    <string name="artist_no_songs_body">Nu geen akkoorden van deze artiest gevonden.</string>
+    <string name="album_no_songs_body">De zoekopdracht vond de nummers van dit album niet.</string>
+    <string name="most_played">Meest gespeeld</string>
+    <string name="single_ep">Single/EP</string>
+    <string name="error_search_offline">Geen verbinding met de zoekfunctie.</string>
+
+    <!-- Song order and filters -->
+    <string name="order_tracks">Nummers</string>
+    <string name="order_default">Standaardvolgorde</string>
+    <string name="order_playlist">Volgorde van de lijst</string>
+    <string name="sort_played">Laatst gespeeld</string>
+    <string name="sort_release">Releasedatum</string>
+    <string name="sort_title">A–Z</string>
+    <string name="order_reversed">Omgekeerde volgorde</string>
+    <string name="reverse_order">Volgorde omdraaien</string>
+    <string name="filters">Filters</string>
+    <string name="filters_n">Filters · %1$d</string>
+    <string name="filter_solo">Met solo</string>
+    <string name="filter_riff">Met riff</string>
+    <string name="filter_capo">Met capo</string>
+    <string name="filter_standard_tuning">Standaardstemming</string>
+    <string name="clear_filters">Filters wissen</string>
+    <string name="no_filter_match">Geen nummers met deze filters</string>
+    <string name="no_filter_match_body">De filters kijken naar de akkoorden die op het apparaat staan.</string>
+
+    <!-- Library and playlists -->
+    <string name="library_subtitle">Alleen op dit apparaat bewaard</string>
+    <string name="new_playlist">Nieuwe playlist</string>
+    <string name="add_to_playlist">Toevoegen aan playlist</string>
+    <string name="add_to_other_playlist">Toevoegen aan andere playlist</string>
+    <string name="remove_from_playlist">Uit playlist halen</string>
+    <string name="playlist_name_hint">Naam (bijv. Repetitie zaterdag)</string>
+    <string name="already_in_playlist_one">Staat al in deze playlist</string>
+    <string name="already_in_playlist_all">Staan allemaal al in deze playlist</string>
+    <string name="toast_added_to">Toegevoegd aan %1$s</string>
+    <string name="delete_selected">Selectie verwijderen</string>
+    <string name="no_playlists">Geen playlists</string>
+    <string name="no_playlists_body">Maak lijsten voor repetities, optredens of oefenen. Tik hierboven op +.</string>
+    <string name="no_fav_songs">Geen favoriete nummers</string>
+    <string name="no_fav_songs_body">Tik op het hartje als je akkoorden opent.</string>
+    <string name="no_fav_artists">Geen favoriete artiesten</string>
+    <string name="no_fav_artists_body">Voeg artiesten toe aan je favorieten via zoeken.</string>
+    <string name="no_fav_albums">Geen favoriete albums</string>
+    <string name="no_fav_albums_body">Voeg albums toe aan je favorieten via zoeken of de artiestenpagina.</string>
+    <string name="no_own_sheets">Geen eigen akkoorden</string>
+    <string name="no_own_sheets_body">Importeer door de tekst met akkoorden of een link te plakken.</string>
+    <string name="delete_playlists_body">De akkoorden blijven bewaard; alleen de lijsten worden verwijderd.</string>
+    <string name="n_of_count">%1$d van %2$s</string>
+    <string name="delete_playlist">Playlist verwijderen</string>
+    <string name="empty_playlist">Lege playlist</string>
+    <string name="empty_playlist_body">Open akkoorden en kies ⋯ › Toevoegen aan playlist.</string>
+    <string name="remove_songs_body">Ze verdwijnen alleen uit deze playlist; de akkoorden blijven bewaard.</string>
+    <string name="delete_named_q">\'%1$s\' verwijderen?</string>
+    <string name="delete_playlist_body">De akkoorden blijven bewaard; alleen de lijst wordt verwijderd.</string>
+
+    <!-- Import -->
+    <string name="import_sheet">Akkoorden importeren</string>
+    <string name="import_sheet_subtitle">Alleen op het apparaat bewaard</string>
+    <string name="paste_http_link">Plak een link die begint met http</string>
+    <string name="error_read_link">Kon deze link niet lezen.</string>
+    <string name="import_from_link">Via een link (Cifra Club, Ultimate Guitar…)</string>
+    <string name="import_cc_playlist">Playlist van Cifra Club importeren</string>
+    <string name="or_paste_text">Of plak de tekst</string>
+    <string name="key">Toonsoort</string>
+    <string name="import_text_hint">"[Intro] C G Am F\n\nC          G\n  Tekst met de akkoorden erboven…"</string>
+    <string name="save_and_open">Opslaan en openen</string>
+    <string name="import_playlist">Playlist importeren</string>
+    <string name="import_playlist_subtitle">Cifra Club → je apparaat</string>
+    <string name="import_playlist_help">Plak de link van een openbare playlist, of van je profiel om er meerdere te kiezen. Inloggen is niet nodig.</string>
+    <string name="paste_playlist_link">Plak de link van de playlist of het profiel</string>
+    <string name="reading_page">Pagina lezen…</string>
+    <string name="imported_playlist">Geïmporteerde playlist</string>
+    <string name="importing_playlist">%1$s importeren (%2$d/%3$d)…</string>
+    <string name="download_offline">Akkoorden downloaden voor offline gebruik</string>
+    <string name="download_offline_sub">Ze worden op het apparaat bewaard</string>
+    <string name="playlist_name">Naam van de playlist</string>
+
+    <!-- Sheet reader -->
+    <string name="other_site_failed">Kon niet openen op %1$s. De andere bron wordt getoond.</string>
+    <string name="error_sheet_not_found">Akkoorden niet gevonden.</string>
+    <string name="error_opening_sheet">Fout bij het openen van de akkoorden.</string>
+    <string name="couldnt_open">Openen mislukt</string>
+    <string name="nothing_here">Niets te zien</string>
+    <string name="nothing_here_body">Dit deel bestaat niet in deze versie.</string>
+    <string name="toast_diagnostic_copied">Tekst gekopieerd. Plak hem in het gesprek voor analyse.</string>
+    <string name="tap_outside_to_close">Tik ernaast om te sluiten</string>
+    <string name="info_capo_shapes">Vormen in %1$s · capo op fret %2$d (klinkt in %3$s)</string>
+    <string name="info_key">Toonsoort: %1$s</string>
+    <string name="info_key_transposed">Toonsoort: %1$s (origineel %2$s)</string>
+    <string name="info_capo">Capo op fret %1$d</string>
+    <string name="info_tuning">Stemming: %1$s</string>
+    <string name="previous">‹ Vorige</string>
+    <string name="next">Volgende ›</string>
+    <string name="panel_text">Tekst</string>
+    <string name="panel_sheet">Meer</string>
+    <string name="capo">Capo</string>
+    <string name="capo_none">geen</string>
+    <string name="fret_position">%1$dfr</string>
+    <string name="simplify_chords">Akkoorden vereenvoudigen</string>
+    <string name="accidentals">Voortekens</string>
+    <string name="back_to_original">Terug naar origineel</string>
+    <string name="size">Grootte</string>
+    <string name="spacing">Regelafstand</string>
+    <string name="chords">Akkoorden</string>
+    <string name="lyrics">Tekst</string>
+    <string name="theme">Thema</string>
+    <string name="theme_system_short">Systeem</string>
+    <string name="left_handed">Linkshandig</string>
+    <string name="tabs">Tabs</string>
+    <string name="chord_diagrams">Akkoorddiagrammen</string>
+    <string name="metronome_bpm">Metronoom (%1$d BPM)</string>
+    <string name="download_again">Opnieuw downloaden</string>
+    <string name="open_on_site">Openen op de website</string>
+    <string name="delete_sheet">Akkoorden verwijderen</string>
+    <string name="copy_diagnostic">Kopiëren voor diagnose</string>
+    <string name="pause_scroll">Scrollen pauzeren</string>
+    <string name="auto_scroll">Automatisch scrollen</string>
+    <string name="sheet_options">Opties</string>
+
+    <!-- Version and section names (display only; the stored labels stay as they are) -->
+    <string name="version_main">Hoofdversie</string>
+    <string name="version_simplified">Vereenvoudigd</string>
+    <string name="version_solos">Solo\'s</string>
+    <string name="version_riffs">Riffs</string>
+    <string name="version_acoustic">Akoestisch</string>
+    <string name="version_chords">Akkoorden</string>
+    <string name="version_tab">Tab</string>
+    <string name="version_bass">Bas</string>
+    <string name="version_n">Versie %1$d</string>
+
+    <!-- Instruments and tunings -->
+    <string name="instrument_guitar">Gitaar</string>
+    <string name="instrument_bass">Bas</string>
+    <string name="tuning_standard">Standaard</string>
+    <string name="tuning_half_down">Halve toon lager</string>
+    <string name="tuning_whole_down">Hele toon lager</string>
+    <string name="tuning_guitar_7">7-snarig (B)</string>
+    <string name="tuning_guitar_7c">7-snarig (C, choro)</string>
+    <string name="tuning_bass_4">4-snarig</string>
+    <string name="tuning_bass_5">5-snarig</string>
+    <string name="tuning_natural">Natuurlijk</string>
+    <string name="tuning_cebolao_e">Cebolão in E</string>
+    <string name="tuning_cebolao_d">Cebolão in D</string>
+
+    <!-- Tuner -->
+    <string name="tuning">Stemming</string>
+    <string name="tuner_mic_title">Het stemapparaat moet je instrument horen</string>
+    <string name="tuner_mic_body">Het geluid wordt alleen op het apparaat geanalyseerd; er wordt niets opgenomen of verstuurd.</string>
+    <string name="allow_microphone">Microfoon toestaan</string>
+    <string name="by_string">Per snaar</string>
+    <string name="tuner_play_string">Speel een snaar</string>
+    <string name="tuner_in_tune">Gestemd ✓</string>
+    <string name="tuner_tighten">Span de snaar (te laag)</string>
+    <string name="tuner_loosen">Ontspan de snaar (te hoog)</string>
+    <string name="tuner_flat">Te laag</string>
+    <string name="tuner_sharp">Te hoog</string>
+    <string name="tuner_by_string_hint">Tik op een snaar om die vast te zetten · \'Auto\' herkent hem zelf</string>
+    <string name="tuner_high_to_low">Hoog → laag</string>
+    <string name="tuner_low_to_high">Laag → hoog</string>
+    <string name="a4_reference">Referentie A4</string>
+    <string name="tuner_solfege"></string>
+
+    <!-- Metronome -->
+    <string name="metronome_hint">"tik het tempo  ·  starten  ·  accent"</string>
+    <string name="time_signature">Maatsoort</string>
+    <string name="subdivision">Onderverdeling</string>
+
+    <!-- Settings -->
+    <string name="instrument">Instrument</string>
+    <string name="instrument_help">Wijzigt de akkoorddiagrammen, opent de basversie als die er is en stelt het stemapparaat in.</string>
+    <string name="left_handed_sub">Gespiegelde diagrammen en snaren van het stemapparaat in linkshandige volgorde</string>
+    <string name="reading_theme">Leesthema</string>
+    <string name="font_size">Lettergrootte</string>
+    <string name="line_spacing">Regelafstand</string>
+    <string name="chord_color">Kleur van de akkoorden</string>
+    <string name="lyric_color">Kleur van de tekst</string>
+    <string name="sheets">Akkoorden</string>
+    <string name="show_tabs">Tabs tonen</string>
+    <string name="show_tabs_sub">Solo\'s en riffs in de akkoorden</string>
+    <string name="show_diagrams">Akkoorddiagrammen tonen</string>
+    <string name="keep_screen_on">Scherm aan laten</string>
+    <string name="keep_screen_on_sub">Zolang er akkoorden open zijn</string>
+    <string name="volume_keys">Scrollen met de volumeknoppen</string>
+    <string name="volume_keys_sub">Bluetooth-pedalen werken altijd (Page Up/Down, pijltjes)</string>
+    <string name="your_data">Je gegevens (alleen op dit apparaat)</string>
+    <string name="backup">Back-up maken</string>
+    <string name="backup_sub">Favorieten, playlists, instellingen per nummer en eigen akkoorden</string>
+    <string name="restore_backup">Back-up terugzetten</string>
+    <string name="restore_backup_sub">Wordt samengevoegd met wat er al is</string>
+    <string name="offline_sheets">Offline bewaarde akkoorden</string>
+    <string name="clear_history">Geschiedenis wissen</string>
+    <string name="clear_history_sub">Lijst van recent geopende</string>
+    <string name="about">Over</string>
+    <string name="about_body">Pestana 0.1 · open source (MIT).\nDe akkoorden zijn van hun makers en bronsites; de app toont ze alleen voor persoonlijk gebruik.</string>
+    <string name="theme_system">Van het systeem</string>
+    <string name="theme_sample_lyric">"Als ik "</string>
+    <string name="toast_backup_saved">Back-up opgeslagen</string>
+    <string name="toast_backup_failed">Kon de back-up niet opslaan</string>
+    <string name="toast_invalid_file">Ongeldig bestand</string>
+    <string name="toast_cache_cleared">Cache gewist</string>
+    <string name="toast_history_cleared">Geschiedenis gewist</string>
+    <string name="toast_already_downloading">Er worden al andere akkoorden gedownload</string>
+    <string name="toast_all_offline">Alles is al offline bewaard</string>
+
+    <!-- Reading themes and colours -->
+    <string name="theme_dark">Donker</string>
+    <string name="theme_light">Licht</string>
+    <string name="theme_sepia">Sepia (Kindle)</string>
+    <string name="theme_paper">Papier (E-ink)</string>
+    <string name="theme_night">Nacht (warm licht)</string>
+    <string name="theme_amoled">Zwart (AMOLED)</string>
+    <string name="theme_contrast">Hoog contrast</string>
+    <string name="color_from_theme">Van het thema</string>
+    <string name="color_orange">Oranje</string>
+    <string name="color_blue">Blauw</string>
+    <string name="color_red">Rood</string>
+    <string name="color_green">Groen</string>
+    <string name="color_purple">Paars</string>
+    <string name="color_max_contrast">Maximaal contrast</string>
+    <string name="color_soft_gray">Zacht grijs</string>
+    <string name="color_night_blue">Nachtblauw</string>
+    <string name="color_sepia">Sepia</string>
+    <string name="color_moss_green">Mosgroen</string>
+
+    <!-- Errors shown to the user -->
+    <string name="error_search_unavailable">Zoeken niet beschikbaar (%1$d)</string>
+    <string name="error_ug_search_unavailable">Zoeken op Ultimate Guitar niet beschikbaar (%1$d)</string>
+    <string name="error_no_such_version">Het nummer heeft deze versie niet.</string>
+    <string name="error_open_sheet">Kon de akkoorden niet openen. Controleer de verbinding.</string>
+    <string name="error_no_sheet_on_page">De pagina heeft geen gitaarakkoorden.</string>
+    <string name="error_open_link">Kon de link niet openen. Controleer de verbinding.</string>
+    <string name="error_no_songs_on_page">Geen nummers of playlists gevonden op deze pagina. Is de playlist openbaar?</string>
+    <string name="error_not_backup">Dit bestand is geen back-up van Pestana</string>
+
+    <string name="delete_selected_playlist_q">Geselecteerde playlist verwijderen?</string>
+    <string name="remove_selected_song_q">Geselecteerd nummer weghalen?</string>
+
+    <!-- Counts -->
+    <plurals name="songs_count">
+        <item quantity="one">%d nummer</item>
+        <item quantity="other">%d nummers</item>
+    </plurals>
+    <plurals name="albums_count">
+        <item quantity="one">%d album</item>
+        <item quantity="other">%d albums</item>
+    </plurals>
+    <plurals name="playlists_selected">
+        <item quantity="one">%d playlist geselecteerd</item>
+        <item quantity="other">%d playlists geselecteerd</item>
+    </plurals>
+    <plurals name="songs_selected">
+        <item quantity="one">%d nummer geselecteerd</item>
+        <item quantity="other">%d nummers geselecteerd</item>
+    </plurals>
+    <plurals name="delete_selected_playlists_q">
+        <item quantity="one">%d geselecteerde playlist verwijderen?</item>
+        <item quantity="other">%d geselecteerde playlists verwijderen?</item>
+    </plurals>
+    <plurals name="remove_selected_songs_q">
+        <item quantity="one">%d geselecteerd nummer weghalen?</item>
+        <item quantity="other">%d geselecteerde nummers weghalen?</item>
+    </plurals>
+    <plurals name="toast_songs_added_to">
+        <item quantity="one">%1$d nummer toegevoegd aan %2$s</item>
+        <item quantity="other">%1$d nummers toegevoegd aan %2$s</item>
+    </plurals>
+    <plurals name="toast_added_to_some_already">
+        <item quantity="one">%1$d toegevoegd aan %2$s (%3$d stonden er al in)</item>
+        <item quantity="other">%1$d toegevoegd aan %2$s (%3$d stonden er al in)</item>
+    </plurals>
+    <plurals name="toast_saved_offline">
+        <item quantity="one">%d nummer offline bewaard</item>
+        <item quantity="other">%d nummers offline bewaard</item>
+    </plurals>
+    <plurals name="toast_saved_offline_partial">
+        <item quantity="one">%1$d van %2$d nummer bewaard (sommige mislukt)</item>
+        <item quantity="other">%1$d van %2$d nummers bewaard (sommige mislukt)</item>
+    </plurals>
+    <plurals name="playlists_imported">
+        <item quantity="one">%d playlist geïmporteerd</item>
+        <item quantity="other">%d playlists geïmporteerd</item>
+    </plurals>
+    <plurals name="playlists_in_profile">
+        <item quantity="one">%d playlist in dit profiel</item>
+        <item quantity="other">%d playlists in dit profiel</item>
+    </plurals>
+    <plurals name="import_n_songs">
+        <item quantity="one">%d nummer importeren</item>
+        <item quantity="other">%d nummers importeren</item>
+    </plurals>
+    <plurals name="import_n_playlists">
+        <item quantity="one">%d playlist importeren</item>
+        <item quantity="other">%d playlists importeren</item>
+    </plurals>
+    <plurals name="toast_backup_restored">
+        <item quantity="one">Back-up teruggezet (%d item)</item>
+        <item quantity="other">Back-up teruggezet (%d items)</item>
+    </plurals>
+    <plurals name="offline_sheets_sub">
+        <item quantity="one">%d nummer: favorieten, uit playlists, uit favoriete albums en de laatste 10 geopende · tik om te wissen</item>
+        <item quantity="other">%d nummers: favorieten, uit playlists, uit favoriete albums en de laatste 10 geopende · tik om te wissen</item>
+    </plurals>
+    <string name="tuning_e_standard">E (standaard)</string>
+</resources>

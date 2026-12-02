@@ -21,6 +21,11 @@ enum Core {
         take(pestana_artist_page(html, url))
     }
 
+    /// Ultimate Guitar search page -> {results:[{title,artist,kind,version,url,rating100,votes}]}
+    static func ugSearch(_ html: String) -> String {
+        take(pestana_ug_search(html))
+    }
+
     static func render(
         _ text: String, key: String, transpose: Int, simplify: Bool, view: Int,
         showTabs: Bool, accidentals: Int, cols: Int
@@ -34,6 +39,16 @@ enum Core {
 
     static func bassShape(_ name: String) -> String {
         take(pestana_bass_shape(name))
+    }
+
+    /// Semitones a tuning sits from standard when every string moves alike (-1 for Eb), else 0.
+    static func tuningOffset(_ tuning: String) -> Int {
+        Int(pestana_tuning_offset(tuning))
+    }
+
+    /// instrument: "guitar", "bass", "ukulele" or "cavaquinho".
+    static func instrumentShape(_ name: String, instrument: String) -> String {
+        take(pestana_instrument_shape(name, instrument))
     }
 }
 

@@ -1,0 +1,270 @@
+/*
+  Localizable.strings (German)
+  Pestana
+
+  Keys are the Brazilian Portuguese texts written in the Swift code (a few
+  have their own key: "panel.sheet", "tuner.low", "tuner.high"). Plurals are
+  in Localizable.stringsdict. Version labels ("Principal", "Cifra", "Baixo"…),
+  tuning names and groups are data in the code, translated here only for display.
+*/
+
+/* Tabs and screens */
+"Buscar" = "Suchen";
+"Biblioteca" = "Bibliothek";
+"Afinador" = "Stimmgerät";
+"Metrônomo" = "Metronom";
+"Ajustes" = "Einstellungen";
+"Pestana" = "Pestana";
+"Favoritar" = "Zu Favoriten";
+"Remover dos favoritos" = "Aus Favoriten entfernen";
+
+/* Search, artist, album */
+"Comece buscando uma música" = "Such zuerst nach einem Song";
+"As cifras que você abrir ficam salvas no aparelho e funcionam sem internet." = "Geöffnete Akkorde werden auf dem Gerät gespeichert und funktionieren offline.";
+"Abertas recentemente" = "Zuletzt geöffnet";
+"Ops" = "Hoppla";
+"Músicas" = "Songs";
+"Artistas" = "Künstler";
+"Álbuns" = "Alben";
+"Nada encontrado" = "Nichts gefunden";
+"Tente outro nome, ou importe a cifra colando o texto." = "Versuch einen anderen Namen oder importiere die Akkorde, indem du den Text einfügst.";
+"Música, artista ou álbum" = "Song, Künstler oder Album";
+"Importar cifra" = "Akkorde importieren";
+"Importar playlist" = "Playlist importieren";
+"Sem conexão com a busca." = "Keine Verbindung zur Suche.";
+"Artista" = "Künstler";
+"Sem músicas" = "Keine Songs";
+"Não encontrei cifras desse artista agora." = "Gerade keine Akkorde von diesem Künstler gefunden.";
+"Mais tocadas" = "Meistgespielt";
+"Outras músicas" = "Weitere Songs";
+"Faixas" = "Titel";
+"Baixar offline" = "Offline laden";
+"Nenhuma música com esses filtros" = "Keine Songs mit diesen Filtern";
+"Os filtros olham as cifras salvas no aparelho." = "Die Filter prüfen die auf dem Gerät gespeicherten Akkorde.";
+"A busca não trouxe as faixas deste álbum." = "Die Suche hat die Titel dieses Albums nicht geliefert.";
+
+/* Library and playlists */
+"Playlists" = "Playlists";
+"Minhas cifras" = "Meine Akkorde";
+"Ordem padrão" = "Standardreihenfolge";
+"Ordem da lista" = "Listenreihenfolge";
+"Nenhuma playlist" = "Keine Playlists";
+"Crie listas para ensaios, shows ou estudo." = "Erstelle Listen für Proben, Auftritte oder zum Üben.";
+"Apagar playlist" = "Playlist löschen";
+"Nenhuma música favorita" = "Keine Lieblingssongs";
+"Toque no coração ao abrir uma cifra." = "Tippe beim Öffnen von Akkorden auf das Herz.";
+"Nenhum artista favorito" = "Keine Lieblingskünstler";
+"Favorite artistas pela busca." = "Füge Künstler über die Suche zu Favoriten hinzu.";
+"Nenhum álbum favorito" = "Keine Lieblingsalben";
+"Favorite álbuns pela busca ou na página do artista." = "Füge Alben über die Suche oder die Künstlerseite zu Favoriten hinzu.";
+"Nenhuma cifra própria" = "Keine eigenen Akkorde";
+"Importe colando o texto de uma cifra ou um link." = "Importiere, indem du Akkordtext oder einen Link einfügst.";
+"Nova playlist" = "Neue Playlist";
+"Importar playlist da Cifra Club" = "Playlist von Cifra Club importieren";
+"Nome" = "Name";
+"Criar" = "Erstellen";
+"Cancelar" = "Abbrechen";
+"Apagar \"%@\"? As cifras continuam salvas." = "„%@“ löschen? Die Akkorde bleiben gespeichert.";
+"Apagar" = "Löschen";
+"Playlist vazia" = "Leere Playlist";
+"Abra uma cifra e use ⋯ › Adicionar à playlist." = "Öffne Akkorde und wähle ⋯ › Zur Playlist hinzufügen.";
+"Selecionar" = "Auswählen";
+"Adicionar a outra playlist" = "Zu anderer Playlist hinzufügen";
+"Remover da playlist" = "Aus Playlist entfernen";
+"Remover a música selecionada desta playlist?" = "Ausgewählten Song aus dieser Playlist entfernen?";
+"Remover" = "Entfernen";
+"Renomear" = "Umbenennen";
+"Salvar" = "Sichern";
+"Selecionar músicas" = "Songs auswählen";
+"Baixar para usar offline" = "Für Offline-Nutzung laden";
+"Suas playlists" = "Deine Playlists";
+"Nome (ex.: Ensaio sábado)" = "Name (z. B. Probe Samstag)";
+"Já está nesta playlist" = "Schon in dieser Playlist";
+"Já estão todas nesta playlist" = "Alle schon in dieser Playlist";
+"Adicionar à playlist" = "Zur Playlist hinzufügen";
+"%lld adicionadas a %@ (%lld já estavam)" = "%1$lld zu %2$@ hinzugefügt (%3$lld waren schon drin)";
+"Adicionada a %@" = "Zu %@ hinzugefügt";
+"%lld músicas adicionadas a %@" = "%1$lld Songs zu %2$@ hinzugefügt";
+
+/* Import */
+"De um link (Cifra Club, Ultimate Guitar…)" = "Über einen Link (Cifra Club, Ultimate Guitar…)";
+"https://…" = "https://…";
+"Abrir" = "Öffnen";
+"Ou cole o texto" = "Oder Text einfügen";
+"Título" = "Titel";
+"Tom (opcional)" = "Tonart (optional)";
+"Salvar e abrir" = "Sichern und öffnen";
+"Sem título" = "Ohne Titel";
+"Cole um link começando com http" = "Füge einen Link ein, der mit http beginnt";
+"Cole o link de uma playlist pública, ou do seu perfil para escolher várias. Não precisa entrar na conta." = "Füge den Link einer öffentlichen Playlist ein, oder deines Profils, um mehrere zu wählen. Anmelden ist nicht nötig.";
+"https://www.cifraclub.com.br/…" = "https://www.cifraclub.com.br/…";
+"Ler" = "Lesen";
+"Baixar cifras para usar offline" = "Akkorde für Offline-Nutzung laden";
+"Nome da playlist" = "Name der Playlist";
+"Cole o link da playlist ou do perfil" = "Füge den Link der Playlist oder des Profils ein";
+"Lendo a página…" = "Seite wird gelesen…";
+"Playlist importada" = "Importierte Playlist";
+"Importando %@ (%lld/%lld)…" = "%1$@ wird importiert (%2$lld/%3$lld)…";
+
+/* Downloads */
+"Já estou baixando outras cifras" = "Es werden schon andere Akkorde geladen";
+"Tudo já está salvo para usar offline" = "Alles ist schon für die Offline-Nutzung gespeichert";
+"%lld de %lld cifras salvas" = "%1$lld von %2$lld Akkorden gespeichert";
+
+/* Sheet screen */
+"Principal" = "Hauptversion";
+"Simplificada" = "Vereinfacht";
+"Solos" = "Solos";
+"Riffs" = "Riffs";
+"Acústica" = "Akustik";
+"Cifra" = "Akkorde";
+"Tab" = "Tab";
+"panel.sheet" = "Akkorde";
+"Não deu para abrir" = "Konnte nicht geöffnet werden";
+"Tentar de novo" = "Erneut versuchen";
+"Nada aqui" = "Hier ist nichts";
+"Esta parte não existe nesta versão da cifra." = "Diesen Teil gibt es in dieser Version nicht.";
+"Formas em %@ · capo %lldª casa (soa %@)" = "Griffe in %1$@ · Kapo im %2$lld. Bund (klingt %3$@)";
+"Tom: %@" = "Tonart: %@";
+"Tom: %@ (original %@)" = "Tonart: %1$@ (Original %2$@)";
+"Capotraste na %lldª casa" = "Kapodaster im %lld. Bund";
+"Afinação: %@" = "Stimmung: %@";
+"‹ Anterior" = "‹ Zurück";
+"Próxima ›" = "Weiter ›";
+"Tom" = "Tonart";
+"Texto" = "Text";
+"Rolagem automática" = "Automatisch scrollen";
+"Opções da cifra" = "Akkord-Optionen";
+"Capotraste" = "Kapodaster";
+"sem" = "ohne";
+"%lldª" = "%lld.";
+"Simplificar acordes" = "Akkorde vereinfachen";
+"Acidentes" = "Vorzeichen";
+"Auto" = "Auto";
+"Voltar ao original" = "Zurück zum Original";
+"Tamanho" = "Größe";
+"Espaçamento" = "Zeilenabstand";
+"Acordes" = "Akkorde";
+"Letra" = "Liedtext";
+"Sistema" = "System";
+"Canhoto" = "Linkshänder";
+"Tablaturas" = "Tabs";
+"Diagramas dos acordes" = "Akkorddiagramme";
+"Parar metrônomo" = "Metronom stoppen";
+"Metrônomo (%lld)" = "Metronom (%lld)";
+"Baixar de novo" = "Erneut laden";
+"Abrir no site" = "Auf der Website öffnen";
+"Apagar cifra" = "Akkorde löschen";
+"Fechar" = "Schließen";
+"Cifra não encontrada." = "Akkorde nicht gefunden.";
+"Não consegui abrir no %@. Mostrando a outra fonte." = "Auf %@ nicht zu öffnen. Die andere Quelle wird angezeigt.";
+
+/* Sorting and filters */
+"Tocadas por último" = "Zuletzt gespielt";
+"Lançamento" = "Erscheinungsjahr";
+"A–Z" = "A–Z";
+"Álbum" = "Album";
+"Inverter a ordem" = "Reihenfolge umkehren";
+"Com solo" = "Mit Solo";
+"Com riff" = "Mit Riff";
+"Com capotraste" = "Mit Kapodaster";
+"Afinação padrão" = "Standardstimmung";
+"Limpar filtros" = "Filter löschen";
+"Filtros" = "Filter";
+"Filtros · %lld" = "Filter · %lld";
+
+/* Tuner */
+"O afinador precisa ouvir o instrumento" = "Das Stimmgerät muss dein Instrument hören";
+"Permita o microfone nos Ajustes do sistema. O som é analisado só no aparelho, nada é gravado ou enviado." = "Erlaube das Mikrofon in den Systemeinstellungen. Der Ton wird nur auf dem Gerät analysiert, nichts wird aufgenommen oder gesendet.";
+"Trocar afinação" = "Stimmung ändern";
+"Toque uma corda" = "Spiel eine Saite";
+"Afinado ✓" = "Gestimmt ✓";
+"Aperte a corda (está baixa)" = "Saite spannen (zu tief)";
+"Afrouxe a corda (está alta)" = "Saite lockern (zu hoch)";
+"tuner.low" = "Zu tief";
+"tuner.high" = "Zu hoch";
+"Automático" = "Automatisch";
+"Por corda" = "Pro Saite";
+"Toque numa corda para fixar · \"Auto\" detecta sozinho" = "Tippe auf eine Saite, um sie festzulegen · „Auto“ erkennt selbst";
+"Agudo → grave" = "Hoch → tief";
+"Grave → agudo" = "Tief → hoch";
+"Referência A4" = "Kammerton A4";
+"Afinação" = "Stimmung";
+/* Do-re-mi names, C to B, separated by spaces; "-" where notes go by letters only. */
+"Dó Dó# Ré Ré# Mi Fá Fá# Sol Sol# Lá Lá# Si" = "-";
+
+/* Instruments and tunings */
+"Violão / Guitarra" = "Gitarre";
+"Baixo" = "Bass";
+"Ukulele" = "Ukulele";
+"Cavaquinho" = "Cavaquinho";
+"Viola caipira" = "Viola caipira";
+"Padrão" = "Standard";
+"Meio tom abaixo" = "Halbton tiefer";
+"Um tom abaixo" = "Ganzton tiefer";
+"7 cordas (Si)" = "7-saitig (H)";
+"7 cordas (Dó, choro)" = "7-saitig (C, Choro)";
+"4 cordas" = "4-saitig";
+"5 cordas" = "5-saitig";
+"Padrão (GCEA)" = "Standard (GCEA)";
+"Natural (DGBD)" = "Standard (DGBD)";
+"Cebolão em Mi" = "Cebolão in E";
+"Cebolão em Ré" = "Cebolão in D";
+"Rio Abaixo" = "Rio Abaixo";
+
+/* Metronome */
+"toque no ritmo  ·  tocar  ·  acento" = "Tempo tippen  ·  Start  ·  Akzent";
+"COMPASSO" = "TAKTART";
+"SUBDIVISÃO" = "UNTERTEILUNG";
+
+/* Settings */
+"Instrumento" = "Instrument";
+"Muda os diagramas de acorde, abre a versão para baixo quando existir e ajusta o afinador. Canhoto espelha os diagramas e inverte as cordas do afinador." = "Ändert die Akkorddiagramme, öffnet die Bass-Version, wenn es eine gibt, und stellt das Stimmgerät ein. Linkshänder spiegelt die Diagramme und dreht die Saiten im Stimmgerät um.";
+"Tema de leitura" = "Lesemodus";
+"Tamanho da letra: %lld" = "Textgröße: %lld";
+"Espaçamento: %.2f" = "Zeilenabstand: %.2f";
+"Cores" = "Farben";
+"Cifras" = "Akkorde";
+"Mostrar tablaturas" = "Tabs anzeigen";
+"Mostrar diagramas dos acordes" = "Akkorddiagramme anzeigen";
+"Manter a tela ligada" = "Bildschirm anlassen";
+"Referência A4: %lld Hz" = "Kammerton A4: %lld Hz";
+"Seus dados (só neste aparelho)" = "Deine Daten (nur auf diesem Gerät)";
+"Apagar cifras salvas para offline (%lld)" = "Offline gespeicherte Akkorde löschen (%lld)";
+"Cache apagado" = "Cache gelöscht";
+"Limpar histórico" = "Verlauf löschen";
+"Histórico limpo" = "Verlauf gelöscht";
+"Sobre" = "Über";
+"Pestana · código aberto (MIT). As cifras pertencem aos seus autores e sites de origem; o app só as exibe para uso pessoal." = "Pestana · Open Source (MIT). Die Akkorde gehören ihren Autoren und Quellseiten; die App zeigt sie nur zur privaten Nutzung an.";
+"Código-fonte e verificação de segurança" = "Quellcode und Sicherheitsprüfung";
+"Quando eu " = "Wenn ich ";
+"Do sistema" = "System";
+"Escuro" = "Dunkel";
+"Claro" = "Hell";
+"Sépia (Kindle)" = "Sepia (Kindle)";
+"Papel (E-ink)" = "Papier (E-Ink)";
+"Noturno (luz quente)" = "Nacht (warmes Licht)";
+"Preto (AMOLED)" = "Schwarz (AMOLED)";
+"Alto contraste" = "Hoher Kontrast";
+"Do tema" = "Vom Design";
+"Contraste máximo" = "Maximaler Kontrast";
+"Cinza suave" = "Sanftes Grau";
+"Azul-noite" = "Nachtblau";
+"Sépia" = "Sepia";
+"Verde-musgo" = "Moosgrün";
+"Laranja" = "Orange";
+"Azul" = "Blau";
+"Vermelho" = "Rot";
+"Verde" = "Grün";
+"Roxo" = "Lila";
+
+/* Errors */
+"Link inválido" = "Ungültiger Link";
+"Busca indisponível (%lld)" = "Suche nicht verfügbar (%lld)";
+"A música não tem essa versão." = "Diese Version gibt es für den Song nicht.";
+"Não consegui abrir a cifra. Verifique a conexão." = "Akkorde konnten nicht geöffnet werden. Prüfe die Verbindung.";
+"A página não tem cifra para violão/guitarra." = "Die Seite hat keine Gitarrenakkorde.";
+"Não consegui abrir o link. Verifique a conexão." = "Link konnte nicht geöffnet werden. Prüfe die Verbindung.";
+"Não achei músicas nem playlists nessa página. A playlist é pública?" = "Keine Songs oder Playlists auf dieser Seite gefunden. Ist die Playlist öffentlich?";
+"Busca do Ultimate Guitar indisponível (%lld)" = "Ultimate-Guitar-Suche nicht verfügbar (%lld)";
+"E (padrão)" = "E (Standard)";

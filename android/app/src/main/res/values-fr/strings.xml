@@ -1,0 +1,379 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Navigation -->
+    <string name="nav_search">Rechercher</string>
+    <string name="nav_library">Bibliothèque</string>
+    <string name="nav_tuner">Accordeur</string>
+    <string name="nav_metronome">Métronome</string>
+
+    <!-- Common actions -->
+    <string name="action_back">Retour</string>
+    <string name="action_clear">Effacer</string>
+    <string name="action_favorite">Ajouter aux favoris</string>
+    <string name="action_unfavorite">Retirer des favoris</string>
+    <string name="cancel">Annuler</string>
+    <string name="create">Créer</string>
+    <string name="create_and_add">Créer et ajouter</string>
+    <string name="delete">Supprimer</string>
+    <string name="remove">Retirer</string>
+    <string name="rename">Renommer</string>
+    <string name="save">Enregistrer</string>
+    <string name="edit">Modifier</string>
+    <string name="open">Ouvrir</string>
+    <string name="read">Lire</string>
+    <string name="close">Fermer</string>
+    <string name="change">Changer</string>
+    <string name="move_up">Monter</string>
+    <string name="move_down">Descendre</string>
+    <string name="decrease">Diminuer</string>
+    <string name="increase">Augmenter</string>
+    <string name="less">Moins</string>
+    <string name="more">Plus</string>
+    <string name="play">Lancer</string>
+    <string name="stop">Arrêter</string>
+    <string name="pause">Pause</string>
+    <string name="auto">Auto</string>
+    <string name="automatic">Automatique</string>
+    <string name="try_again">Réessayer</string>
+    <string name="oops">Oups</string>
+    <string name="name">Nom</string>
+    <string name="title">Titre</string>
+    <string name="untitled">Sans titre</string>
+
+    <!-- Search and browsing -->
+    <string name="settings">Réglages</string>
+    <string name="search_hint">Chanson, artiste ou album</string>
+    <string name="home_empty_title">Commencez par chercher une chanson</string>
+    <string name="home_empty_body">Les partitions que vous ouvrez sont enregistrées sur l\'appareil et marchent hors ligne.</string>
+    <string name="recently_opened">Ouvertes récemment</string>
+    <string name="songs">Chansons</string>
+    <string name="other_songs">Autres chansons</string>
+    <string name="artists">Artistes</string>
+    <string name="artist">Artiste</string>
+    <string name="albums">Albums</string>
+    <string name="album">Album</string>
+    <string name="playlists">Playlists</string>
+    <string name="my_sheets">Mes partitions</string>
+    <string name="nothing_found">Aucun résultat</string>
+    <string name="nothing_found_body">Essayez un autre nom, ou importez la partition en collant le texte.</string>
+    <string name="no_songs">Aucune chanson</string>
+    <string name="artist_no_songs_body">Aucune partition trouvée pour cet artiste pour le moment.</string>
+    <string name="album_no_songs_body">La recherche n\'a pas trouvé les titres de cet album.</string>
+    <string name="most_played">Les plus jouées</string>
+    <string name="single_ep">Single/EP</string>
+    <string name="error_search_offline">Pas de connexion à la recherche.</string>
+
+    <!-- Song order and filters -->
+    <string name="order_tracks">Pistes</string>
+    <string name="order_default">Ordre par défaut</string>
+    <string name="order_playlist">Ordre de la playlist</string>
+    <string name="sort_played">Jouées récemment</string>
+    <string name="sort_release">Date de sortie</string>
+    <string name="sort_title">A–Z</string>
+    <string name="order_reversed">Ordre inversé</string>
+    <string name="reverse_order">Inverser l\'ordre</string>
+    <string name="filters">Filtres</string>
+    <string name="filters_n">Filtres · %1$d</string>
+    <string name="filter_solo">Avec solo</string>
+    <string name="filter_riff">Avec riff</string>
+    <string name="filter_capo">Avec capo</string>
+    <string name="filter_standard_tuning">Accordage standard</string>
+    <string name="clear_filters">Effacer les filtres</string>
+    <string name="no_filter_match">Aucune chanson avec ces filtres</string>
+    <string name="no_filter_match_body">Les filtres portent sur les partitions enregistrées sur l\'appareil.</string>
+
+    <!-- Library and playlists -->
+    <string name="library_subtitle">Enregistrée sur cet appareil uniquement</string>
+    <string name="new_playlist">Nouvelle playlist</string>
+    <string name="add_to_playlist">Ajouter à une playlist</string>
+    <string name="add_to_other_playlist">Ajouter à une autre playlist</string>
+    <string name="remove_from_playlist">Retirer de la playlist</string>
+    <string name="playlist_name_hint">Nom (ex. : Répète samedi)</string>
+    <string name="already_in_playlist_one">Déjà dans cette playlist</string>
+    <string name="already_in_playlist_all">Toutes déjà dans cette playlist</string>
+    <string name="toast_added_to">Ajoutée à %1$s</string>
+    <string name="delete_selected">Supprimer la sélection</string>
+    <string name="no_playlists">Aucune playlist</string>
+    <string name="no_playlists_body">Créez des listes pour les répètes, les concerts ou le travail. Touchez + en haut.</string>
+    <string name="no_fav_songs">Aucune chanson favorite</string>
+    <string name="no_fav_songs_body">Touchez le cœur en ouvrant une partition.</string>
+    <string name="no_fav_artists">Aucun artiste favori</string>
+    <string name="no_fav_artists_body">Ajoutez des artistes aux favoris depuis la recherche.</string>
+    <string name="no_fav_albums">Aucun album favori</string>
+    <string name="no_fav_albums_body">Ajoutez des albums aux favoris depuis la recherche ou la page de l\'artiste.</string>
+    <string name="no_own_sheets">Aucune partition perso</string>
+    <string name="no_own_sheets_body">Importez-en une en collant son texte ou un lien.</string>
+    <string name="delete_playlists_body">Les partitions restent enregistrées ; seules les listes sont supprimées.</string>
+    <string name="n_of_count">%1$d sur %2$s</string>
+    <string name="delete_playlist">Supprimer la playlist</string>
+    <string name="empty_playlist">Playlist vide</string>
+    <string name="empty_playlist_body">Ouvrez une partition et utilisez ⋯ › Ajouter à une playlist.</string>
+    <string name="remove_songs_body">Elles sortent seulement de cette playlist ; les partitions restent enregistrées.</string>
+    <string name="delete_named_q">Supprimer « %1$s » ?</string>
+    <string name="delete_playlist_body">Les partitions restent enregistrées ; seule la liste est supprimée.</string>
+
+    <!-- Import -->
+    <string name="import_sheet">Importer une partition</string>
+    <string name="import_sheet_subtitle">Enregistrée sur l\'appareil uniquement</string>
+    <string name="paste_http_link">Collez un lien commençant par http</string>
+    <string name="error_read_link">Impossible de lire ce lien.</string>
+    <string name="import_from_link">Depuis un lien (Cifra Club, Ultimate Guitar…)</string>
+    <string name="import_cc_playlist">Importer une playlist Cifra Club</string>
+    <string name="or_paste_text">Ou collez le texte</string>
+    <string name="key">Tonalité</string>
+    <string name="import_text_hint">"[Intro] C G Am F\n\nC          G\n  Paroles avec les accords au-dessus…"</string>
+    <string name="save_and_open">Enregistrer et ouvrir</string>
+    <string name="import_playlist">Importer une playlist</string>
+    <string name="import_playlist_subtitle">Cifra Club → votre appareil</string>
+    <string name="import_playlist_help">Collez le lien d\'une playlist publique, ou de votre profil pour en choisir plusieurs. Pas besoin de vous connecter.</string>
+    <string name="paste_playlist_link">Collez le lien de la playlist ou du profil</string>
+    <string name="reading_page">Lecture de la page…</string>
+    <string name="imported_playlist">Playlist importée</string>
+    <string name="importing_playlist">Import de %1$s (%2$d/%3$d)…</string>
+    <string name="download_offline">Télécharger les partitions pour le hors ligne</string>
+    <string name="download_offline_sub">Elles sont enregistrées sur l\'appareil</string>
+    <string name="playlist_name">Nom de la playlist</string>
+
+    <!-- Sheet reader -->
+    <string name="other_site_failed">Impossible d\'ouvrir sur %1$s. Affichage de l\'autre source.</string>
+    <string name="error_sheet_not_found">Partition introuvable.</string>
+    <string name="error_opening_sheet">Erreur à l\'ouverture de la partition.</string>
+    <string name="couldnt_open">Impossible d\'ouvrir</string>
+    <string name="nothing_here">Rien ici</string>
+    <string name="nothing_here_body">Cette partie n\'existe pas dans cette version de la partition.</string>
+    <string name="toast_diagnostic_copied">Texte copié. Collez-le dans la conversation pour analyse.</string>
+    <string name="tap_outside_to_close">Touchez à l\'extérieur pour fermer</string>
+    <string name="info_capo_shapes">Formes en %1$s · capo case %2$d (sonne en %3$s)</string>
+    <string name="info_key">Tonalité : %1$s</string>
+    <string name="info_key_transposed">Tonalité : %1$s (original %2$s)</string>
+    <string name="info_capo">Capo case %1$d</string>
+    <string name="info_tuning">Accordage : %1$s</string>
+    <string name="previous">‹ Précédente</string>
+    <string name="next">Suivante ›</string>
+    <string name="panel_text">Texte</string>
+    <string name="panel_sheet">Plus</string>
+    <string name="capo">Capo</string>
+    <string name="capo_none">aucun</string>
+    <string name="fret_position">%1$de</string>
+    <string name="simplify_chords">Simplifier les accords</string>
+    <string name="accidentals">Altérations</string>
+    <string name="back_to_original">Revenir à l\'original</string>
+    <string name="size">Taille</string>
+    <string name="spacing">Interligne</string>
+    <string name="chords">Accords</string>
+    <string name="lyrics">Paroles</string>
+    <string name="theme">Thème</string>
+    <string name="theme_system_short">Système</string>
+    <string name="left_handed">Gaucher</string>
+    <string name="tabs">Tablatures</string>
+    <string name="chord_diagrams">Diagrammes d\'accords</string>
+    <string name="metronome_bpm">Métronome (%1$d BPM)</string>
+    <string name="download_again">Retélécharger</string>
+    <string name="open_on_site">Ouvrir sur le site</string>
+    <string name="delete_sheet">Supprimer la partition</string>
+    <string name="copy_diagnostic">Copier pour diagnostic</string>
+    <string name="pause_scroll">Mettre le défilement en pause</string>
+    <string name="auto_scroll">Défilement automatique</string>
+    <string name="sheet_options">Options de la partition</string>
+
+    <!-- Version and section names (display only; the stored labels stay as they are) -->
+    <string name="version_main">Principale</string>
+    <string name="version_simplified">Simplifiée</string>
+    <string name="version_solos">Solos</string>
+    <string name="version_riffs">Riffs</string>
+    <string name="version_acoustic">Acoustique</string>
+    <string name="version_chords">Accords</string>
+    <string name="version_tab">Tab</string>
+    <string name="version_bass">Basse</string>
+    <string name="version_n">Version %1$d</string>
+
+    <!-- Instruments and tunings -->
+    <string name="instrument_guitar">Guitare</string>
+    <string name="instrument_bass">Basse</string>
+    <string name="tuning_standard">Standard</string>
+    <string name="tuning_half_down">Un demi-ton plus bas</string>
+    <string name="tuning_whole_down">Un ton plus bas</string>
+    <string name="tuning_guitar_7">7 cordes (Si)</string>
+    <string name="tuning_guitar_7c">7 cordes (Do, choro)</string>
+    <string name="tuning_bass_4">4 cordes</string>
+    <string name="tuning_bass_5">5 cordes</string>
+    <string name="tuning_natural">Naturel</string>
+    <string name="tuning_cebolao_e">Cebolão en Mi</string>
+    <string name="tuning_cebolao_d">Cebolão en Ré</string>
+
+    <!-- Tuner -->
+    <string name="tuning">Accordage</string>
+    <string name="tuner_mic_title">L\'accordeur doit entendre votre instrument</string>
+    <string name="tuner_mic_body">Le son est analysé sur l\'appareil uniquement ; rien n\'est enregistré ni envoyé.</string>
+    <string name="allow_microphone">Autoriser le micro</string>
+    <string name="by_string">Par corde</string>
+    <string name="tuner_play_string">Jouez une corde</string>
+    <string name="tuner_in_tune">Accordée ✓</string>
+    <string name="tuner_tighten">Tendez la corde (trop basse)</string>
+    <string name="tuner_loosen">Détendez la corde (trop haute)</string>
+    <string name="tuner_flat">Trop bas</string>
+    <string name="tuner_sharp">Trop haut</string>
+    <string name="tuner_by_string_hint">Touchez une corde pour la fixer · « Auto » la détecte seul</string>
+    <string name="tuner_high_to_low">Aigu → grave</string>
+    <string name="tuner_low_to_high">Grave → aigu</string>
+    <string name="a4_reference">Référence La4</string>
+    <string name="tuner_solfege">Do Do# Ré Ré# Mi Fa Fa# Sol Sol# La La# Si</string>
+
+    <!-- Metronome -->
+    <string name="metronome_hint">"tapez le tempo  ·  lancer  ·  accent"</string>
+    <string name="time_signature">Mesure</string>
+    <string name="subdivision">Subdivision</string>
+
+    <!-- Settings -->
+    <string name="instrument">Instrument</string>
+    <string name="instrument_help">Change les diagrammes d\'accords, ouvre la version basse quand elle existe et règle l\'accordeur.</string>
+    <string name="left_handed_sub">Diagrammes inversés et cordes de l\'accordeur dans l\'ordre gaucher</string>
+    <string name="reading_theme">Thème de lecture</string>
+    <string name="font_size">Taille du texte</string>
+    <string name="line_spacing">Interligne</string>
+    <string name="chord_color">Couleur des accords</string>
+    <string name="lyric_color">Couleur des paroles</string>
+    <string name="sheets">Partitions</string>
+    <string name="show_tabs">Afficher les tablatures</string>
+    <string name="show_tabs_sub">Solos et riffs dans la partition</string>
+    <string name="show_diagrams">Afficher les diagrammes d\'accords</string>
+    <string name="keep_screen_on">Garder l\'écran allumé</string>
+    <string name="keep_screen_on_sub">Tant qu\'une partition est ouverte</string>
+    <string name="volume_keys">Défiler avec les touches de volume</string>
+    <string name="volume_keys_sub">Les pédales Bluetooth marchent toujours (Page préc./suiv., flèches)</string>
+    <string name="your_data">Vos données (sur cet appareil uniquement)</string>
+    <string name="backup">Sauvegarder</string>
+    <string name="backup_sub">Favoris, playlists, réglages par chanson et partitions perso</string>
+    <string name="restore_backup">Restaurer une sauvegarde</string>
+    <string name="restore_backup_sub">Fusionne avec l\'existant</string>
+    <string name="offline_sheets">Partitions enregistrées hors ligne</string>
+    <string name="clear_history">Effacer l\'historique</string>
+    <string name="clear_history_sub">Liste des partitions ouvertes récemment</string>
+    <string name="about">À propos</string>
+    <string name="about_body">Pestana 0.1 · open source (MIT).\nLes partitions appartiennent à leurs auteurs et sites d\'origine ; l\'app ne fait que les afficher pour un usage personnel.</string>
+    <string name="theme_system">Du système</string>
+    <string name="theme_sample_lyric">"Quand je "</string>
+    <string name="toast_backup_saved">Sauvegarde enregistrée</string>
+    <string name="toast_backup_failed">Impossible d\'enregistrer la sauvegarde</string>
+    <string name="toast_invalid_file">Fichier non valide</string>
+    <string name="toast_cache_cleared">Cache vidé</string>
+    <string name="toast_history_cleared">Historique effacé</string>
+    <string name="toast_already_downloading">Téléchargement d\'autres partitions déjà en cours</string>
+    <string name="toast_all_offline">Tout est déjà enregistré pour le hors ligne</string>
+
+    <!-- Reading themes and colours -->
+    <string name="theme_dark">Sombre</string>
+    <string name="theme_light">Clair</string>
+    <string name="theme_sepia">Sépia (Kindle)</string>
+    <string name="theme_paper">Papier (E-ink)</string>
+    <string name="theme_night">Nuit (lumière chaude)</string>
+    <string name="theme_amoled">Noir (AMOLED)</string>
+    <string name="theme_contrast">Contraste élevé</string>
+    <string name="color_from_theme">Du thème</string>
+    <string name="color_orange">Orange</string>
+    <string name="color_blue">Bleu</string>
+    <string name="color_red">Rouge</string>
+    <string name="color_green">Vert</string>
+    <string name="color_purple">Violet</string>
+    <string name="color_max_contrast">Contraste maximal</string>
+    <string name="color_soft_gray">Gris doux</string>
+    <string name="color_night_blue">Bleu nuit</string>
+    <string name="color_sepia">Sépia</string>
+    <string name="color_moss_green">Vert mousse</string>
+
+    <!-- Errors shown to the user -->
+    <string name="error_search_unavailable">Recherche indisponible (%1$d)</string>
+    <string name="error_ug_search_unavailable">Recherche Ultimate Guitar indisponible (%1$d)</string>
+    <string name="error_no_such_version">La chanson n\'a pas cette version.</string>
+    <string name="error_open_sheet">Impossible d\'ouvrir la partition. Vérifiez la connexion.</string>
+    <string name="error_no_sheet_on_page">La page n\'a pas de partition pour guitare.</string>
+    <string name="error_open_link">Impossible d\'ouvrir le lien. Vérifiez la connexion.</string>
+    <string name="error_no_songs_on_page">Aucune chanson ni playlist sur cette page. La playlist est-elle publique ?</string>
+    <string name="error_not_backup">Ce fichier n\'est pas une sauvegarde Pestana</string>
+
+    <string name="delete_selected_playlist_q">Supprimer la playlist sélectionnée ?</string>
+    <string name="remove_selected_song_q">Retirer la chanson sélectionnée ?</string>
+
+    <!-- Counts -->
+    <plurals name="songs_count">
+        <item quantity="one">%d chanson</item>
+        <item quantity="many">%d chansons</item>
+        <item quantity="other">%d chansons</item>
+    </plurals>
+    <plurals name="albums_count">
+        <item quantity="one">%d album</item>
+        <item quantity="many">%d albums</item>
+        <item quantity="other">%d albums</item>
+    </plurals>
+    <plurals name="playlists_selected">
+        <item quantity="one">%d playlist sélectionnée</item>
+        <item quantity="many">%d playlists sélectionnées</item>
+        <item quantity="other">%d playlists sélectionnées</item>
+    </plurals>
+    <plurals name="songs_selected">
+        <item quantity="one">%d chanson sélectionnée</item>
+        <item quantity="many">%d chansons sélectionnées</item>
+        <item quantity="other">%d chansons sélectionnées</item>
+    </plurals>
+    <plurals name="delete_selected_playlists_q">
+        <item quantity="one">Supprimer %d playlist sélectionnée ?</item>
+        <item quantity="many">Supprimer les %d playlists sélectionnées ?</item>
+        <item quantity="other">Supprimer les %d playlists sélectionnées ?</item>
+    </plurals>
+    <plurals name="remove_selected_songs_q">
+        <item quantity="one">Retirer %d chanson sélectionnée ?</item>
+        <item quantity="many">Retirer les %d chansons sélectionnées ?</item>
+        <item quantity="other">Retirer les %d chansons sélectionnées ?</item>
+    </plurals>
+    <plurals name="toast_songs_added_to">
+        <item quantity="one">%1$d chanson ajoutée à %2$s</item>
+        <item quantity="many">%1$d chansons ajoutées à %2$s</item>
+        <item quantity="other">%1$d chansons ajoutées à %2$s</item>
+    </plurals>
+    <plurals name="toast_added_to_some_already">
+        <item quantity="one">%1$d ajoutée à %2$s (%3$d y étaient déjà)</item>
+        <item quantity="many">%1$d ajoutées à %2$s (%3$d y étaient déjà)</item>
+        <item quantity="other">%1$d ajoutées à %2$s (%3$d y étaient déjà)</item>
+    </plurals>
+    <plurals name="toast_saved_offline">
+        <item quantity="one">%d partition enregistrée hors ligne</item>
+        <item quantity="many">%d partitions enregistrées hors ligne</item>
+        <item quantity="other">%d partitions enregistrées hors ligne</item>
+    </plurals>
+    <plurals name="toast_saved_offline_partial">
+        <item quantity="one">%1$d partition sur %2$d enregistrée (échecs)</item>
+        <item quantity="many">%1$d partitions sur %2$d enregistrées (certaines ont échoué)</item>
+        <item quantity="other">%1$d partitions sur %2$d enregistrées (certaines ont échoué)</item>
+    </plurals>
+    <plurals name="playlists_imported">
+        <item quantity="one">%d playlist importée</item>
+        <item quantity="many">%d playlists importées</item>
+        <item quantity="other">%d playlists importées</item>
+    </plurals>
+    <plurals name="playlists_in_profile">
+        <item quantity="one">%d playlist dans ce profil</item>
+        <item quantity="many">%d playlists dans ce profil</item>
+        <item quantity="other">%d playlists dans ce profil</item>
+    </plurals>
+    <plurals name="import_n_songs">
+        <item quantity="one">Importer %d chanson</item>
+        <item quantity="many">Importer %d chansons</item>
+        <item quantity="other">Importer %d chansons</item>
+    </plurals>
+    <plurals name="import_n_playlists">
+        <item quantity="one">Importer %d playlist</item>
+        <item quantity="many">Importer %d playlists</item>
+        <item quantity="other">Importer %d playlists</item>
+    </plurals>
+    <plurals name="toast_backup_restored">
+        <item quantity="one">Sauvegarde restaurée (%d élément)</item>
+        <item quantity="many">Sauvegarde restaurée (%d éléments)</item>
+        <item quantity="other">Sauvegarde restaurée (%d éléments)</item>
+    </plurals>
+    <plurals name="offline_sheets_sub">
+        <item quantity="one">%d partition : favorites, des playlists, des albums favoris et les 10 dernières ouvertes · touchez pour supprimer</item>
+        <item quantity="many">%d partitions : favorites, des playlists, des albums favoris et les 10 dernières ouvertes · touchez pour supprimer</item>
+        <item quantity="other">%d partitions : favorites, des playlists, des albums favoris et les 10 dernières ouvertes · touchez pour supprimer</item>
+    </plurals>
+    <string name="tuning_e_standard">E (standard)</string>
+</resources>

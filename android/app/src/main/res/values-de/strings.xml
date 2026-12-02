@@ -1,0 +1,363 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Navigation -->
+    <string name="nav_search">Suche</string>
+    <string name="nav_library">Bibliothek</string>
+    <string name="nav_tuner">Stimmgerät</string>
+    <string name="nav_metronome">Metronom</string>
+
+    <!-- Common actions -->
+    <string name="action_back">Zurück</string>
+    <string name="action_clear">Löschen</string>
+    <string name="action_favorite">Zu Favoriten hinzufügen</string>
+    <string name="action_unfavorite">Aus Favoriten entfernen</string>
+    <string name="cancel">Abbrechen</string>
+    <string name="create">Erstellen</string>
+    <string name="create_and_add">Erstellen und hinzufügen</string>
+    <string name="delete">Löschen</string>
+    <string name="remove">Entfernen</string>
+    <string name="rename">Umbenennen</string>
+    <string name="save">Speichern</string>
+    <string name="edit">Bearbeiten</string>
+    <string name="open">Öffnen</string>
+    <string name="read">Lesen</string>
+    <string name="close">Schließen</string>
+    <string name="change">Ändern</string>
+    <string name="move_up">Nach oben</string>
+    <string name="move_down">Nach unten</string>
+    <string name="decrease">Verringern</string>
+    <string name="increase">Erhöhen</string>
+    <string name="less">Weniger</string>
+    <string name="more">Mehr</string>
+    <string name="play">Starten</string>
+    <string name="stop">Stoppen</string>
+    <string name="pause">Pause</string>
+    <string name="auto">Auto</string>
+    <string name="automatic">Automatisch</string>
+    <string name="try_again">Erneut versuchen</string>
+    <string name="oops">Hoppla</string>
+    <string name="name">Name</string>
+    <string name="title">Titel</string>
+    <string name="untitled">Ohne Titel</string>
+
+    <!-- Search and browsing -->
+    <string name="settings">Einstellungen</string>
+    <string name="search_hint">Song, Künstler oder Album</string>
+    <string name="home_empty_title">Such zuerst nach einem Song</string>
+    <string name="home_empty_body">Geöffnete Akkorde werden auf dem Gerät gespeichert und funktionieren offline.</string>
+    <string name="recently_opened">Zuletzt geöffnet</string>
+    <string name="songs">Songs</string>
+    <string name="other_songs">Weitere Songs</string>
+    <string name="artists">Künstler</string>
+    <string name="artist">Künstler</string>
+    <string name="albums">Alben</string>
+    <string name="album">Album</string>
+    <string name="playlists">Playlists</string>
+    <string name="my_sheets">Meine Akkorde</string>
+    <string name="nothing_found">Nichts gefunden</string>
+    <string name="nothing_found_body">Versuch einen anderen Namen oder importiere die Akkorde, indem du den Text einfügst.</string>
+    <string name="no_songs">Keine Songs</string>
+    <string name="artist_no_songs_body">Gerade keine Akkorde von diesem Künstler gefunden.</string>
+    <string name="album_no_songs_body">Die Suche hat die Titel dieses Albums nicht gefunden.</string>
+    <string name="most_played">Meistgespielt</string>
+    <string name="single_ep">Single/EP</string>
+    <string name="error_search_offline">Keine Verbindung zur Suche.</string>
+
+    <!-- Song order and filters -->
+    <string name="order_tracks">Titel</string>
+    <string name="order_default">Standardreihenfolge</string>
+    <string name="order_playlist">Reihenfolge der Liste</string>
+    <string name="sort_played">Zuletzt gespielt</string>
+    <string name="sort_release">Erscheinungsdatum</string>
+    <string name="sort_title">A–Z</string>
+    <string name="order_reversed">Umgekehrte Reihenfolge</string>
+    <string name="reverse_order">Reihenfolge umkehren</string>
+    <string name="filters">Filter</string>
+    <string name="filters_n">Filter · %1$d</string>
+    <string name="filter_solo">Mit Solo</string>
+    <string name="filter_riff">Mit Riff</string>
+    <string name="filter_capo">Mit Kapodaster</string>
+    <string name="filter_standard_tuning">Standardstimmung</string>
+    <string name="clear_filters">Filter zurücksetzen</string>
+    <string name="no_filter_match">Keine Songs mit diesen Filtern</string>
+    <string name="no_filter_match_body">Die Filter prüfen die auf dem Gerät gespeicherten Akkorde.</string>
+
+    <!-- Library and playlists -->
+    <string name="library_subtitle">Nur auf diesem Gerät gespeichert</string>
+    <string name="new_playlist">Neue Playlist</string>
+    <string name="add_to_playlist">Zur Playlist hinzufügen</string>
+    <string name="add_to_other_playlist">Zu anderer Playlist hinzufügen</string>
+    <string name="remove_from_playlist">Aus Playlist entfernen</string>
+    <string name="playlist_name_hint">Name (z. B. Probe Samstag)</string>
+    <string name="already_in_playlist_one">Schon in dieser Playlist</string>
+    <string name="already_in_playlist_all">Alle schon in dieser Playlist</string>
+    <string name="toast_added_to">Zu %1$s hinzugefügt</string>
+    <string name="delete_selected">Auswahl löschen</string>
+    <string name="no_playlists">Keine Playlists</string>
+    <string name="no_playlists_body">Erstelle Listen für Proben, Auftritte oder zum Üben. Tippe oben auf +.</string>
+    <string name="no_fav_songs">Keine Lieblingssongs</string>
+    <string name="no_fav_songs_body">Tippe beim Öffnen von Akkorden auf das Herz.</string>
+    <string name="no_fav_artists">Keine Lieblingskünstler</string>
+    <string name="no_fav_artists_body">Füge Künstler über die Suche zu den Favoriten hinzu.</string>
+    <string name="no_fav_albums">Keine Lieblingsalben</string>
+    <string name="no_fav_albums_body">Füge Alben über die Suche oder die Künstlerseite zu den Favoriten hinzu.</string>
+    <string name="no_own_sheets">Keine eigenen Akkorde</string>
+    <string name="no_own_sheets_body">Importiere sie, indem du Akkordtext oder einen Link einfügst.</string>
+    <string name="delete_playlists_body">Die Akkorde bleiben gespeichert; nur die Listen werden gelöscht.</string>
+    <string name="n_of_count">%1$d von %2$s</string>
+    <string name="delete_playlist">Playlist löschen</string>
+    <string name="empty_playlist">Leere Playlist</string>
+    <string name="empty_playlist_body">Öffne Akkorde und wähle ⋯ › Zur Playlist hinzufügen.</string>
+    <string name="remove_songs_body">Sie werden nur aus dieser Playlist entfernt; die Akkorde bleiben gespeichert.</string>
+    <string name="delete_named_q">„%1$s“ löschen?</string>
+    <string name="delete_playlist_body">Die Akkorde bleiben gespeichert; nur die Liste wird gelöscht.</string>
+
+    <!-- Import -->
+    <string name="import_sheet">Akkorde importieren</string>
+    <string name="import_sheet_subtitle">Nur auf dem Gerät gespeichert</string>
+    <string name="paste_http_link">Füge einen Link ein, der mit http beginnt</string>
+    <string name="error_read_link">Dieser Link konnte nicht gelesen werden.</string>
+    <string name="import_from_link">Über einen Link (Cifra Club, Ultimate Guitar…)</string>
+    <string name="import_cc_playlist">Playlist von Cifra Club importieren</string>
+    <string name="or_paste_text">Oder füge den Text ein</string>
+    <string name="key">Tonart</string>
+    <string name="import_text_hint">"[Intro] C G Am F\n\nC          G\n  Text mit den Akkorden darüber…"</string>
+    <string name="save_and_open">Speichern und öffnen</string>
+    <string name="import_playlist">Playlist importieren</string>
+    <string name="import_playlist_subtitle">Cifra Club → dein Gerät</string>
+    <string name="import_playlist_help">Füge den Link einer öffentlichen Playlist ein oder den deines Profils, um mehrere auszuwählen. Keine Anmeldung nötig.</string>
+    <string name="paste_playlist_link">Füge den Link der Playlist oder des Profils ein</string>
+    <string name="reading_page">Seite wird gelesen…</string>
+    <string name="imported_playlist">Importierte Playlist</string>
+    <string name="importing_playlist">%1$s wird importiert (%2$d/%3$d)…</string>
+    <string name="download_offline">Akkorde für offline herunterladen</string>
+    <string name="download_offline_sub">Sie werden auf dem Gerät gespeichert</string>
+    <string name="playlist_name">Name der Playlist</string>
+
+    <!-- Sheet reader -->
+    <string name="other_site_failed">Konnte nicht auf %1$s geöffnet werden. Die andere Quelle wird angezeigt.</string>
+    <string name="error_sheet_not_found">Akkorde nicht gefunden.</string>
+    <string name="error_opening_sheet">Fehler beim Öffnen der Akkorde.</string>
+    <string name="couldnt_open">Öffnen nicht möglich</string>
+    <string name="nothing_here">Hier ist nichts</string>
+    <string name="nothing_here_body">Diesen Teil gibt es in dieser Version nicht.</string>
+    <string name="toast_diagnostic_copied">Text kopiert. Füge ihn zur Analyse in den Chat ein.</string>
+    <string name="tap_outside_to_close">Zum Schließen außerhalb tippen</string>
+    <string name="info_capo_shapes">Griffe in %1$s · Kapo im %2$d. Bund (klingt in %3$s)</string>
+    <string name="info_key">Tonart: %1$s</string>
+    <string name="info_key_transposed">Tonart: %1$s (Original %2$s)</string>
+    <string name="info_capo">Kapodaster im %1$d. Bund</string>
+    <string name="info_tuning">Stimmung: %1$s</string>
+    <string name="previous">‹ Vorheriger</string>
+    <string name="next">Nächster ›</string>
+    <string name="panel_text">Text</string>
+    <string name="panel_sheet">Mehr</string>
+    <string name="capo">Kapodaster</string>
+    <string name="capo_none">ohne</string>
+    <string name="fret_position">%1$d.</string>
+    <string name="simplify_chords">Akkorde vereinfachen</string>
+    <string name="accidentals">Vorzeichen</string>
+    <string name="back_to_original">Zurück zum Original</string>
+    <string name="size">Größe</string>
+    <string name="spacing">Zeilenabstand</string>
+    <string name="chords">Akkorde</string>
+    <string name="lyrics">Text</string>
+    <string name="theme">Design</string>
+    <string name="theme_system_short">System</string>
+    <string name="left_handed">Linkshänder</string>
+    <string name="tabs">Tabs</string>
+    <string name="chord_diagrams">Akkorddiagramme</string>
+    <string name="metronome_bpm">Metronom (%1$d BPM)</string>
+    <string name="download_again">Neu herunterladen</string>
+    <string name="open_on_site">Auf der Website öffnen</string>
+    <string name="delete_sheet">Akkorde löschen</string>
+    <string name="copy_diagnostic">Für Diagnose kopieren</string>
+    <string name="pause_scroll">Scrollen anhalten</string>
+    <string name="auto_scroll">Automatisch scrollen</string>
+    <string name="sheet_options">Optionen</string>
+
+    <!-- Version and section names (display only; the stored labels stay as they are) -->
+    <string name="version_main">Hauptversion</string>
+    <string name="version_simplified">Vereinfacht</string>
+    <string name="version_solos">Soli</string>
+    <string name="version_riffs">Riffs</string>
+    <string name="version_acoustic">Akustisch</string>
+    <string name="version_chords">Akkorde</string>
+    <string name="version_tab">Tab</string>
+    <string name="version_bass">Bass</string>
+    <string name="version_n">Version %1$d</string>
+
+    <!-- Instruments and tunings -->
+    <string name="instrument_guitar">Gitarre</string>
+    <string name="instrument_bass">Bass</string>
+    <string name="tuning_standard">Standard</string>
+    <string name="tuning_half_down">Halbton tiefer</string>
+    <string name="tuning_whole_down">Ganzton tiefer</string>
+    <string name="tuning_guitar_7">7-saitig (H)</string>
+    <string name="tuning_guitar_7c">7-saitig (C, Choro)</string>
+    <string name="tuning_bass_4">4-saitig</string>
+    <string name="tuning_bass_5">5-saitig</string>
+    <string name="tuning_natural">Natürlich</string>
+    <string name="tuning_cebolao_e">Cebolão in E</string>
+    <string name="tuning_cebolao_d">Cebolão in D</string>
+
+    <!-- Tuner -->
+    <string name="tuning">Stimmung</string>
+    <string name="tuner_mic_title">Das Stimmgerät muss dein Instrument hören</string>
+    <string name="tuner_mic_body">Der Ton wird nur auf dem Gerät analysiert; nichts wird aufgenommen oder gesendet.</string>
+    <string name="allow_microphone">Mikrofon erlauben</string>
+    <string name="by_string">Pro Saite</string>
+    <string name="tuner_play_string">Spiel eine Saite an</string>
+    <string name="tuner_in_tune">Gestimmt ✓</string>
+    <string name="tuner_tighten">Saite spannen (zu tief)</string>
+    <string name="tuner_loosen">Saite lockern (zu hoch)</string>
+    <string name="tuner_flat">Zu tief</string>
+    <string name="tuner_sharp">Zu hoch</string>
+    <string name="tuner_by_string_hint">Tippe auf eine Saite, um sie festzulegen · „Auto“ erkennt sie selbst</string>
+    <string name="tuner_high_to_low">Hoch → tief</string>
+    <string name="tuner_low_to_high">Tief → hoch</string>
+    <string name="a4_reference">Kammerton A4</string>
+    <string name="tuner_solfege"></string>
+
+    <!-- Metronome -->
+    <string name="metronome_hint">"Tempo tippen  ·  starten  ·  Betonung"</string>
+    <string name="time_signature">Taktart</string>
+    <string name="subdivision">Unterteilung</string>
+
+    <!-- Settings -->
+    <string name="instrument">Instrument</string>
+    <string name="instrument_help">Ändert die Akkorddiagramme, öffnet die Bassversion, wenn es eine gibt, und stellt das Stimmgerät ein.</string>
+    <string name="left_handed_sub">Gespiegelte Diagramme und Saiten im Stimmgerät in Linkshänder-Reihenfolge</string>
+    <string name="reading_theme">Lese-Design</string>
+    <string name="font_size">Schriftgröße</string>
+    <string name="line_spacing">Zeilenabstand</string>
+    <string name="chord_color">Akkordfarbe</string>
+    <string name="lyric_color">Textfarbe</string>
+    <string name="sheets">Akkorde</string>
+    <string name="show_tabs">Tabs anzeigen</string>
+    <string name="show_tabs_sub">Soli und Riffs in den Akkorden</string>
+    <string name="show_diagrams">Akkorddiagramme anzeigen</string>
+    <string name="keep_screen_on">Bildschirm anlassen</string>
+    <string name="keep_screen_on_sub">Solange Akkorde geöffnet sind</string>
+    <string name="volume_keys">Mit Lautstärketasten scrollen</string>
+    <string name="volume_keys_sub">Bluetooth-Pedale funktionieren immer (Bild auf/ab, Pfeiltasten)</string>
+    <string name="your_data">Deine Daten (nur auf diesem Gerät)</string>
+    <string name="backup">Backup erstellen</string>
+    <string name="backup_sub">Favoriten, Playlists, Einstellungen pro Song und eigene Akkorde</string>
+    <string name="restore_backup">Backup wiederherstellen</string>
+    <string name="restore_backup_sub">Wird mit den vorhandenen Daten zusammengeführt</string>
+    <string name="offline_sheets">Offline gespeicherte Akkorde</string>
+    <string name="clear_history">Verlauf löschen</string>
+    <string name="clear_history_sub">Liste der zuletzt geöffneten</string>
+    <string name="about">Über</string>
+    <string name="about_body">Pestana 0.1 · Open Source (MIT).\nDie Akkorde gehören ihren Urhebern und Quellseiten; die App zeigt sie nur für den persönlichen Gebrauch an.</string>
+    <string name="theme_system">Systemdesign</string>
+    <string name="theme_sample_lyric">"Wenn ich "</string>
+    <string name="toast_backup_saved">Backup gespeichert</string>
+    <string name="toast_backup_failed">Backup konnte nicht gespeichert werden</string>
+    <string name="toast_invalid_file">Ungültige Datei</string>
+    <string name="toast_cache_cleared">Cache geleert</string>
+    <string name="toast_history_cleared">Verlauf gelöscht</string>
+    <string name="toast_already_downloading">Es werden schon andere Akkorde heruntergeladen</string>
+    <string name="toast_all_offline">Alles ist schon offline gespeichert</string>
+
+    <!-- Reading themes and colours -->
+    <string name="theme_dark">Dunkel</string>
+    <string name="theme_light">Hell</string>
+    <string name="theme_sepia">Sepia (Kindle)</string>
+    <string name="theme_paper">Papier (E-Ink)</string>
+    <string name="theme_night">Nacht (warmes Licht)</string>
+    <string name="theme_amoled">Schwarz (AMOLED)</string>
+    <string name="theme_contrast">Hoher Kontrast</string>
+    <string name="color_from_theme">Vom Design</string>
+    <string name="color_orange">Orange</string>
+    <string name="color_blue">Blau</string>
+    <string name="color_red">Rot</string>
+    <string name="color_green">Grün</string>
+    <string name="color_purple">Lila</string>
+    <string name="color_max_contrast">Maximaler Kontrast</string>
+    <string name="color_soft_gray">Sanftes Grau</string>
+    <string name="color_night_blue">Nachtblau</string>
+    <string name="color_sepia">Sepia</string>
+    <string name="color_moss_green">Moosgrün</string>
+
+    <!-- Errors shown to the user -->
+    <string name="error_search_unavailable">Suche nicht verfügbar (%1$d)</string>
+    <string name="error_ug_search_unavailable">Ultimate-Guitar-Suche nicht verfügbar (%1$d)</string>
+    <string name="error_no_such_version">Diese Version gibt es für den Song nicht.</string>
+    <string name="error_open_sheet">Akkorde konnten nicht geöffnet werden. Prüfe die Verbindung.</string>
+    <string name="error_no_sheet_on_page">Die Seite enthält keine Gitarrenakkorde.</string>
+    <string name="error_open_link">Link konnte nicht geöffnet werden. Prüfe die Verbindung.</string>
+    <string name="error_no_songs_on_page">Keine Songs oder Playlists auf dieser Seite gefunden. Ist die Playlist öffentlich?</string>
+    <string name="error_not_backup">Die Datei ist kein Pestana-Backup</string>
+
+    <string name="delete_selected_playlist_q">Ausgewählte Playlist löschen?</string>
+    <string name="remove_selected_song_q">Ausgewählten Song entfernen?</string>
+
+    <!-- Counts -->
+    <plurals name="songs_count">
+        <item quantity="one">%d Song</item>
+        <item quantity="other">%d Songs</item>
+    </plurals>
+    <plurals name="albums_count">
+        <item quantity="one">%d Album</item>
+        <item quantity="other">%d Alben</item>
+    </plurals>
+    <plurals name="playlists_selected">
+        <item quantity="one">%d Playlist ausgewählt</item>
+        <item quantity="other">%d Playlists ausgewählt</item>
+    </plurals>
+    <plurals name="songs_selected">
+        <item quantity="one">%d Song ausgewählt</item>
+        <item quantity="other">%d Songs ausgewählt</item>
+    </plurals>
+    <plurals name="delete_selected_playlists_q">
+        <item quantity="one">%d ausgewählte Playlist löschen?</item>
+        <item quantity="other">%d ausgewählte Playlists löschen?</item>
+    </plurals>
+    <plurals name="remove_selected_songs_q">
+        <item quantity="one">%d ausgewählten Song entfernen?</item>
+        <item quantity="other">%d ausgewählte Songs entfernen?</item>
+    </plurals>
+    <plurals name="toast_songs_added_to">
+        <item quantity="one">%1$d Song zu %2$s hinzugefügt</item>
+        <item quantity="other">%1$d Songs zu %2$s hinzugefügt</item>
+    </plurals>
+    <plurals name="toast_added_to_some_already">
+        <item quantity="one">%1$d zu %2$s hinzugefügt (%3$d waren schon drin)</item>
+        <item quantity="other">%1$d zu %2$s hinzugefügt (%3$d waren schon drin)</item>
+    </plurals>
+    <plurals name="toast_saved_offline">
+        <item quantity="one">%d Song offline gespeichert</item>
+        <item quantity="other">%d Songs offline gespeichert</item>
+    </plurals>
+    <plurals name="toast_saved_offline_partial">
+        <item quantity="one">%1$d von %2$d Song gespeichert (Fehler bei manchen)</item>
+        <item quantity="other">%1$d von %2$d Songs gespeichert (Fehler bei manchen)</item>
+    </plurals>
+    <plurals name="playlists_imported">
+        <item quantity="one">%d Playlist importiert</item>
+        <item quantity="other">%d Playlists importiert</item>
+    </plurals>
+    <plurals name="playlists_in_profile">
+        <item quantity="one">%d Playlist in diesem Profil</item>
+        <item quantity="other">%d Playlists in diesem Profil</item>
+    </plurals>
+    <plurals name="import_n_songs">
+        <item quantity="one">%d Song importieren</item>
+        <item quantity="other">%d Songs importieren</item>
+    </plurals>
+    <plurals name="import_n_playlists">
+        <item quantity="one">%d Playlist importieren</item>
+        <item quantity="other">%d Playlists importieren</item>
+    </plurals>
+    <plurals name="toast_backup_restored">
+        <item quantity="one">Backup wiederhergestellt (%d Eintrag)</item>
+        <item quantity="other">Backup wiederhergestellt (%d Einträge)</item>
+    </plurals>
+    <plurals name="offline_sheets_sub">
+        <item quantity="one">%d Song: Favoriten, aus Playlists, aus Lieblingsalben und die 10 zuletzt geöffneten · zum Löschen tippen</item>
+        <item quantity="other">%d Songs: Favoriten, aus Playlists, aus Lieblingsalben und die 10 zuletzt geöffneten · zum Löschen tippen</item>
+    </plurals>
+    <string name="tuning_e_standard">E (Standard)</string>
+</resources>

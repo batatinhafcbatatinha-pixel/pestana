@@ -1,0 +1,3 @@
+/* InfoPlist.strings (German) */
+
+"NSMicrophoneUsageDescription" = "Das Stimmgerät hört dein Instrument. Der Ton wird nur auf dem Gerät analysiert; nichts wird aufgenommen oder gesendet.";

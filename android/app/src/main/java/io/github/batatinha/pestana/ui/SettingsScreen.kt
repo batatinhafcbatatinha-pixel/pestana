@@ -32,6 +32,8 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.text.withStyle
 import io.github.batatinha.pestana.AppState
+import io.github.batatinha.pestana.R
+import androidx.compose.ui.res.stringResource
 
 @Composable
 fun SettingsScreen(state: AppState) {
@@ -44,32 +46,32 @@ fun SettingsScreen(state: AppState) {
         if (uri == null) return@rememberLauncherForActivityResult
         runCatching {
             ctx.contentResolver.openOutputStream(uri)!!.use { it.write(state.db.exportJson().toByteArray()) }
-        }.onSuccess { state.toast = "Backup salvo" }.onFailure { state.toast = "Não consegui salvar o backup" }
+        }.onSuccess { state.toast = ctx.getString(R.string.toast_backup_saved) }.onFailure { state.toast = ctx.getString(R.string.toast_backup_failed) }
     }
     val importer = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         if (uri == null) return@rememberLauncherForActivityResult
         runCatching {
             val json = ctx.contentResolver.openInputStream(uri)!!.use { it.readBytes().decodeToString() }
             state.db.importJson(json)
-        }.onSuccess { state.changed(); state.toast = "Backup restaurado ($it itens)" }
-            .onFailure { state.toast = it.message ?: "Arquivo inválido" }
+        }.onSuccess { state.changed(); state.toast = ctx.resources.getQuantityString(R.plurals.toast_backup_restored, it, it) }
+            .onFailure { state.toast = ctx.getString(if (it is io.github.batatinha.pestana.Db.NotBackup) R.string.error_not_backup else R.string.toast_invalid_file) }
     }
 
     Column(Modifier.fillMaxSize()) {
-        TopBar("Ajustes", onBack = { state.back() })
+        TopBar(stringResource(R.string.settings), onBack = { state.back() })
         Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState())) {
-            SectionTitle("Instrumento")
+            SectionTitle(stringResource(R.string.instrument))
             Row(Modifier.horizontalScroll(rememberScrollState()).padding(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                io.github.batatinha.pestana.Instruments.all.forEach { (id, label) -> Pill(label, s.instrument == id) { s.putInstrument(id) } }
+                io.github.batatinha.pestana.Instruments.all.forEach { (id, label) -> Pill(stringResource(label), s.instrument == id) { s.putInstrument(id) } }
             }
             Text(
-                "Muda os diagramas de acorde, abre a versão para baixo quando existir e ajusta o afinador.",
+                stringResource(R.string.instrument_help),
                 color = t.muted, fontSize = 12.sp, modifier = Modifier.padding(horizontal = 20.dp, vertical = 6.dp),
             )
             Column(Modifier.padding(horizontal = 20.dp)) {
-                ToggleRow("Canhoto", s.leftHanded, "Diagramas espelhados e cordas do afinador na ordem do canhoto") { s.putLeftHanded(it) }
+                ToggleRow(stringResource(R.string.left_handed), s.leftHanded, stringResource(R.string.left_handed_sub)) { s.putLeftHanded(it) }
             }
-            SectionTitle("Tema de leitura")
+            SectionTitle(stringResource(R.string.reading_theme))
             androidx.compose.runtime.CompositionLocalProvider(LocalChordColor provides s.chordColor) {
                 Row(Modifier.horizontalScroll(rememberScrollState()).padding(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                     ThemeCard(null, s.theme == "auto") { s.putTheme("auto") }
@@ -77,44 +79,44 @@ fun SettingsScreen(state: AppState) {
                 }
             }
             Column(Modifier.padding(horizontal = 20.dp)) {
-                Stepper("Tamanho da letra", "${s.fontSize.toInt()}", { s.putFontSize(s.fontSize - 1) }, { s.putFontSize(s.fontSize + 1) })
-                Stepper("Espaçamento entre linhas", "%.2f".format(s.lineSpacing), { s.putLineSpacing(s.lineSpacing - 0.05f) }, { s.putLineSpacing(s.lineSpacing + 0.05f) })
+                Stepper(stringResource(R.string.font_size), "${s.fontSize.toInt()}", { s.putFontSize(s.fontSize - 1) }, { s.putFontSize(s.fontSize + 1) })
+                Stepper(stringResource(R.string.line_spacing), "%.2f".format(s.lineSpacing), { s.putLineSpacing(s.lineSpacing - 0.05f) }, { s.putLineSpacing(s.lineSpacing + 0.05f) })
             }
-            SectionTitle("Cor dos acordes")
+            SectionTitle(stringResource(R.string.chord_color))
             Row(Modifier.horizontalScroll(rememberScrollState()).padding(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                ChordColors.all.forEachIndexed { i, (name, _) -> Pill(name, s.chordColor == i) { s.putChordColor(i) } }
+                ChordColors.all.forEachIndexed { i, (name, _) -> Pill(stringResource(name), s.chordColor == i) { s.putChordColor(i) } }
             }
-            SectionTitle("Cor da letra")
+            SectionTitle(stringResource(R.string.lyric_color))
             Row(Modifier.horizontalScroll(rememberScrollState()).padding(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                LyricColors.all.forEachIndexed { i, (name, _) -> Pill(name, s.lyricColor == i) { s.putLyricColor(i) } }
+                LyricColors.all.forEachIndexed { i, (name, _) -> Pill(stringResource(name), s.lyricColor == i) { s.putLyricColor(i) } }
             }
-            SectionTitle("Cifras")
+            SectionTitle(stringResource(R.string.sheets))
             Column(Modifier.padding(horizontal = 20.dp)) {
-                ToggleRow("Mostrar tablaturas", s.showTabs, "Solos e riffs dentro da cifra") { s.putShowTabs(it) }
-                ToggleRow("Mostrar diagramas dos acordes", s.showDiagrams) { s.putShowDiagrams(it) }
-                ToggleRow("Manter a tela ligada", s.keepScreenOn, "Enquanto uma cifra estiver aberta") { s.putKeepScreenOn(it) }
-                ToggleRow("Rolar com as teclas de volume", s.volumeKeys, "Pedais Bluetooth funcionam sempre (Page Up/Down, setas)") { s.putVolumeKeys(it) }
+                ToggleRow(stringResource(R.string.show_tabs), s.showTabs, stringResource(R.string.show_tabs_sub)) { s.putShowTabs(it) }
+                ToggleRow(stringResource(R.string.show_diagrams), s.showDiagrams) { s.putShowDiagrams(it) }
+                ToggleRow(stringResource(R.string.keep_screen_on), s.keepScreenOn, stringResource(R.string.keep_screen_on_sub)) { s.putKeepScreenOn(it) }
+                ToggleRow(stringResource(R.string.volume_keys), s.volumeKeys, stringResource(R.string.volume_keys_sub)) { s.putVolumeKeys(it) }
                 Row(Modifier.padding(vertical = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Text("Acidentes", color = t.text, modifier = Modifier.weight(1f))
-                    Pill("Auto", s.accidentals == 0) { s.putAccidentals(0) }
+                    Text(stringResource(R.string.accidentals), color = t.text, modifier = Modifier.weight(1f))
+                    Pill(stringResource(R.string.auto), s.accidentals == 0) { s.putAccidentals(0) }
                     Pill("♯", s.accidentals == 1) { s.putAccidentals(1) }
                     Pill("♭", s.accidentals == 2) { s.putAccidentals(2) }
                 }
             }
-            SectionTitle("Afinador")
+            SectionTitle(stringResource(R.string.nav_tuner))
             Column(Modifier.padding(horizontal = 20.dp)) {
-                Stepper("Referência A4", "${s.a4.toInt()} Hz", { s.putA4(s.a4 - 1) }, { s.putA4(s.a4 + 1) })
+                Stepper(stringResource(R.string.a4_reference), "${s.a4.toInt()} Hz", { s.putA4(s.a4 - 1) }, { s.putA4(s.a4 + 1) })
             }
-            SectionTitle("Seus dados (só neste aparelho)")
-            ListRow("Fazer backup", "Favoritos, playlists, ajustes por música e cifras próprias") { exporter.launch("pestana-backup.json") }
-            ListRow("Restaurar backup", "Junta com o que já existe") { importer.launch(arrayOf("application/json", "text/plain", "*/*")) }
-            ListRow("Cifras salvas para offline", "$cached cifras: favoritas, de playlists, de álbuns favoritos e as 10 últimas abertas · toque para apagar") {
-                state.db.clearCache(); cached = 0; state.toast = "Cache apagado"
+            SectionTitle(stringResource(R.string.your_data))
+            ListRow(stringResource(R.string.backup), stringResource(R.string.backup_sub)) { exporter.launch("pestana-backup.json") }
+            ListRow(stringResource(R.string.restore_backup), stringResource(R.string.restore_backup_sub)) { importer.launch(arrayOf("application/json", "text/plain", "*/*")) }
+            ListRow(stringResource(R.string.offline_sheets), androidx.compose.ui.res.pluralStringResource(R.plurals.offline_sheets_sub, cached, cached)) {
+                state.db.clearCache(); cached = 0; state.toast = ctx.getString(R.string.toast_cache_cleared)
             }
-            ListRow("Limpar histórico", "Lista de abertas recentemente") { state.db.clearRecents(); state.changed(); state.toast = "Histórico limpo" }
-            SectionTitle("Sobre")
+            ListRow(stringResource(R.string.clear_history), stringResource(R.string.clear_history_sub)) { state.db.clearRecents(); state.changed(); state.toast = ctx.getString(R.string.toast_history_cleared) }
+            SectionTitle(stringResource(R.string.about))
             Text(
-                "Pestana 0.1 · código aberto (MIT).\nAs cifras pertencem aos seus autores e sites de origem; o app só as exibe para uso pessoal.",
+                stringResource(R.string.about_body),
                 color = t.muted, fontSize = 13.sp, modifier = Modifier.padding(horizontal = 20.dp),
             )
             Spacer(Modifier.height(32.dp))
@@ -142,7 +144,7 @@ private fun ThemeCard(th: ReadingTheme?, selected: Boolean, onClick: () -> Unit)
             },
             fontFamily = FontFamily.Monospace, fontSize = 12.sp,
         )
-        Text("Quando eu ", color = p.text, fontFamily = FontFamily.Monospace, fontSize = 12.sp)
+        Text(stringResource(R.string.theme_sample_lyric), color = p.text, fontFamily = FontFamily.Monospace, fontSize = 12.sp)
         Text(
             androidx.compose.ui.text.buildAnnotatedString {
                 val line = androidx.compose.ui.text.SpanStyle(color = p.tab.copy(alpha = 0.75f))
@@ -156,7 +158,7 @@ private fun ThemeCard(th: ReadingTheme?, selected: Boolean, onClick: () -> Unit)
             fontFamily = FontFamily.Monospace, fontSize = 12.sp,
         )
         Spacer(Modifier.height(6.dp))
-        Text(th?.name ?: "Do sistema", color = p.muted, fontSize = 11.sp, maxLines = 1)
+        Text(if (th != null) stringResource(th.name) else stringResource(R.string.theme_system), color = p.muted, fontSize = 11.sp, maxLines = 1)
     }
 }
 
