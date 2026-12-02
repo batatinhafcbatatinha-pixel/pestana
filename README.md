@@ -35,8 +35,10 @@ O app de Mac e o de iPhone são gerados automaticamente pelo CI, mas **ainda nã
 
 Todo arquivo de release tem um atestado assinado de proveniência. Para conferir: `gh attestation verify <arquivo> -R batatinhafcbatatinha-pixel/pestana`. O [SECURITY.md](SECURITY.md) explica isso em detalhe.
 
-- **Rápido e pequeno:** no Android usa Kotlin + Jetpack Compose e, no Mac e no iPhone, SwiftUI. Os três usam o mesmo núcleo em Rust, por JNI e por ABI C. O APK tem cerca de 1,8 MB.
-- **Instrumentos:** violão/guitarra ou baixo, à escolha em Ajustes ou dentro da cifra. Os diagramas viram caixas de baixo (tônica, quinta e oitava), a versão para baixo da cifra abre primeiro e o afinador muda junto. Há também modo **canhoto**.
+- **Rápido e pequeno:** no Android usa Kotlin + Jetpack Compose e, no Mac e no iPhone, SwiftUI. Os três usam o mesmo núcleo em Rust, por JNI e por ABI C. O APK tem cerca de 2,4 MB.
+- **Duas fontes:** Cifra Club e Ultimate Guitar. A busca junta os dois numa lista só (músicas, artistas e álbuns), e dentro da cifra um seletor troca de site; a escolha vale para as próximas cifras.
+- **Instrumentos:** violão/guitarra, baixo, ukulele e cavaquinho, à escolha em Ajustes ou dentro da cifra (só aparecem os que a música tem). Os diagramas mudam para o instrumento, a versão para baixo da cifra abre primeiro e o afinador muda junto. Há também modo **canhoto**.
+- **8 idiomas:** português, inglês, espanhol, francês, alemão, italiano, holandês e polonês. O app abre no idioma do aparelho.
 - **Tudo local:** favoritos (músicas, artistas e álbuns), playlists, histórico e ajustes por música ficam num SQLite no aparelho. Não existe conta nem servidor.
 - **Offline:** toda cifra aberta fica salva. Dá para baixar uma playlist inteira de uma vez para usar sem internet.
 - **Ordenar e filtrar:** playlists, favoritas e álbuns podem ser ordenados (tocadas por último, lançamento, A–Z, artista, álbum) e filtrados por solo, riff, capotraste e afinação.
@@ -47,7 +49,8 @@ Todo arquivo de release tem um atestado assinado de proveniência. Para conferir
 - Os acordes ficam **sempre sobre a sílaba certa**. Numa tela estreita, a linha de acordes e a letra quebram juntas, na mesma coluna, e nunca no meio de um acorde. As tablaturas quebram em bloco, com as 6 cordas alinhadas.
 - **Seções:** Principal, Simplificada, Solos, Riffs e as outras versões publicadas (Acústica, Versão 2, 3…). A aba Simplificada só aparece quando a música tem essa versão; para as outras, "Simplificar acordes" reduz os acordes a tríades.
 - **Ajustes de leitura:** transposição com a grafia certa (♯/♭ conforme o tom), capotraste com formas equivalentes, simplificar acordes, mostrar ou ocultar tablaturas e diagramas.
-- **Diagramas de acorde para qualquer acorde:** a tabela cobre os shapes abertos clássicos, e os demais saem de uma busca que pontua a tocabilidade (posição, pestana, cordas abafadas, baixo correto). Há modo canhoto.
+- **Afinação:** numa música em outra afinação (ex.: meio tom abaixo), um seletor mostra a afinação dela e deixa escolher outra; os acordes são transpostos para soar igual.
+- **Diagramas de acorde para qualquer acorde:** a tabela cobre os shapes abertos clássicos, e os demais saem de uma busca que pontua a tocabilidade (posição, pestana, cordas abafadas, baixo correto). Tocar num acorde mostra até 8 desenhos dele; o escolhido fica salvo só para aquela música. Há modo canhoto.
 - **Rolagem automática:** velocidade ajustável, lembrada por música.
 - **Pedal Bluetooth:** Page Up/Down, setas e espaço viram a página. As teclas de volume também podem rolar (opcional).
 - **Cores:** os acordes têm cor própria, e dá para escolher a cor dos acordes e a da letra. Nas tablaturas, os números e as técnicas (h, p, b, /, ~) ficam destacados das linhas.
@@ -67,9 +70,9 @@ Tem precisão de amostra: os cliques são mixados no próprio fluxo de áudio, e
 
 ## De onde vêm as cifras
 
-A busca usa o endpoint público de busca da Cifra Club. O próprio celular abre a página da música como um navegador faria: primeiro tenta HTTP simples e, se não der, usa o WebView do sistema, bloqueando anúncios. O núcleo em Rust extrai o bloco `<pre>`, o tom, o capotraste, a afinação e os links de outras versões.
+A busca usa o endpoint público de busca da Cifra Club e a página de busca do Ultimate Guitar. O próprio celular abre a página da música como um navegador faria: primeiro tenta HTTP simples e, se não der, usa o WebView do sistema, bloqueando anúncios. O núcleo em Rust extrai o bloco `<pre>`, o tom, o capotraste, a afinação e os links de outras versões.
 
-O parser não depende de classes CSS de um site específico, então funciona com outras páginas de cifra (opção **Importar › link**). Isso inclui o **Ultimate Guitar**, cuja cifra vem num JSON embutido na página. O **Songsterr** não é suportado: lá só existem tablaturas desenhadas a partir de partituras, sem cifra em texto. Também dá para **colar o texto** de qualquer cifra, ou **compartilhar** um link ou texto de outro app para o Pestana.
+O parser não depende de classes CSS de um site específico, então funciona com outras páginas de cifra (opção **Importar › link**). No **Ultimate Guitar**, a cifra vem num JSON embutido na página, e as outras versões da música (acordes, tablatura, baixo) saem da busca do site. O **Songsterr** não é suportado: lá só existem tablaturas desenhadas a partir de partituras, sem cifra em texto. Também dá para **colar o texto** de qualquer cifra, ou **compartilhar** um link ou texto de outro app para o Pestana.
 
 **Importar playlists da Cifra Club:** cole o link de uma playlist pública, ou do seu perfil para escolher várias, sem fazer login. O app cria playlists locais e, se você quiser, baixa todas as cifras para usar offline.
 
