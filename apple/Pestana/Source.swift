@@ -367,7 +367,7 @@ enum Source {
     }
 
     /// A name compared loosely: no accents, case, punctuation or spaces ("Legião Urbana" = "legiaourbana").
-    static func loose(_ s: String) -> String {
+    nonisolated static func loose(_ s: String) -> String {
         String(s.folding(options: [.diacriticInsensitive, .caseInsensitive], locale: nil).lowercased().unicodeScalars
             .filter { CharacterSet.alphanumerics.contains($0) }.map(Character.init))
     }
