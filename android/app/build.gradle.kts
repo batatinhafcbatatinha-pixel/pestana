@@ -1,12 +1,14 @@
 plugins {
     id("com.android.application")
-    id("org.jetbrains.kotlin.android")
     id("org.jetbrains.kotlin.plugin.compose")
 }
 
 android {
     namespace = "io.github.batatinha.pestana"
-    compileSdk = 36
+    // Compose 1.13 (BOM 2026.11) needs Android API 37.1 to compile against.
+    compileSdk {
+        version = release(37) { minorApiLevel = 1 }
+    }
 
     defaultConfig {
         applicationId = "io.github.batatinha.pestana"
@@ -75,7 +77,7 @@ kotlin {
 
 // Builds the Rust core (../../core) into jniLibs with cargo-ndk.
 // Skip with -PskipRust when the libraries are already built.
-val cargoBuild by tasks.registering(Exec::class) {
+val cargoBuild = tasks.register<Exec>("cargoBuild") {
     group = "build"
     description = "Builds libpestana.so for every ABI with cargo-ndk"
     workingDir = rootProject.file("../core")
@@ -92,7 +94,7 @@ if (!project.hasProperty("skipRust")) {
 }
 
 dependencies {
-    val composeBom = platform("androidx.compose:compose-bom:2025.06.01")
+    val composeBom = platform("androidx.compose:compose-bom:2026.11.01")
     implementation(composeBom)
     implementation("androidx.compose.ui:ui")
     implementation("androidx.compose.foundation:foundation")
