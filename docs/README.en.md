@@ -44,6 +44,16 @@ Every release file has a signed provenance attestation. To verify: `gh attestati
 - **Sort and filter:** playlists, favorites and albums can be sorted (last played, release date, A-Z, artist, album) and filtered by solo, riff, capo and tuning.
 - **Artist page:** the 15 most played songs and the full discography.
 
+## Supported sites
+
+| Site | Chord sheets | Playlists | Profile (pick several playlists) |
+|---|---|---|---|
+| **Cifra Club** | ✓ search and link | ✓ public playlist | ✓ `cifraclub.com.br/@…` |
+| **Ultimate Guitar** | ✓ search and link | ✓ playlist shared by link | — (the site no longer has public profiles) |
+| **Spotify** | — (no chord sheets) | ✓ playlist and album | ✓ `open.spotify.com/user/…` |
+
+None of this needs a login.
+
 ## Reading chord sheets
 
 - Chords always sit **over the right syllable**. On a narrow screen, the chord line and the lyrics wrap together, in the same column, and never in the middle of a chord. Tablatures wrap as a block, with the 6 strings aligned.
@@ -74,7 +84,20 @@ Search uses Cifra Club's public search endpoint and Ultimate Guitar's search pag
 
 The parser does not depend on the CSS classes of a specific site, so it works with other chord sites (**Import › link** option). On **Ultimate Guitar**, the sheet comes in a JSON embedded in the page, and the song's other versions (chords, tab, bass) come from the site's search. **Songsterr** is not supported: it only has tablatures drawn from sheet music, with no text chord sheet. You can also **paste the text** of any chord sheet, or **share** a link or text from another app to Pestana.
 
-**Importing Cifra Club playlists:** paste the link of a public playlist, or of your profile to pick several, without logging in. The app creates local playlists and, if you want, downloads all the sheets for offline use.
+## Importing playlists
+
+In **Import › link**, paste one of these links, without logging in:
+
+- a **public Cifra Club playlist**;
+- a **playlist shared on Ultimate Guitar** (the link shown after turning on "Sharing Link" for the playlist);
+- a **Spotify playlist or album**;
+- a **Cifra Club or Spotify profile**: all of that person's public playlists show up, with cover and name, to tick one by one or with **Select all** / **Select none**.
+
+The app creates local playlists with the songs and, if you want, downloads their **chord sheets** for offline use. Each imported playlist quietly keeps where it came from (for example "Spotify · Someone").
+
+> **Pestana does not download music from Spotify.** No audio is downloaded, played or recorded. From Spotify the app only reads each track's **name and artist** (the same information as the playlist's public page) and uses it to look for the song's **chord sheet** on Cifra Club and, if it is not there, on Ultimate Guitar. Tracks neither site has are listed. What stays on the device is the text of the chord sheets.
+
+All of a Spotify playlist's tracks are read, with no 100-track limit.
 
 The chord sheets belong to the authors and the source sites. The app only displays them for personal use.
 

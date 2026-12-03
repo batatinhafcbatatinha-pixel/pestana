@@ -56,7 +56,7 @@ enum Core {
         take(pestana_instrument_shapes(name, instrument))
     }
 
-    /// "playlist/<id>" or "album/<id>" for a Spotify link, "" for any other.
+    /// "playlist/<id>", "album/<id>" or "user/<id>" (a profile) for a Spotify link, "" for any other.
     static func spotifyTarget(_ link: String) -> String {
         take(pestana_spotify_target(link))
     }
@@ -69,6 +69,16 @@ enum Core {
     /// A track's metadata (JSON) -> {"title","artist","raw"}.
     static func spotifyTrack(_ json: String) -> String {
         take(pestana_spotify_track(json))
+    }
+
+    /// A page of a profile's playlists (Web API JSON) -> {"owner","playlists":[{"url","label","image","tracks"}],"next"}.
+    static func spotifyUserPlaylists(_ json: String, user: String) -> String {
+        take(pestana_spotify_user_playlists(json, user))
+    }
+
+    /// A shared Ultimate Guitar playlist page -> {"title","songs":[{"url","title","artist","kind"}]}.
+    static func ugPlaylist(_ html: String) -> String {
+        take(pestana_ug_playlist(html))
     }
 
     /// A Spotify id (base62) as the 32 hex digits its metadata is asked by; "" when not one.

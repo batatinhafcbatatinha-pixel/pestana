@@ -124,8 +124,8 @@
     <string name="import_text_hint">"[Intro] C G Am F\n\nC          G\n  Testo con gli accordi sopra…"</string>
     <string name="save_and_open">Salva e apri</string>
     <string name="import_playlist">Importa playlist</string>
-    <string name="import_playlist_subtitle">Cifra Club, Spotify → il tuo dispositivo</string>
-    <string name="import_playlist_help">Incolla il link di una playlist pubblica (Cifra Club o Spotify), di un album di Spotify, o del tuo profilo Cifra Club per sceglierne più di una. Non serve accedere. I brani di Spotify vengono cercati su Cifra Club e Ultimate Guitar, e la playlist mantiene la sua copertina.</string>
+    <string name="import_playlist_subtitle">Cifra Club, Spotify, Ultimate Guitar → il tuo dispositivo</string>
+    <string name="import_playlist_help">Incolla il link di una playlist pubblica (Cifra Club o Spotify), di un album di Spotify, di una playlist condivisa su Ultimate Guitar, o di un profilo Cifra Club o Spotify per sceglierne più di una. Non serve accedere. I brani di Spotify vengono cercati su Cifra Club e Ultimate Guitar, e la playlist mantiene la sua copertina.</string>
     <string name="paste_playlist_link">Incolla il link della playlist o del profilo</string>
     <string name="reading_page">Lettura della pagina…</string>
     <string name="imported_playlist">Playlist importata</string>
@@ -287,6 +287,10 @@
     <string name="error_no_such_version">Il brano non ha questa versione.</string>
     <string name="error_open_sheet">Non riesco ad aprire gli accordi. Controlla la connessione.</string>
     <string name="error_no_sheet_on_page">La pagina non ha accordi per chitarra.</string>
+    <string name="select_all">Seleziona tutte</string>
+    <string name="select_none">Deseleziona tutte</string>
+    <string name="error_no_public_playlists">Questo profilo non ha playlist pubbliche.</string>
+    <string name="error_ug_playlist">Non riesco a leggere questa playlist di Ultimate Guitar. Il link di condivisione è attivo?</string>
     <string name="error_open_link">Non riesco ad aprire il link. Controlla la connessione.</string>
     <string name="error_no_songs_on_page">Nessun brano o playlist in questa pagina. La playlist è pubblica?</string>
     <string name="error_not_backup">Il file non è un backup di Pestana</string>

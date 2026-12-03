@@ -315,6 +315,15 @@ fun PlaylistScreen(state: AppState, id: Long, initialName: String) {
                 if (info != null && (info.image.isNotBlank() || info.artists.isNotEmpty())) {
                     Box(Modifier.fillMaxWidth().padding(vertical = 8.dp), contentAlignment = Alignment.Center) { PlaylistCover(info, size = 180.dp) }
                 }
+                // Where an imported playlist came from, kept out of the way.
+                if (info != null && info.source.isNotBlank()) {
+                    Text(
+                        info.source, color = t.muted.copy(alpha = 0.7f), fontSize = 11.sp, maxLines = 1,
+                        overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
+                        textAlign = androidx.compose.ui.text.style.TextAlign.Center,
+                        modifier = Modifier.fillMaxWidth().padding(horizontal = 24.dp).padding(bottom = 6.dp),
+                    )
+                }
             }
             if (songs.isEmpty()) item { EmptyState(stringResource(R.string.empty_playlist), stringResource(R.string.empty_playlist_body)) }
             if (songs.isNotEmpty() && shown.isEmpty()) item { EmptyState(stringResource(R.string.no_filter_match), stringResource(R.string.no_filter_match_body)) }

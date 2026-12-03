@@ -4,8 +4,9 @@
 
 use crate::json::{self, Json, Value};
 
-/// "playlist/<id>" or "album/<id>" out of any Spotify link (open.spotify.com,
-/// with or without "intl-xx/" or "embed/", or a "spotify:playlist:<id>" URI).
+/// "playlist/<id>", "album/<id>" or "user/<id>" (a profile, to pick among its
+/// public playlists) out of any Spotify link (open.spotify.com, with or without
+/// "intl-xx/" or "embed/", or a "spotify:playlist:<id>" URI).
 /// Empty when the link is not one.
 pub fn spotify_target(link: &str) -> String {
     let l = link.trim();
@@ -14,6 +15,9 @@ pub fn spotify_target(link: &str) -> String {
         if let (Some(kind), Some(id)) = (it.next(), it.next()) {
             if matches!(kind, "playlist" | "album") && valid_id(id) {
                 return format!("{kind}/{id}");
+            }
+            if kind == "user" && valid_user(id) {
+                return format!("user/{id}");
             }
         }
         return String::new();
@@ -27,12 +31,55 @@ pub fn spotify_target(link: &str) -> String {
     let segs: Vec<&str> = path.split('/').filter(|s| !s.is_empty() && *s != "embed" && !s.starts_with("intl-")).collect();
     match segs.as_slice() {
         [kind, id, ..] if matches!(*kind, "playlist" | "album") && valid_id(id) => format!("{kind}/{id}"),
+        ["user", id, ..] if valid_user(id) => format!("user/{id}"),
         _ => String::new(),
     }
 }
 
 fn valid_id(id: &str) -> bool {
     !id.is_empty() && id.len() <= 40 && id.chars().all(|c| c.is_ascii_alphanumeric())
+}
+
+/// A profile's id: generated ("31yqv5wu2csj7usgqtmopfohad5a") or, on older
+/// accounts, the name chosen at sign-up ("joao.silva_92").
+fn valid_user(id: &str) -> bool {
+    !id.is_empty() && id.len() <= 64 && id.chars().all(|c| c.is_ascii_alphanumeric() || matches!(c, '.' | '_' | '-'))
+}
+
+/// One page of a profile's public playlists (Web API "users/<id>/playlists",
+/// read with the embed page's anonymous session) ->
+/// {"owner","playlists":[{"url","label","image","tracks"}],"next"}.
+/// `owner` is the profile's name as its playlists credit it; `next` the
+/// address of the following page, empty on the last.
+pub fn spotify_user_playlists(json_text: &str, user: &str) -> String {
+    let v = json::parse(json_text);
+    let items = v.as_ref().and_then(|v| v.get("items")).map_or(&[][..], Value::items);
+    let mut owner = String::new();
+    let mut j = Json::object();
+    j.key("playlists").begin_array();
+    for p in items {
+        let id = p.get("id").map_or("", Value::str);
+        let name = p.get("name").map_or("", Value::str).trim();
+        if !valid_id(id) || name.is_empty() {
+            continue;
+        }
+        let by = p.get("owner");
+        if owner.is_empty() && by.and_then(|o| o.get("id")).map_or("", Value::str) == user {
+            owner = by.and_then(|o| o.get("display_name")).map_or("", Value::str).trim().to_string();
+        }
+        j.begin_object();
+        j.key("url").string(&format!("https://open.spotify.com/playlist/{id}"));
+        j.key("label").string(name);
+        j.key("image").string(&p.get("images").map_or(String::new(), best_image));
+        j.key("tracks").int(p.get("tracks").and_then(|t| t.get("total")).map_or(-1.0, Value::num) as i64);
+        j.end_object();
+    }
+    j.end_array();
+    j.key("owner").string(&owner);
+    let next = v.as_ref().and_then(|v| v.get("next")).map_or("", Value::str);
+    // Only the API's own pages are followed.
+    j.key("next").string(if next.starts_with("https://api.spotify.com/") { next } else { "" });
+    j.finish()
 }
 
 /// The name a chord site gives a song: Spotify's title without what it adds
@@ -130,7 +177,8 @@ fn best_image(list: &Value) -> String {
         .map_or(String::new(), |u| u.str().to_string())
 }
 
-/// An embed page -> {"kind","title","image","token","tracks":[{"uri","title","artist","raw"}]}.
+/// An embed page -> {"kind","title","owner","image","token","tracks":[{"uri","title","artist","raw"}]}.
+/// `owner` is who made the playlist (the artist, for an album).
 /// `token` is the page's anonymous session, which reads the whole list (the
 /// page itself shows up to 100 tracks).
 /// `title` is the cleaned name to look up; `artist` the first artist credited.
@@ -147,6 +195,7 @@ pub fn spotify_embed(html: &str) -> String {
     let Some(e) = entity else {
         j.key("kind").string("");
         j.key("title").string("");
+        j.key("owner").string("");
         j.key("image").string("");
         j.key("token").string("");
         j.key("tracks").begin_array().end_array();
@@ -160,6 +209,7 @@ pub fn spotify_embed(html: &str) -> String {
     }
     j.key("kind").string(kind);
     j.key("title").string(title.trim());
+    j.key("owner").string(e.get("subtitle").map_or("", Value::str).replace('\u{a0}', " ").trim());
     let token = next_token(html);
     j.key("image").string(&image);
     j.key("token").string(&token);
@@ -201,6 +251,13 @@ mod tests {
         assert_eq!(spotify_target("https://open.spotify.com/track/abc123"), "");
         assert_eq!(spotify_target("https://www.cifraclub.com.br/musico/1/repertorio/2/"), "");
         assert_eq!(spotify_target("https://evil.com/open.spotify.com/playlist/abc"), "");
+        assert_eq!(
+            spotify_target("https://open.spotify.com/user/31yqv5wu2csj7usgqtmopfohad5a?si=heJugbniQnaRxjAdFJgO_A&utm_source=copy-link&sci=spotify%3Acard-config%3A2NEuF9KjaEsFzl3jvwyuIm"),
+            "user/31yqv5wu2csj7usgqtmopfohad5a"
+        );
+        assert_eq!(spotify_target("https://open.spotify.com/intl-pt/user/joao.silva_92/"), "user/joao.silva_92");
+        assert_eq!(spotify_target("spotify:user:abc123"), "user/abc123");
+        assert_eq!(spotify_target("https://open.spotify.com/user/a%2Fb"), "");
     }
 
     #[test]
@@ -220,13 +277,13 @@ mod tests {
 
     #[test]
     fn reads_embed() {
-        let html = r#"<html><body><ol><li>x</li></ol><script id="__NEXT_DATA__" type="application/json">{"props":{"pageProps":{"state":{"data":{"entity":{"type":"playlist","name":"Rock é","coverArt":{"sources":[{"height":null,"width":null,"url":"https://i.scdn.co/image/abc"}]},"trackList":[
+        let html = r#"<html><body><ol><li>x</li></ol><script id="__NEXT_DATA__" type="application/json">{"props":{"pageProps":{"state":{"data":{"entity":{"type":"playlist","name":"Rock é","subtitle":"Fulano","coverArt":{"sources":[{"height":null,"width":null,"url":"https://i.scdn.co/image/abc"}]},"trackList":[
 {"uri":"spotify:track:1","title":"Come Together - Remastered 2009","subtitle":"The Beatles","entityType":"track"},
 {"uri":"spotify:track:2","title":"BbY WOW","subtitle":"KAROL G, Judeline","entityType":"track"},
 {"uri":"spotify:episode:3","title":"Ep","subtitle":"Pod","entityType":"episode"}]}}}}}}</script></body></html>"#;
         let j = spotify_embed(html);
         assert!(j.contains(r#""kind":"playlist""#), "{j}");
-        assert!(j.contains(r#""title":"Rock é""#), "{j}");
+        assert!(j.contains(r#""title":"Rock é","owner":"Fulano""#), "{j}");
         assert!(j.contains(r#""image":"https://i.scdn.co/image/abc""#), "{j}");
         assert!(j.contains(r#"{"uri":"spotify:track:1","title":"Come Together","artist":"The Beatles","raw":"Come Together - Remastered 2009"}"#), "{j}");
         assert!(j.contains(r#"{"uri":"spotify:track:2","title":"BbY WOW","artist":"KAROL G","raw":"BbY WOW"}"#), "{j}");
@@ -239,6 +296,23 @@ mod tests {
         assert_eq!(j, r#"{"title":"Cooler Than Me","artist":"Mike Posner","raw":"Cooler Than Me - Single Mix"}"#);
         assert_eq!(spotify_gid("2V4bv1fNWfTcyRJKmej6Sj"), "5ff4e37e80cb41f4b2298ec4622d23c7");
         assert_eq!(spotify_gid("bad!"), "");
+    }
+
+    #[test]
+    fn user_playlists() {
+        let j = spotify_user_playlists(
+            r#"{"items":[{"id":"75KvRvm4bNIeeWXMywzJKy","name":"soundtrack","images":[{"height":null,"url":"https://i/a","width":null}],"owner":{"display_name":"Fulano","id":"u1"},"tracks":{"total":12}},
+            {"id":"bad id","name":"x"},null,
+            {"id":"abc","name":" Rock ","images":[],"owner":{"display_name":"Outro","id":"u2"}}],
+            "next":"https://api.spotify.com/v1/users/u1/playlists?offset=50&limit=50"}"#,
+            "u1",
+        );
+        assert_eq!(
+            j,
+            r#"{"playlists":[{"url":"https://open.spotify.com/playlist/75KvRvm4bNIeeWXMywzJKy","label":"soundtrack","image":"https://i/a","tracks":12},{"url":"https://open.spotify.com/playlist/abc","label":"Rock","image":"","tracks":-1}],"owner":"Fulano","next":"https://api.spotify.com/v1/users/u1/playlists?offset=50&limit=50"}"#
+        );
+        assert!(spotify_user_playlists(r#"{"items":[],"next":"https://evil.com/x"}"#, "u").ends_with(r#""next":""}"#));
+        assert!(spotify_user_playlists("not json", "u").contains(r#""playlists":[]"#));
     }
 
     #[test]

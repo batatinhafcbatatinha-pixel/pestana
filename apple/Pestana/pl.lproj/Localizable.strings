@@ -270,7 +270,7 @@
 
 /* Spotify, playlist covers, versions by link, pinning, backup */
 "Importar playlist da Cifra Club ou do Spotify" = "Importuj playlistę z Cifra Club lub Spotify";
-"Cole o link de uma playlist pública (Cifra Club ou Spotify), de um álbum do Spotify, ou do seu perfil da Cifra Club para escolher várias. Não precisa entrar na conta. As músicas do Spotify são procuradas na Cifra Club e no Ultimate Guitar, e a playlist fica com a capa dela." = "Wklej link do publicznej playlisty (Cifra Club lub Spotify), albumu ze Spotify albo do swojego profilu Cifra Club, by wybrać kilka. Logowanie nie jest potrzebne. Utwory ze Spotify są wyszukiwane w Cifra Club i Ultimate Guitar, a playlista zachowuje okładkę.";
+"Cole o link de uma playlist pública (Cifra Club ou Spotify), de um álbum do Spotify, de uma playlist compartilhada no Ultimate Guitar, ou de um perfil da Cifra Club ou do Spotify para escolher várias. Não precisa entrar na conta. As músicas do Spotify são procuradas na Cifra Club e no Ultimate Guitar, e a playlist fica com a capa dela." = "Wklej link do publicznej playlisty (Cifra Club lub Spotify), albumu ze Spotify, playlisty udostępnionej w Ultimate Guitar albo do profilu Cifra Club lub Spotify, by wybrać kilka. Logowanie nie jest potrzebne. Utwory ze Spotify są wyszukiwane w Cifra Club i Ultimate Guitar, a playlista zachowuje okładkę.";
 "Lendo a playlist: %lld de %lld…" = "Czytam playlistę: %lld z %lld…";
 "Procurando as músicas: %lld de %lld…" = "Szukam utworów: %lld z %lld…";
 "Minha versão" = "Moja wersja";
@@ -292,3 +292,7 @@
 "cifraclub.com.br/… · open.spotify.com/…" = "cifraclub.com.br/… · open.spotify.com/…";
 "Escolher capa" = "Wybierz okładkę";
 "Remover capa" = "Usuń okładkę";
+"Selecionar todas" = "Zaznacz wszystkie";
+"Desmarcar todas" = "Odznacz wszystkie";
+"Esse perfil não tem playlists públicas." = "Ten profil nie ma publicznych playlist.";
+"Não consegui ler essa playlist do Ultimate Guitar. O link de compartilhamento está ativado?" = "Nie udało się odczytać tej playlisty z Ultimate Guitar. Czy link do udostępniania jest włączony?";

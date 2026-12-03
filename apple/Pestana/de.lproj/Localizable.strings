@@ -270,7 +270,7 @@
 
 /* Spotify, playlist covers, versions by link, pinning, backup */
 "Importar playlist da Cifra Club ou do Spotify" = "Playlist von Cifra Club oder Spotify importieren";
-"Cole o link de uma playlist pública (Cifra Club ou Spotify), de um álbum do Spotify, ou do seu perfil da Cifra Club para escolher várias. Não precisa entrar na conta. As músicas do Spotify são procuradas na Cifra Club e no Ultimate Guitar, e a playlist fica com a capa dela." = "Füge den Link einer öffentlichen Playlist (Cifra Club oder Spotify) oder eines Spotify-Albums ein, oder den deines Cifra-Club-Profils, um mehrere auszuwählen. Keine Anmeldung nötig. Spotify-Songs werden bei Cifra Club und Ultimate Guitar gesucht, und die Playlist behält ihr Cover.";
+"Cole o link de uma playlist pública (Cifra Club ou Spotify), de um álbum do Spotify, de uma playlist compartilhada no Ultimate Guitar, ou de um perfil da Cifra Club ou do Spotify para escolher várias. Não precisa entrar na conta. As músicas do Spotify são procuradas na Cifra Club e no Ultimate Guitar, e a playlist fica com a capa dela." = "Füge den Link einer öffentlichen Playlist (Cifra Club oder Spotify), eines Spotify-Albums oder einer auf Ultimate Guitar geteilten Playlist ein, oder den eines Cifra-Club- oder Spotify-Profils, um mehrere auszuwählen. Keine Anmeldung nötig. Spotify-Songs werden bei Cifra Club und Ultimate Guitar gesucht, und die Playlist behält ihr Cover.";
 "Lendo a playlist: %lld de %lld…" = "Playlist wird gelesen: %lld von %lld…";
 "Procurando as músicas: %lld de %lld…" = "Suche die Songs: %lld von %lld…";
 "Minha versão" = "Meine Version";
@@ -292,3 +292,7 @@
 "cifraclub.com.br/… · open.spotify.com/…" = "cifraclub.com.br/… · open.spotify.com/…";
 "Escolher capa" = "Cover wählen";
 "Remover capa" = "Cover entfernen";
+"Selecionar todas" = "Alle auswählen";
+"Desmarcar todas" = "Keine auswählen";
+"Esse perfil não tem playlists públicas." = "Dieses Profil hat keine öffentlichen Playlists.";
+"Não consegui ler essa playlist do Ultimate Guitar. O link de compartilhamento está ativado?" = "Diese Ultimate-Guitar-Playlist konnte nicht gelesen werden. Ist ihr Freigabelink aktiviert?";

@@ -23,6 +23,7 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Switch
 import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -48,9 +49,10 @@ import kotlinx.coroutines.launch
 
 /**
  * Imports playlists into local playlists: paste the link of a Cifra Club
- * playlist, of a profile to pick among its public playlists, or of a Spotify
- * playlist or album (its tracks are looked for on the chord sites, and its
- * cover becomes the playlist's picture).
+ * playlist, of a Spotify playlist or album (its tracks are looked for on the
+ * chord sites, and its cover becomes the playlist's picture), of a playlist
+ * shared on Ultimate Guitar, or of a Cifra Club or Spotify profile to pick
+ * among its public playlists. Each playlist keeps where it came from.
  */
 @Composable
 fun ImportPlaylistScreen(state: AppState, initialLink: String) {
@@ -86,8 +88,8 @@ fun ImportPlaylistScreen(state: AppState, initialLink: String) {
         }
     }
 
-    fun save(listName: String, songs: List<SongRef>, image: String = ""): Long {
-        val id = state.db.createPlaylist(listName, image)
+    fun save(listName: String, songs: List<SongRef>, image: String = "", source: String = ""): Long {
+        val id = state.db.createPlaylist(listName, image, source)
         songs.forEach { state.db.addToPlaylist(id, it) }
         return id
     }
@@ -98,7 +100,7 @@ fun ImportPlaylistScreen(state: AppState, initialLink: String) {
         scope.launch {
             val all = ArrayList<SongRef>()
             if (p.songs.isNotEmpty()) {
-                val id = save(name.trim().ifBlank { ctx.getString(R.string.imported_playlist) }, p.songs, p.image)
+                val id = save(name.trim().ifBlank { ctx.getString(R.string.imported_playlist) }, p.songs, p.image, p.source)
                 all += p.songs
                 state.changed()
                 if (offline) state.downloadForOffline(all)
@@ -107,10 +109,17 @@ fun ImportPlaylistScreen(state: AppState, initialLink: String) {
                 val chosen = p.playlists.filter { it.url in picked }
                 var done = 0
                 for (pl in chosen) {
-                    status = ctx.getString(R.string.importing_playlist, pl.label, done + 1, chosen.size)
-                    runCatching { Source.readPlaylistPage(ctx, pl.url) }.onSuccess { sub ->
+                    val head = ctx.getString(R.string.importing_playlist, pl.label, done + 1, chosen.size)
+                    status = head
+                    runCatching {
+                        // A Spotify list's tracks are looked for one by one: say how far it got.
+                        Source.readPlaylistPage(ctx, pl.url) { n, total, reading ->
+                            status = head + "\n" + ctx.getString(if (reading) R.string.reading_tracks else R.string.matching_tracks, n, total)
+                        }
+                    }.onSuccess { sub ->
                         if (sub.songs.isNotEmpty()) {
-                            save(pl.label, sub.songs)
+                            // The profile names the owner; the list's own page may not.
+                            save(pl.label, sub.songs, sub.image, p.source.ifBlank { sub.source })
                             all += sub.songs
                         }
                     }
@@ -174,9 +183,21 @@ fun ImportPlaylistScreen(state: AppState, initialLink: String) {
                         items(p.missing) { m -> Text(m, color = t.muted, fontSize = 13.sp, modifier = Modifier.padding(horizontal = 20.dp, vertical = 3.dp)) }
                     }
                 } else {
-                    item { SectionTitle(pluralStringResource(R.plurals.playlists_in_profile, p.playlists.size, p.playlists.size)) }
+                    item {
+                        Row(Modifier.fillMaxWidth().padding(end = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+                            Column(Modifier.weight(1f)) {
+                                SectionTitle(pluralStringResource(R.plurals.playlists_in_profile, p.playlists.size, p.playlists.size))
+                            }
+                            val every = picked.size == p.playlists.size
+                            TextButton(onClick = {
+                                picked.clear()
+                                if (!every) picked.addAll(p.playlists.map { it.url })
+                            }) { Text(stringResource(if (every) R.string.select_none else R.string.select_all), color = t.chord) }
+                        }
+                    }
                     items(p.playlists, key = { it.url }) { pl ->
-                        ListRow(pl.label, null, leading = { Monogram(pl.label, Ic.Playlist, round = false) }, trailing = {
+                        val sub = if (pl.tracks >= 0) pluralStringResource(R.plurals.songs_count, pl.tracks, pl.tracks) else null
+                        ListRow(pl.label, sub, leading = { Monogram(pl.label, Ic.Playlist, round = false, url = pl.image.ifBlank { null }) }, trailing = {
                             Checkbox(pl.url in picked, { on -> if (on) picked.add(pl.url) else picked.remove(pl.url) },
                                 colors = CheckboxDefaults.colors(checkedColor = t.chord, checkmarkColor = t.bg))
                         }) { if (pl.url in picked) picked.remove(pl.url) else picked.add(pl.url) }

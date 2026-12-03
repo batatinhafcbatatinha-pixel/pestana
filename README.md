@@ -46,6 +46,16 @@ Todo arquivo de release tem um atestado assinado de proveniência. Para conferir
 - **Ordenar e filtrar:** playlists, favoritas e álbuns podem ser ordenados (tocadas por último, lançamento, A–Z, artista, álbum) e filtrados por solo, riff, capotraste e afinação.
 - **Página do artista:** as 15 músicas mais tocadas e a discografia completa. A busca mostra até 10 artistas, e quem não tem foto na Cifra Club pega a do Letras.
 
+## Sites suportados
+
+| Site | Cifras | Playlists | Perfil (escolher várias playlists) |
+|---|---|---|---|
+| **Cifra Club** | ✓ busca e link | ✓ playlist pública | ✓ `cifraclub.com.br/@…` |
+| **Ultimate Guitar** | ✓ busca e link | ✓ playlist compartilhada por link | — (o site não tem mais perfis públicos) |
+| **Spotify** | — (não tem cifras) | ✓ playlist e álbum | ✓ `open.spotify.com/user/…` |
+
+Nada disso pede login.
+
 ## Leitura de cifras
 
 - Os acordes ficam **sempre sobre a sílaba certa**. Numa tela estreita, a linha de acordes e a letra quebram juntas, na mesma coluna, e nunca no meio de um acorde. As tablaturas quebram em bloco, com as 6 cordas alinhadas.
@@ -76,7 +86,20 @@ A busca usa o endpoint público de busca da Cifra Club e a página de busca do U
 
 O parser não depende de classes CSS de um site específico, então funciona com outras páginas de cifra (opção **Importar › link**). No **Ultimate Guitar**, a cifra vem num JSON embutido na página, e as outras versões da música (acordes, tablatura, baixo) saem da busca do site. O **Songsterr** não é suportado: lá só existem tablaturas desenhadas a partir de partituras, sem cifra em texto. Também dá para **colar o texto** de qualquer cifra, ou **compartilhar** um link ou texto de outro app para o Pestana.
 
-**Importar playlists da Cifra Club e do Spotify:** cole o link de uma playlist pública da Cifra Club, ou do seu perfil para escolher várias, ou o link de uma playlist ou álbum do Spotify, sem fazer login. Do Spotify vêm todas as faixas, sem limite de 100, e cada uma é procurada na Cifra Club e, se não estiver lá, no Ultimate Guitar; as que nenhum dos dois tem aparecem numa lista. O app cria playlists locais e, se você quiser, baixa todas as cifras para usar offline.
+## Importar playlists
+
+Em **Importar › link**, cole um destes links, sem fazer login:
+
+- uma **playlist pública da Cifra Club**;
+- uma **playlist compartilhada no Ultimate Guitar** (o link que aparece depois de ativar "Sharing Link" na playlist);
+- uma **playlist ou álbum do Spotify**;
+- um **perfil da Cifra Club ou do Spotify**: aparecem todas as playlists públicas da pessoa, com capa e nome, para marcar uma por uma ou usar **Selecionar todas** / **Desmarcar todas**.
+
+O app cria playlists locais com as músicas e, se você quiser, baixa as **cifras** delas para usar offline. Cada playlist importada guarda, discretamente, de onde veio (por exemplo "Spotify · Fulano").
+
+> **O Pestana não baixa músicas do Spotify.** Nenhum áudio é baixado, tocado ou gravado. Do Spotify o app lê só o **nome e o artista** de cada faixa (a mesma informação da página pública da playlist) e usa isso para procurar a **cifra** da música na Cifra Club e, se não estiver lá, no Ultimate Guitar. As faixas que nenhum dos dois tem aparecem numa lista. O que fica no aparelho são as cifras em texto.
+
+Do Spotify vêm todas as faixas, sem limite de 100.
 
 As cifras pertencem aos autores e aos sites de origem. O app só as exibe para uso pessoal.
 

@@ -12,7 +12,7 @@ import org.json.JSONObject
  * downloaded sheets (offline cache), favorites, playlists, per-song settings
  * and history. No account, no server.
  */
-class Db(context: Context) : SQLiteOpenHelper(context, "pestana.db", null, 9) {
+class Db(context: Context) : SQLiteOpenHelper(context, "pestana.db", null, 10) {
 
     override fun onCreate(db: SQLiteDatabase) {
         db.execSQL(
@@ -24,7 +24,7 @@ class Db(context: Context) : SQLiteOpenHelper(context, "pestana.db", null, 9) {
             """CREATE TABLE favs(kind TEXT NOT NULL, id TEXT NOT NULL, title TEXT, sub TEXT, extra TEXT,
                ts INTEGER, pos INTEGER, pinned INTEGER, PRIMARY KEY(kind, id))""",
         )
-        db.execSQL("CREATE TABLE playlists(id INTEGER PRIMARY KEY AUTOINCREMENT, name TEXT NOT NULL, created INTEGER, image TEXT, pos INTEGER, pinned INTEGER)")
+        db.execSQL("CREATE TABLE playlists(id INTEGER PRIMARY KEY AUTOINCREMENT, name TEXT NOT NULL, created INTEGER, image TEXT, pos INTEGER, pinned INTEGER, source TEXT)")
         db.execSQL(
             """CREATE TABLE playlist_items(playlist INTEGER NOT NULL, pos INTEGER, song_id TEXT NOT NULL,
                title TEXT, artist TEXT, PRIMARY KEY(playlist, song_id))""",
@@ -87,6 +87,8 @@ class Db(context: Context) : SQLiteOpenHelper(context, "pestana.db", null, 9) {
             db.execSQL("ALTER TABLE favs ADD COLUMN pinned INTEGER")
             createUserVersions(db)
         }
+        // Where an imported playlist came from ("Spotify · Fulano").
+        if (oldVersion < 10) db.execSQL("ALTER TABLE playlists ADD COLUMN source TEXT")
     }
 
     fun allImages(): Map<String, String> = readableDatabase.rawQuery("SELECT key, url FROM images", null).use { c ->
@@ -256,12 +258,12 @@ class Db(context: Context) : SQLiteOpenHelper(context, "pestana.db", null, 9) {
     fun playlists(): List<Playlist> = readableDatabase.rawQuery(
         """SELECT p.id, p.name, (SELECT COUNT(*) FROM playlist_items i WHERE i.playlist = p.id), p.image,
               (SELECT group_concat(song_id, char(10)) FROM (SELECT song_id FROM playlist_items i WHERE i.playlist = p.id ORDER BY pos LIMIT 24))
-              , COALESCE(p.pinned, 0)
+              , COALESCE(p.pinned, 0), COALESCE(p.source, '')
            FROM playlists p
            ORDER BY COALESCE(p.pinned, 0) DESC, p.pos IS NULL, p.pos, p.name COLLATE NOCASE""", null,
     ).use { c ->
         buildList {
-            while (c.moveToNext()) add(Playlist(c.getLong(0), c.getString(1), c.getInt(2), c.getString(3) ?: "", firstArtists(c.getString(4)), c.getInt(5) == 1))
+            while (c.moveToNext()) add(Playlist(c.getLong(0), c.getString(1), c.getInt(2), c.getString(3) ?: "", firstArtists(c.getString(4)), c.getInt(5) == 1, c.getString(6)))
         }
     }
 
@@ -303,9 +305,10 @@ class Db(context: Context) : SQLiteOpenHelper(context, "pestana.db", null, 9) {
     private fun firstArtists(ids: String?): List<String> =
         ids.orEmpty().split('\n').map { SongRef.artistOf(it) }.filter { it.isNotEmpty() && it != "local" && it != "web" }.distinct()
 
-    fun createPlaylist(name: String, image: String = ""): Long = writableDatabase.insert("playlists", null, ContentValues().apply {
+    fun createPlaylist(name: String, image: String = "", source: String = ""): Long = writableDatabase.insert("playlists", null, ContentValues().apply {
         put("name", name); put("created", System.currentTimeMillis())
         if (image.isNotBlank()) put("image", image)
+        if (source.isNotBlank()) put("source", source)
     })
 
     fun setPlaylistImage(id: Long, image: String) {
@@ -496,6 +499,7 @@ class Db(context: Context) : SQLiteOpenHelper(context, "pestana.db", null, 9) {
                         put("name", r.getString("name")); put("created", r.optLong("created"))
                         if (r.has("pos")) put("pos", r.optInt("pos")); if (r.has("pinned")) put("pinned", r.optInt("pinned"))
                         r.optString("image").takeIf { it.isNotBlank() }?.let { put("image", it) }
+                        r.optString("source").takeIf { it.isNotBlank() }?.let { put("source", it) }
                     })
                     idMap[r.getLong("id")] = newId
                     n++

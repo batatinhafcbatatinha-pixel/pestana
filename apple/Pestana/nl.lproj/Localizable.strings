@@ -270,7 +270,7 @@
 
 /* Spotify, playlist covers, versions by link, pinning, backup */
 "Importar playlist da Cifra Club ou do Spotify" = "Playlist van Cifra Club of Spotify importeren";
-"Cole o link de uma playlist pública (Cifra Club ou Spotify), de um álbum do Spotify, ou do seu perfil da Cifra Club para escolher várias. Não precisa entrar na conta. As músicas do Spotify são procuradas na Cifra Club e no Ultimate Guitar, e a playlist fica com a capa dela." = "Plak de link van een openbare playlist (Cifra Club of Spotify), van een Spotify-album, of van je Cifra Club-profiel om er meerdere te kiezen. Inloggen is niet nodig. Spotify-nummers worden gezocht op Cifra Club en Ultimate Guitar, en de playlist houdt haar hoes.";
+"Cole o link de uma playlist pública (Cifra Club ou Spotify), de um álbum do Spotify, de uma playlist compartilhada no Ultimate Guitar, ou de um perfil da Cifra Club ou do Spotify para escolher várias. Não precisa entrar na conta. As músicas do Spotify são procuradas na Cifra Club e no Ultimate Guitar, e a playlist fica com a capa dela." = "Plak de link van een openbare playlist (Cifra Club of Spotify), van een Spotify-album, van een op Ultimate Guitar gedeelde playlist, of van een Cifra Club- of Spotify-profiel om er meerdere te kiezen. Inloggen is niet nodig. Spotify-nummers worden gezocht op Cifra Club en Ultimate Guitar, en de playlist houdt haar hoes.";
 "Lendo a playlist: %lld de %lld…" = "Playlist lezen: %lld van %lld…";
 "Procurando as músicas: %lld de %lld…" = "Nummers zoeken: %lld van %lld…";
 "Minha versão" = "Mijn versie";
@@ -292,3 +292,7 @@
 "cifraclub.com.br/… · open.spotify.com/…" = "cifraclub.com.br/… · open.spotify.com/…";
 "Escolher capa" = "Hoes kiezen";
 "Remover capa" = "Hoes verwijderen";
+"Selecionar todas" = "Alles selecteren";
+"Desmarcar todas" = "Niets selecteren";
+"Esse perfil não tem playlists públicas." = "Dit profiel heeft geen openbare playlists.";
+"Não consegui ler essa playlist do Ultimate Guitar. O link de compartilhamento está ativado?" = "Kan deze Ultimate Guitar-playlist niet lezen. Staat de deellink aan?";

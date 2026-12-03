@@ -270,7 +270,7 @@
 
 /* Spotify, playlist covers, versions by link, pinning, backup */
 "Importar playlist da Cifra Club ou do Spotify" = "Importar lista de Cifra Club o Spotify";
-"Cole o link de uma playlist pública (Cifra Club ou Spotify), de um álbum do Spotify, ou do seu perfil da Cifra Club para escolher várias. Não precisa entrar na conta. As músicas do Spotify são procuradas na Cifra Club e no Ultimate Guitar, e a playlist fica com a capa dela." = "Pega el enlace de una lista pública (Cifra Club o Spotify), de un álbum de Spotify, o de tu perfil de Cifra Club para elegir varias. No hace falta iniciar sesión. Las canciones de Spotify se buscan en Cifra Club y Ultimate Guitar, y la lista conserva su portada.";
+"Cole o link de uma playlist pública (Cifra Club ou Spotify), de um álbum do Spotify, de uma playlist compartilhada no Ultimate Guitar, ou de um perfil da Cifra Club ou do Spotify para escolher várias. Não precisa entrar na conta. As músicas do Spotify são procuradas na Cifra Club e no Ultimate Guitar, e a playlist fica com a capa dela." = "Pega el enlace de una lista pública (Cifra Club o Spotify), de un álbum de Spotify, de una lista compartida en Ultimate Guitar, o de un perfil de Cifra Club o Spotify para elegir varias. No hace falta iniciar sesión. Las canciones de Spotify se buscan en Cifra Club y Ultimate Guitar, y la lista conserva su portada.";
 "Lendo a playlist: %lld de %lld…" = "Leyendo la lista: %lld de %lld…";
 "Procurando as músicas: %lld de %lld…" = "Buscando las canciones: %lld de %lld…";
 "Minha versão" = "Mi versión";
@@ -292,3 +292,7 @@
 "cifraclub.com.br/… · open.spotify.com/…" = "cifraclub.com.br/… · open.spotify.com/…";
 "Escolher capa" = "Elegir portada";
 "Remover capa" = "Quitar portada";
+"Selecionar todas" = "Seleccionar todas";
+"Desmarcar todas" = "Desmarcar todas";
+"Esse perfil não tem playlists públicas." = "Ese perfil no tiene listas públicas.";
+"Não consegui ler essa playlist do Ultimate Guitar. O link de compartilhamento está ativado?" = "No pude leer esa lista de Ultimate Guitar. ¿Está activado su enlace para compartir?";

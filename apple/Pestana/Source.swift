@@ -254,17 +254,100 @@ enum Source {
     struct PlaylistPage {
         var title: String
         var songs: [SongRef]
-        var playlists: [Version]
+        var playlists: [ListRef]
         /// The playlist's cover (Spotify's).
         var image = ""
         /// Tracks of a Spotify playlist found on neither site: "Artist – Title".
         var missing: [String] = []
+        /// Where the list came from, kept with it ("Spotify · Fulano").
+        var source = ""
     }
 
-    /// A Cifra Club playlist page (its songs) or a profile page (its playlists),
-    /// or a Spotify playlist or album. `onProgress(done, total, reading)` for Spotify.
+    /// One playlist on a profile: its cover (or one of its albums') and size (-1 when unknown).
+    struct ListRef: Hashable {
+        var label: String
+        var url: String
+        var image = ""
+        var tracks = -1
+    }
+
+    /// "Site · Person", or the site alone when the page does not name its owner.
+    static func sourceOf(_ site: String, _ owner: String) -> String {
+        let o = owner.trimmingCharacters(in: .whitespaces)
+        return o.isEmpty ? site : "\(site) · \(o)"
+    }
+
+    /// A playlist shared on Ultimate Guitar ("/user/playlist/shared?h=…").
+    static func isUgPlaylist(_ link: String) -> Bool {
+        let l = link.lowercased()
+        return l.contains("ultimate-guitar.com") && l.contains("/playlist")
+    }
+
+    /// Embed pages any visitor can open, for the anonymous session a profile is read with.
+    private static let spotifyTokenPages = [
+        "https://open.spotify.com/embed/playlist/37i9dQZF1DXcBWIGoYBM5M",
+        "https://open.spotify.com/embed/album/0ETFjACtuP2ADo6LFhL6HN",
+    ]
+
+    /// A Spotify profile's public playlists: the profile page is drawn by
+    /// JavaScript, but the Web API lists them with the anonymous session of
+    /// any embed page (no account).
+    private static func readSpotifyProfile(_ user: String) async throws -> PlaylistPage {
+        var token = ""
+        for page in spotifyTokenPages where token.isEmpty {
+            guard let r = try? await get(page, agent: desktopUA), r.0 == 200 else { continue }
+            let o = (try? JSONSerialization.jsonObject(with: Data(Core.spotifyEmbed(r.1).utf8))) as? [String: Any] ?? [:]
+            token = o["token"] as? String ?? ""
+        }
+        guard !token.isEmpty else { throw SourceError.message(String(localized: "Não consegui abrir o link. Verifique a conexão.")) }
+        var lists: [ListRef] = []
+        var owner = ""
+        let encoded = user.addingPercentEncoding(withAllowedCharacters: .urlPathAllowed) ?? user
+        var next = "https://api.spotify.com/v1/users/\(encoded)/playlists?limit=50"
+        while !next.isEmpty && lists.count < 1000 {
+            let data = try await spotifyGet(next, token: token)
+            let json = Core.spotifyUserPlaylists(String(decoding: data, as: UTF8.self), user: user)
+            let o = (try? JSONSerialization.jsonObject(with: Data(json.utf8))) as? [String: Any] ?? [:]
+            for p in o["playlists"] as? [[String: Any]] ?? [] {
+                guard let l = p["label"] as? String, let u = p["url"] as? String else { continue }
+                lists.append(ListRef(label: l, url: u, image: p["image"] as? String ?? "", tracks: (p["tracks"] as? NSNumber)?.intValue ?? -1))
+            }
+            if owner.isEmpty { owner = o["owner"] as? String ?? "" }
+            next = o["next"] as? String ?? ""
+        }
+        var seen = Set<String>()
+        lists = lists.filter { seen.insert($0.url).inserted }
+        if lists.isEmpty { throw SourceError.message(String(localized: "Esse perfil não tem playlists públicas.")) }
+        let shown = owner.isEmpty ? user : owner
+        return PlaylistPage(title: shown, songs: [], playlists: lists, source: sourceOf("Spotify", shown))
+    }
+
+    /// A playlist shared on Ultimate Guitar: its sheets, each opened like a link to it.
+    private static func readUgPlaylist(_ url: String) async throws -> PlaylistPage {
+        guard let r = try? await get(url, agent: desktopUA) else {
+            throw SourceError.message(String(localized: "Não consegui abrir o link. Verifique a conexão."))
+        }
+        let failed = String(localized: "Não consegui ler essa playlist do Ultimate Guitar. O link de compartilhamento está ativado?")
+        guard r.0 == 200 else { throw SourceError.message(failed) }
+        let html = r.1
+        let json = await Task.detached { Core.ugPlaylist(html) }.value
+        let o = (try? JSONSerialization.jsonObject(with: Data(json.utf8))) as? [String: Any] ?? [:]
+        var seen = Set<String>()
+        let songs = (o["songs"] as? [[String: Any]] ?? []).compactMap { s -> SongRef? in
+            guard let u = s["url"] as? String, let t = s["title"] as? String else { return nil }
+            return SongRef.fromLink(u, title: t, artist: s["artist"] as? String ?? "")
+        }.filter { seen.insert($0.id).inserted }
+        if songs.isEmpty { throw SourceError.message(failed) }
+        return PlaylistPage(title: o["title"] as? String ?? "", songs: songs, playlists: [], source: ugLabel)
+    }
+
+    /// A playlist (its songs) or a profile (its playlists): Cifra Club, Spotify
+    /// or a playlist shared on Ultimate Guitar. `onProgress(done, total, reading)` for Spotify.
     static func readPlaylistPage(_ url: String, onProgress: @escaping (Int, Int, Bool) -> Void = { _, _, _ in }) async throws -> PlaylistPage {
-        if isSpotify(url) { return try await readSpotify(url, onProgress: onProgress) }
+        let spotify = Core.spotifyTarget(url)
+        if spotify.hasPrefix("user/") { return try await readSpotifyProfile(String(spotify.dropFirst(5))) }
+        if !spotify.isEmpty { return try await readSpotify(url, onProgress: onProgress) }
+        if isUgPlaylist(url) { return try await readUgPlaylist(url) }
         func parse(_ html: String) -> PlaylistPage {
             let o = (try? JSONSerialization.jsonObject(with: Data(Core.playlistLinks(html, url: url).utf8))) as? [String: Any] ?? [:]
             let songs = (o["songs"] as? [[String: String]] ?? []).compactMap { s -> SongRef? in
@@ -272,11 +355,12 @@ enum Source {
                 let artist = s["artist"] ?? ""
                 return SongRef(id: id, title: s["label"] ?? id, artist: artist.isEmpty ? prettySlug(String(id.split(separator: "/").first ?? "")) : artist)
             }
-            let lists = (o["playlists"] as? [[String: String]] ?? []).compactMap { p -> Version? in
+            let lists = (o["playlists"] as? [[String: String]] ?? []).compactMap { p -> ListRef? in
                 guard let l = p["label"], let u = p["url"] else { return nil }
-                return Version(label: l, url: u)
+                return ListRef(label: l, url: u, image: p["image"] ?? "")
             }
-            return PlaylistPage(title: o["title"] as? String ?? "", songs: songs, playlists: lists)
+            return PlaylistPage(title: o["title"] as? String ?? "", songs: songs, playlists: lists,
+                                source: sourceOf(ccLabel, o["owner"] as? String ?? ""))
         }
         if let r = try? await get(url), r.0 == 200 {
             let p = parse(r.1)
@@ -647,7 +731,8 @@ enum Source {
         var seen = Set<String>()
         let songs = found.value.compactMap { $0 }.filter { seen.insert($0.id).inserted }
         let missing = tracks.indices.filter { found.value[$0] == nil }.map { "\(tracks[$0].1) – \(tracks[$0].0)" }
-        return PlaylistPage(title: o["title"] as? String ?? "", songs: songs, playlists: [], image: o["image"] as? String ?? "", missing: missing)
+        return PlaylistPage(title: o["title"] as? String ?? "", songs: songs, playlists: [], image: o["image"] as? String ?? "", missing: missing,
+                            source: sourceOf("Spotify", o["owner"] as? String ?? ""))
     }
 
     /// Words a chord site may leave out of a name: "The Beatles" is "Beatles" there sometimes.
@@ -726,7 +811,7 @@ enum Source {
 
     static func isPlaylistLink(_ link: String) -> Bool {
         let l = link.lowercased()
-        return isSpotify(link) || l.contains("cifraclub") && (l.contains("playlist") || l.contains("/musico/") || l.contains("/repertorio/") || l.contains("/@"))
+        return isSpotify(link) || isUgPlaylist(link) || l.contains("cifraclub") && (l.contains("playlist") || l.contains("/musico/") || l.contains("/repertorio/") || l.contains("/@"))
     }
 
     /// Cifra Club keeps the bass version at <song>/tabs-baixo/.

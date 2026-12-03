@@ -250,6 +250,14 @@ struct PlaylistView: View {
                     .listRowSeparator(.hidden)
                     .rowBackground(t)
             }
+            // Where an imported playlist came from, kept out of the way.
+            if let p = model.store.playlist(id), !p.source.isEmpty {
+                Text(p.source)
+                    .font(.caption2).foregroundColor(t.muted.opacity(0.7)).lineLimit(1)
+                    .frame(maxWidth: .infinity)
+                    .listRowSeparator(.hidden)
+                    .rowBackground(t)
+            }
             if !songs.isEmpty {
                 SongOrderBar(order: order, songs: songs).rowBackground(t)
                 if shown.isEmpty {
@@ -554,7 +562,9 @@ struct ImportView: View {
     }
 }
 
-/// Imports Cifra Club playlists: the link of one playlist, or of a profile to pick several.
+/// Imports playlists: the link of one playlist (Cifra Club, Spotify, or shared on
+/// Ultimate Guitar), of a Spotify album, or of a Cifra Club or Spotify profile to
+/// pick several. Each playlist keeps where it came from.
 struct ImportPlaylistView: View {
     var initialLink: String
     @EnvironmentObject var model: AppModel
@@ -571,7 +581,7 @@ struct ImportPlaylistView: View {
     var body: some View {
         Form {
             Section {
-                Text("Cole o link de uma playlist pública (Cifra Club ou Spotify), de um álbum do Spotify, ou do seu perfil da Cifra Club para escolher várias. Não precisa entrar na conta. As músicas do Spotify são procuradas na Cifra Club e no Ultimate Guitar, e a playlist fica com a capa dela.")
+                Text("Cole o link de uma playlist pública (Cifra Club ou Spotify), de um álbum do Spotify, de uma playlist compartilhada no Ultimate Guitar, ou de um perfil da Cifra Club ou do Spotify para escolher várias. Não precisa entrar na conta. As músicas do Spotify são procuradas na Cifra Club e no Ultimate Guitar, e a playlist fica com a capa dela.")
                     .font(.footnote).foregroundColor(t.muted)
                 HStack {
                     TextField("cifraclub.com.br/… · open.spotify.com/…", text: $link)
@@ -596,12 +606,27 @@ struct ImportPlaylistView: View {
                         ForEach(p.songs) { s in HStack(spacing: 12) { SongThumb(song: s, size: 34); Row(title: s.title, subtitle: s.artist) } }
                     }
                 } else {
-                    Section(String(localized: "\(p.playlists.count) playlists neste perfil")) {
+                    Section {
                         ForEach(p.playlists, id: \.url) { pl in
-                            Toggle(pl.label, isOn: Binding(
+                            Toggle(isOn: Binding(
                                 get: { picked.contains(pl.url) },
                                 set: { on in if on { picked.insert(pl.url) } else { picked.remove(pl.url) } }
-                            ))
+                            )) {
+                                HStack(spacing: 12) {
+                                    Thumb(text: pl.label, symbol: "music.note.list", url: pl.image.isEmpty ? nil : pl.image, round: false, size: 40)
+                                    Row(title: pl.label, subtitle: pl.tracks >= 0 ? String(localized: "\(pl.tracks) músicas") : nil)
+                                }
+                            }
+                        }
+                    } header: {
+                        HStack {
+                            Text(String(localized: "\(p.playlists.count) playlists neste perfil"))
+                            Spacer()
+                            let every = picked.count == p.playlists.count
+                            Button(every ? String(localized: "Desmarcar todas") : String(localized: "Selecionar todas")) {
+                                picked = every ? [] : Set(p.playlists.map(\.url))
+                            }
+                            .font(.footnote).textCase(nil)
                         }
                     }
                 }
@@ -658,15 +683,22 @@ struct ImportPlaylistView: View {
         Task {
             var all: [SongRef] = []
             if !p.songs.isEmpty {
-                let id = model.store.createPlaylist(name.isEmpty ? String(localized: "Playlist importada") : name, image: p.image)
+                let id = model.store.createPlaylist(name.isEmpty ? String(localized: "Playlist importada") : name, image: p.image, source: p.source)
                 p.songs.forEach { model.store.addToPlaylist(id, $0) }
                 all = p.songs
             } else {
                 let chosen = p.playlists.filter { picked.contains($0.url) }
                 for (i, pl) in chosen.enumerated() {
-                    status = String(localized: "Importando \(pl.label) (\(i + 1)/\(chosen.count))…")
-                    if let sub = try? await Source.readPlaylistPage(pl.url), !sub.songs.isEmpty {
-                        let id = model.store.createPlaylist(pl.label)
+                    let head = String(localized: "Importando \(pl.label) (\(i + 1)/\(chosen.count))…")
+                    status = head
+                    // A Spotify list's tracks are looked for one by one: say how far it got.
+                    let sub = try? await Source.readPlaylistPage(pl.url) { done, total, reading in
+                        status = head + "\n" + (reading ? String(localized: "Lendo a playlist: \(done) de \(total)…")
+                                                        : String(localized: "Procurando as músicas: \(done) de \(total)…"))
+                    }
+                    if let sub, !sub.songs.isEmpty {
+                        // The profile names the owner; the list's own page may not.
+                        let id = model.store.createPlaylist(pl.label, image: sub.image, source: p.source.isEmpty ? sub.source : p.source)
                         sub.songs.forEach { model.store.addToPlaylist(id, $0) }
                         all += sub.songs
                     }

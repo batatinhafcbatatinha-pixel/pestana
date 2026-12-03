@@ -124,8 +124,8 @@
     <string name="import_text_hint">"[Intro] C G Am F\n\nC          G\n  Text mit den Akkorden darüber…"</string>
     <string name="save_and_open">Speichern und öffnen</string>
     <string name="import_playlist">Playlist importieren</string>
-    <string name="import_playlist_subtitle">Cifra Club, Spotify → dein Gerät</string>
-    <string name="import_playlist_help">Füge den Link einer öffentlichen Playlist (Cifra Club oder Spotify) oder eines Spotify-Albums ein, oder den deines Cifra-Club-Profils, um mehrere auszuwählen. Keine Anmeldung nötig. Spotify-Songs werden bei Cifra Club und Ultimate Guitar gesucht, und die Playlist behält ihr Cover.</string>
+    <string name="import_playlist_subtitle">Cifra Club, Spotify, Ultimate Guitar → dein Gerät</string>
+    <string name="import_playlist_help">Füge den Link einer öffentlichen Playlist (Cifra Club oder Spotify), eines Spotify-Albums oder einer auf Ultimate Guitar geteilten Playlist ein, oder den eines Cifra-Club- oder Spotify-Profils, um mehrere auszuwählen. Keine Anmeldung nötig. Spotify-Songs werden bei Cifra Club und Ultimate Guitar gesucht, und die Playlist behält ihr Cover.</string>
     <string name="paste_playlist_link">Füge den Link der Playlist oder des Profils ein</string>
     <string name="reading_page">Seite wird gelesen…</string>
     <string name="imported_playlist">Importierte Playlist</string>
@@ -287,6 +287,10 @@
     <string name="error_no_such_version">Diese Version gibt es für den Song nicht.</string>
     <string name="error_open_sheet">Akkorde konnten nicht geöffnet werden. Prüfe die Verbindung.</string>
     <string name="error_no_sheet_on_page">Die Seite enthält keine Gitarrenakkorde.</string>
+    <string name="select_all">Alle auswählen</string>
+    <string name="select_none">Keine auswählen</string>
+    <string name="error_no_public_playlists">Dieses Profil hat keine öffentlichen Playlists.</string>
+    <string name="error_ug_playlist">Diese Ultimate-Guitar-Playlist konnte nicht gelesen werden. Ist ihr Freigabelink aktiviert?</string>
     <string name="error_open_link">Link konnte nicht geöffnet werden. Prüfe die Verbindung.</string>
     <string name="error_no_songs_on_page">Keine Songs oder Playlists auf dieser Seite gefunden. Ist die Playlist öffentlich?</string>
     <string name="error_not_backup">Die Datei ist kein Pestana-Backup</string>

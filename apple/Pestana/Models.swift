@@ -266,6 +266,8 @@ struct Playlist: Hashable, Identifiable {
     /// The artists of its first songs, each once (their photos make its picture).
     var artists: [String] = []
     var pinned = false
+    /// Where an imported playlist came from ("Spotify · Fulano"); "" for one made here.
+    var source = ""
 }
 
 /// A version of a song added by its own link ("…/song/versao-2.html"): shown

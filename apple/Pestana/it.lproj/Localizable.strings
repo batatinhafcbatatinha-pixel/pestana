@@ -270,7 +270,7 @@
 
 /* Spotify, playlist covers, versions by link, pinning, backup */
 "Importar playlist da Cifra Club ou do Spotify" = "Importa playlist da Cifra Club o Spotify";
-"Cole o link de uma playlist pública (Cifra Club ou Spotify), de um álbum do Spotify, ou do seu perfil da Cifra Club para escolher várias. Não precisa entrar na conta. As músicas do Spotify são procuradas na Cifra Club e no Ultimate Guitar, e a playlist fica com a capa dela." = "Incolla il link di una playlist pubblica (Cifra Club o Spotify), di un album di Spotify, o del tuo profilo Cifra Club per sceglierne più di una. Non serve accedere. I brani di Spotify vengono cercati su Cifra Club e Ultimate Guitar, e la playlist mantiene la sua copertina.";
+"Cole o link de uma playlist pública (Cifra Club ou Spotify), de um álbum do Spotify, de uma playlist compartilhada no Ultimate Guitar, ou de um perfil da Cifra Club ou do Spotify para escolher várias. Não precisa entrar na conta. As músicas do Spotify são procuradas na Cifra Club e no Ultimate Guitar, e a playlist fica com a capa dela." = "Incolla il link di una playlist pubblica (Cifra Club o Spotify), di un album di Spotify, di una playlist condivisa su Ultimate Guitar, o di un profilo Cifra Club o Spotify per sceglierne più di una. Non serve accedere. I brani di Spotify vengono cercati su Cifra Club e Ultimate Guitar, e la playlist mantiene la sua copertina.";
 "Lendo a playlist: %lld de %lld…" = "Lettura della playlist: %lld di %lld…";
 "Procurando as músicas: %lld de %lld…" = "Cerco i brani: %lld di %lld…";
 "Minha versão" = "La mia versione";
@@ -292,3 +292,7 @@
 "cifraclub.com.br/… · open.spotify.com/…" = "cifraclub.com.br/… · open.spotify.com/…";
 "Escolher capa" = "Scegli copertina";
 "Remover capa" = "Rimuovi copertina";
+"Selecionar todas" = "Seleziona tutte";
+"Desmarcar todas" = "Deseleziona tutte";
+"Esse perfil não tem playlists públicas." = "Questo profilo non ha playlist pubbliche.";
+"Não consegui ler essa playlist do Ultimate Guitar. O link de compartilhamento está ativado?" = "Non riesco a leggere questa playlist di Ultimate Guitar. Il link di condivisione è attivo?";

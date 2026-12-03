@@ -124,8 +124,8 @@
     <string name="import_text_hint">"[Intro] C G Am F\n\nC          G\n  Tekst met de akkoorden erboven…"</string>
     <string name="save_and_open">Opslaan en openen</string>
     <string name="import_playlist">Playlist importeren</string>
-    <string name="import_playlist_subtitle">Cifra Club, Spotify → je apparaat</string>
-    <string name="import_playlist_help">Plak de link van een openbare playlist (Cifra Club of Spotify), van een Spotify-album, of van je Cifra Club-profiel om er meerdere te kiezen. Inloggen is niet nodig. Spotify-nummers worden gezocht op Cifra Club en Ultimate Guitar, en de playlist houdt haar hoes.</string>
+    <string name="import_playlist_subtitle">Cifra Club, Spotify, Ultimate Guitar → je apparaat</string>
+    <string name="import_playlist_help">Plak de link van een openbare playlist (Cifra Club of Spotify), van een Spotify-album, van een op Ultimate Guitar gedeelde playlist, of van een Cifra Club- of Spotify-profiel om er meerdere te kiezen. Inloggen is niet nodig. Spotify-nummers worden gezocht op Cifra Club en Ultimate Guitar, en de playlist houdt haar hoes.</string>
     <string name="paste_playlist_link">Plak de link van de playlist of het profiel</string>
     <string name="reading_page">Pagina lezen…</string>
     <string name="imported_playlist">Geïmporteerde playlist</string>
@@ -287,6 +287,10 @@
     <string name="error_no_such_version">Het nummer heeft deze versie niet.</string>
     <string name="error_open_sheet">Kon de akkoorden niet openen. Controleer de verbinding.</string>
     <string name="error_no_sheet_on_page">De pagina heeft geen gitaarakkoorden.</string>
+    <string name="select_all">Alles selecteren</string>
+    <string name="select_none">Niets selecteren</string>
+    <string name="error_no_public_playlists">Dit profiel heeft geen openbare playlists.</string>
+    <string name="error_ug_playlist">Kan deze Ultimate Guitar-playlist niet lezen. Staat de deellink aan?</string>
     <string name="error_open_link">Kon de link niet openen. Controleer de verbinding.</string>
     <string name="error_no_songs_on_page">Geen nummers of playlists gevonden op deze pagina. Is de playlist openbaar?</string>
     <string name="error_not_backup">Dit bestand is geen back-up van Pestana</string>

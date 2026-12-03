@@ -46,6 +46,8 @@ final class Store {
         exec("ALTER TABLE playlists ADD COLUMN pinned INTEGER")
         exec("ALTER TABLE favs ADD COLUMN pos INTEGER")
         exec("ALTER TABLE favs ADD COLUMN pinned INTEGER")
+        // Where an imported playlist came from ("Spotify · Fulano"); fails harmlessly once it exists.
+        exec("ALTER TABLE playlists ADD COLUMN source TEXT")
         // Sheets read by an older parser (key, tuning): shown as they are, read again when opened online.
         if (query("PRAGMA user_version") { $0.int(0) }.first ?? 0) < 1 {
             exec("UPDATE sheets SET fetched = 0 WHERE url NOT LIKE 'local:%'")
@@ -210,22 +212,22 @@ final class Store {
         query("""
         SELECT p.id, p.name, (SELECT COUNT(*) FROM playlist_items i WHERE i.playlist = p.id), COALESCE(p.image, ''),
           (SELECT group_concat(song_id, char(10)) FROM (SELECT song_id FROM playlist_items i WHERE i.playlist = p.id ORDER BY pos LIMIT 24)),
-          COALESCE(p.pinned, 0)
+          COALESCE(p.pinned, 0), COALESCE(p.source, '')
         FROM playlists p
         ORDER BY COALESCE(p.pinned, 0) DESC, p.pos IS NULL, p.pos, p.name COLLATE NOCASE
         """) { (r: Row) -> Playlist in
             var seen = Set<String>()
             let artists = r.str(4).split(separator: "\n").map { SongRef.artistOf(String($0)) }
                 .filter { !$0.isEmpty && seen.insert($0).inserted }
-            return Playlist(id: r.int64(0), name: r.str(1), count: r.int(2), image: r.str(3), artists: artists, pinned: r.int(5) == 1)
+            return Playlist(id: r.int64(0), name: r.str(1), count: r.int(2), image: r.str(3), artists: artists, pinned: r.int(5) == 1, source: r.str(6))
         }
     }
 
     func playlist(_ id: Int64) -> Playlist? { playlists().first { $0.id == id } }
 
     @discardableResult
-    func createPlaylist(_ name: String, image: String = "") -> Int64 {
-        exec("INSERT INTO playlists(name, created, image) VALUES(?, ?, ?)", [name, now, image.isEmpty ? nil : image])
+    func createPlaylist(_ name: String, image: String = "", source: String = "") -> Int64 {
+        exec("INSERT INTO playlists(name, created, image, source) VALUES(?, ?, ?, ?)", [name, now, image.isEmpty ? nil : image, source.isEmpty ? nil : source])
         return sqlite3_last_insert_rowid(db)
     }
 
@@ -478,9 +480,9 @@ final class Store {
         var idMap: [Int64: Int64] = [:]
         for r in o["playlists"] as? [[String: Any]] ?? [] {
             guard let name = r["name"] as? String else { continue }
-            exec("INSERT INTO playlists(name, created, image, pos, pinned) VALUES(?,?,?,?,?)",
+            exec("INSERT INTO playlists(name, created, image, pos, pinned, source) VALUES(?,?,?,?,?,?)",
                  [name, (r["created"] as? NSNumber)?.int64Value ?? Int64(now), r["image"] as? String,
-                  (r["pos"] as? NSNumber)?.intValue, (r["pinned"] as? NSNumber)?.intValue])
+                  (r["pos"] as? NSNumber)?.intValue, (r["pinned"] as? NSNumber)?.intValue, r["source"] as? String])
             if let old = (r["id"] as? NSNumber)?.int64Value { idMap[old] = sqlite3_last_insert_rowid(db) }
             n += 1
         }

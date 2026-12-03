@@ -285,6 +285,49 @@ fn ug_store(html: &str) -> Option<crate::json::Value> {
     crate::json::parse(&decode_entities(&rest[start..start + end]))
 }
 
+/// A playlist someone shared on Ultimate Guitar ("/user/playlist/shared?h=…"):
+/// its data store names the list ("songbook") and its sheets ("songbookTabs").
+/// -> {"title","songs":[{"url","title","artist","kind"}]}, in the list's order.
+/// `kind` is "chords", "tab", "bass" or "" (another kind of sheet, which the
+/// app opens like any link). Sheets only a subscription opens are left out.
+pub fn ug_playlist(html: &str) -> String {
+    let store = ug_store(html);
+    let data = store.as_ref().and_then(|s| s.get("store")?.get("page")?.get("data"));
+    let title = data.and_then(|d| d.get("songbook")?.get("name")).map_or("", |n| n.str()).trim();
+    let tabs = data.and_then(|d| d.get("songbookTabs")).map(|t| t.items()).unwrap_or(&[]);
+    let mut j = Json::object();
+    j.key("title").string(title);
+    j.key("songs").begin_array();
+    let mut seen: Vec<String> = Vec::new();
+    for t in tabs {
+        let field = |k: &str| t.get(k).map(|v| v.str().trim().to_string()).unwrap_or_default();
+        let mut url = field("tab_url");
+        if url.starts_with("/tab/") {
+            url = format!("https://tabs.ultimate-guitar.com{url}");
+        }
+        let public = t.get("tab_access_type").is_none_or(|a| a.str().is_empty() || a.str() == "public");
+        let title = if field("localized_song_name").is_empty() { field("song_name") } else { field("localized_song_name") };
+        if !public || title.is_empty() || !url.starts_with("https://tabs.ultimate-guitar.com/tab/") || seen.contains(&url) {
+            continue;
+        }
+        let kind = match t.get("type").map(|k| k.str()) {
+            Some("Chords") => "chords",
+            Some("Tabs") => "tab",
+            Some("Bass Tabs") => "bass",
+            _ => "",
+        };
+        j.begin_object();
+        j.key("url").string(&url);
+        j.key("title").string(&title);
+        j.key("artist").string(&field("artist_name"));
+        j.key("kind").string(kind);
+        j.end_object();
+        seen.push(url);
+    }
+    j.end_array();
+    j.finish()
+}
+
 /// Ultimate Guitar's search page ("search.php?search_type=title&value=..."):
 /// the sheets anyone can read, as {results:[{title, artist, kind, version,
 /// url, rating100, votes}]}, in the site's order. `kind` is "chords", "tab" or
@@ -464,7 +507,29 @@ fn list_label(label: &str, owner: &str) -> String {
     l.to_string()
 }
 
-/// Links on a playlist or profile page: songs ("/artist/song/") and playlists.
+/// The picture on a list's card: a mosaic of its albums' covers, the largest
+/// of which (`sizes="140px"`) stands for the list. Empty when it has none.
+fn card_image(body: &str) -> String {
+    let low = lower(body);
+    let mut best = (0u32, String::new());
+    let mut pos = 0;
+    while let Some(i) = low[pos..].find("<img") {
+        let start = pos + i;
+        let Some(end) = low[start..].find('>') else { break };
+        let tag = &body[start..start + end];
+        pos = start + end;
+        let Some(src) = attr(tag, "src").map(decode_entities).filter(|s| s.starts_with("http")) else { continue };
+        let size = attr(tag, "sizes").and_then(|s| s.trim_end_matches("px").trim().parse::<u32>().ok()).unwrap_or(1);
+        if best.1.is_empty() || size > best.0 {
+            best = (size, src);
+        }
+    }
+    best.1
+}
+
+/// Links on a playlist or profile page: songs ("/artist/song/") and playlists
+/// -> {"title","owner","songs":[{"id","label","artist"}],"playlists":[{"url","label","image"}]}.
+/// `owner` is the profile's name, on its own page and on its lists.
 pub fn playlist_links(html: &str, page_url: &str) -> String {
     let low = lower(html);
     let org = origin(page_url).to_string();
@@ -484,7 +549,7 @@ pub fn playlist_links(html: &str, page_url: &str) -> String {
         .or_else(|| elements(html, &low, "title").first().map(|(_, b)| clean(b).split(" - ").next().unwrap_or("").to_string()))
         .unwrap_or_default();
     let mut songs: Vec<(String, String, String)> = Vec::new(); // (path, label, artist slug)
-    let mut lists: Vec<(String, String)> = Vec::new();
+    let mut lists: Vec<(String, String, String)> = Vec::new(); // (path, label, cover)
     for (tag, body) in elements(html, &low, "a") {
         let Some(href) = attr(tag, "href") else { continue };
         let href = decode_entities(href);
@@ -501,8 +566,14 @@ pub fn playlist_links(html: &str, page_url: &str) -> String {
             // The page itself, whichever way it is addressed ("/musico/123/..." or "/@123/...").
             let own = p == page_path || (p.contains("/repertorio/") && page_path.contains("/repertorio/") && p.rsplit('/').next() == page_path.rsplit('/').next());
             let label = list_label(&label, &owner);
-            if !own && !label.is_empty() && label.chars().count() < 80 && !lists.iter().any(|(u, _)| *u == p) {
-                lists.push((p, label));
+            if !own && !label.is_empty() && label.chars().count() < 80 {
+                let image = card_image(body);
+                match lists.iter_mut().find(|(u, _, _)| *u == p) {
+                    // The cover and the name may be two links to the same list.
+                    Some(l) if l.2.is_empty() => l.2 = image,
+                    Some(_) => {}
+                    None => lists.push((p, label, image)),
+                }
             }
             continue;
         }
@@ -530,6 +601,7 @@ pub fn playlist_links(html: &str, page_url: &str) -> String {
     }
     let mut j = Json::object();
     j.key("title").string(&title);
+    j.key("owner").string(&owner);
     j.key("songs").begin_array();
     for (id, label, _) in &songs {
         // Lists name each song "Title - Artist".
@@ -542,10 +614,11 @@ pub fn playlist_links(html: &str, page_url: &str) -> String {
     }
     j.end_array();
     j.key("playlists").begin_array();
-    for (p, label) in &lists {
+    for (p, label, image) in &lists {
         j.begin_object();
         j.key("url").string(&format!("{org}{p}/"));
         j.key("label").string(label);
+        j.key("image").string(image);
         j.end_object();
     }
     j.end_array();
@@ -744,20 +817,20 @@ mod tests {
 <a href="/eminem/stan/?songbookId=1&amp;key=C&amp;capo=4">Stan - Eminem</a>
 <a href="/the-neighbourhood/sweater-weather/simplificada.html?songbookId=1">Sweater Weather - The Neighbourhood</a>
 <a href="/lana-del-rey/brooklyn-baby/?songbookId=1"><p>03</p><div><p class="a primaryLabel"><span>Brooklyn Baby</span></p></div><span>Lana Del Rey</span><span>•</span><span>Db</span></a><button>Opções</button>
-<a href="/@123/repertorio/456/">Capotraste Fulano de Tal • 45 músicas</a>
+<a href="/@123/repertorio/456/"><span>Capotraste</span><picture><img alt="" sizes="90px" src="https://img.site.com/a-tb_180.jpg"></picture><picture><img alt="" sizes="140px" src="https://img.site.com/b-tb_180.jpg"></picture><img src="/local.png"> Fulano de Tal • 45 músicas</a>
 <a href="/@123/repertorio/789/">Favoritas Favoritas Fulano de Tal • 539 músicas</a>
 <a href="/@123/repertorio/790/"><b>Quero aprender</b><b>Quero aprender</b> Fulano de Tal • 2 músicas</a>
 <a href="/aviso-legal.html">Termos</a>
 </body></html>"#;
         let j = playlist_links(html, "https://www.site.com/musico/123/repertorio/1/");
-        assert!(j.contains(r#""title":"Favoritas 2""#), "{j}");
+        assert!(j.contains(r#""title":"Favoritas 2","owner":"Fulano de Tal""#), "{j}");
         assert!(j.contains(r#"{"id":"eminem/stan","label":"Stan","artist":"Eminem"}"#), "{j}");
         assert!(j.contains(r#"{"id":"the-neighbourhood/sweater-weather","label":"Sweater Weather","artist":"The Neighbourhood"}"#), "{j}");
         assert!(j.contains(r#"{"id":"lana-del-rey/brooklyn-baby","label":"Brooklyn Baby","artist":""}"#), "{j}");
         assert!(!j.contains("letra") && !j.contains("explorar") && !j.contains("aviso"), "{j}");
-        assert!(j.contains(r#"{"url":"https://www.site.com/@123/repertorio/456/","label":"Capotraste"}"#), "{j}");
-        assert!(j.contains(r#"{"url":"https://www.site.com/@123/repertorio/789/","label":"Favoritas"}"#), "{j}");
-        assert!(j.contains(r#"{"url":"https://www.site.com/@123/repertorio/790/","label":"Quero aprender"}"#), "{j}");
+        assert!(j.contains(r#"{"url":"https://www.site.com/@123/repertorio/456/","label":"Capotraste","image":"https://img.site.com/b-tb_180.jpg"}"#), "{j}");
+        assert!(j.contains(r#"{"url":"https://www.site.com/@123/repertorio/789/","label":"Favoritas","image":""}"#), "{j}");
+        assert!(j.contains(r#"{"url":"https://www.site.com/@123/repertorio/790/","label":"Quero aprender","image":""}"#), "{j}");
         // The page is not one of its own lists, whichever way it is addressed.
         let j = playlist_links(html, "https://www.site.com/musico/123/repertorio/456/");
         assert!(!j.contains("repertorio/456"), "{j}");
@@ -826,6 +899,24 @@ mod tests {
         let bass = page.replace("&quot;song_name&quot;", "&quot;type&quot;:&quot;Bass Tabs&quot;,&quot;song_name&quot;");
         let j = extract(&bass, "https://tabs.ultimate-guitar.com/tab/oasis/wonderwall-bass-1");
         assert!(j.contains(r#""version":"Baixo""#), "{j}");
+    }
+
+    #[test]
+    fn ultimate_guitar_shared_playlist() {
+        let store = r#"{"store":{"page":{"data":{"songbook":{"id":7,"name":"Ensaio & show","is_shared":true},"is_shared_by_hash":true,"songbookTabs":[
+{"id":1,"song_name":"Wonderwall","artist_name":"Oasis","type":"Chords","tab_url":"https://tabs.ultimate-guitar.com/tab/oasis/wonderwall-chords-27596","tab_access_type":"public"},
+null,
+{"id":2,"song_name":"Hey Jude","artist_name":"The Beatles","type":"Tabs","tab_url":"/tab/the-beatles/hey-jude-tabs-1"},
+{"id":3,"song_name":"Pro","artist_name":"X","type":"Pro","tab_url":"https://tabs.ultimate-guitar.com/tab/x/pro-guitar-pro-9","tab_access_type":"pro"},
+{"id":4,"song_name":"Elsewhere","artist_name":"Y","tab_url":"https://evil.com/tab/y/z"},
+{"id":1,"song_name":"Wonderwall","artist_name":"Oasis","type":"Chords","tab_url":"https://tabs.ultimate-guitar.com/tab/oasis/wonderwall-chords-27596"}]}}}}"#;
+        let html = format!(r#"<div class="js-store" data-content="{}"></div>"#, store.replace('&', "&amp;").replace('"', "&quot;"));
+        let j = ug_playlist(&html);
+        assert_eq!(
+            j,
+            r#"{"title":"Ensaio & show","songs":[{"url":"https://tabs.ultimate-guitar.com/tab/oasis/wonderwall-chords-27596","title":"Wonderwall","artist":"Oasis","kind":"chords"},{"url":"https://tabs.ultimate-guitar.com/tab/the-beatles/hey-jude-tabs-1","title":"Hey Jude","artist":"The Beatles","kind":"tab"}]}"#
+        );
+        assert_eq!(ug_playlist("<html></html>"), r#"{"title":"","songs":[]}"#);
     }
 
     #[test]

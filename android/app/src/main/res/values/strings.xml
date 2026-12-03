@@ -134,8 +134,8 @@
     <string name="import_text_hint">"[Intro] C G Am F\n\nC          G\n  Lyrics with the chords above…"</string>
     <string name="save_and_open">Save and open</string>
     <string name="import_playlist">Import playlist</string>
-    <string name="import_playlist_subtitle">Cifra Club, Spotify → your device</string>
-    <string name="import_playlist_help">Paste the link of a public playlist (Cifra Club or Spotify), of a Spotify album, or of your Cifra Club profile to pick several. No sign-in needed. Spotify songs are looked for on Cifra Club and Ultimate Guitar, and the playlist keeps its cover.</string>
+    <string name="import_playlist_subtitle">Cifra Club, Spotify, Ultimate Guitar → your device</string>
+    <string name="import_playlist_help">Paste the link of a public playlist (Cifra Club or Spotify), of a Spotify album, of a playlist shared on Ultimate Guitar, or of a Cifra Club or Spotify profile to pick several. No sign-in needed. Spotify songs are looked for on Cifra Club and Ultimate Guitar, and the playlist keeps its cover.</string>
     <string name="paste_playlist_link">Paste the playlist or profile link</string>
     <string name="reading_page">Reading the page…</string>
     <string name="imported_playlist">Imported playlist</string>
@@ -298,6 +298,10 @@
     <string name="error_no_such_version">The song doesn\'t have this version.</string>
     <string name="error_open_sheet">Couldn\'t open the sheet. Check your connection.</string>
     <string name="error_no_sheet_on_page">The page has no guitar chord sheet.</string>
+    <string name="select_all">Select all</string>
+    <string name="select_none">Select none</string>
+    <string name="error_no_public_playlists">That profile has no public playlists.</string>
+    <string name="error_ug_playlist">Couldn\'t read that Ultimate Guitar playlist. Is its sharing link turned on?</string>
     <string name="error_open_link">Couldn\'t open the link. Check your connection.</string>
     <string name="error_no_songs_on_page">No songs or playlists found on that page. Is the playlist public?</string>
     <string name="error_not_backup">This file is not a Pestana backup</string>

@@ -9,10 +9,10 @@ object Native {
     /** Page HTML -> JSON {title, artist, key, capo, tuning, text, versions:[{label,url}]} */
     @JvmStatic external fun extractPage(html: String, url: String): String
 
-    /** Playlist/profile page -> {title, songs:[{id,label}], playlists:[{url,label}]} */
+    /** Playlist/profile page -> {title, songs:[{id,label}], playlists:[{url,label,image}]} */
     @JvmStatic external fun playlistLinks(html: String, url: String): String
 
-    /** "playlist/<id>" or "album/<id>" out of a Spotify link; "" when it is not one. */
+    /** "playlist/<id>", "album/<id>" or "user/<id>" (a profile) out of a Spotify link; "" when it is not one. */
     @JvmStatic external fun spotifyTarget(link: String): String
 
     /** Spotify embed page -> {kind, title, image, tracks:[{title, artist, raw}]} */
@@ -20,6 +20,12 @@ object Native {
 
     /** Spotify track metadata JSON -> {title, artist, raw} */
     @JvmStatic external fun spotifyTrack(json: String): String
+
+    /** A page of a Spotify profile's playlists (Web API JSON) -> {owner, playlists:[{url,label,image,tracks}], next} */
+    @JvmStatic external fun spotifyUserPlaylists(json: String, user: String): String
+
+    /** A shared Ultimate Guitar playlist page -> {title, songs:[{url,title,artist,kind}]} */
+    @JvmStatic external fun ugPlaylist(html: String): String
 
     /** Spotify base-62 id -> 32-hex-digit gid ("" when not one). */
     @JvmStatic external fun spotifyGid(id: String): String

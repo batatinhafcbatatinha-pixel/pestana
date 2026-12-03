@@ -322,16 +322,75 @@ object Source {
     /**
      * `image`: the list's cover, when the page has one (Spotify). `missing`:
      * tracks of a Spotify list no chord site has, as "Artist – Title".
+     * `source`: where the list came from, kept with it ("Spotify · Fulano").
      */
     class PlaylistPage(
         val title: String,
         val songs: List<SongRef>,
-        val playlists: List<Version>,
+        val playlists: List<ListRef>,
         val image: String = "",
         val missing: List<String> = emptyList(),
+        val source: String = "",
     )
 
+    /** One playlist on a profile. `image`: its cover, or one of its albums'; `tracks` -1 when unknown. */
+    class ListRef(val label: String, val url: String, val image: String = "", val tracks: Int = -1)
+
+    /** "Site · Person", or the site alone when the page does not name its owner. */
+    fun sourceOf(site: String, owner: String) = if (owner.isBlank()) site else "$site · ${owner.trim()}"
+
     fun isSpotify(link: String) = Native.spotifyTarget(link).isNotEmpty()
+
+    /** A playlist shared on Ultimate Guitar ("/user/playlist/shared?h=…"). */
+    fun isUgPlaylist(link: String): Boolean {
+        val l = link.lowercase()
+        return "ultimate-guitar.com" in l && "/playlist" in l
+    }
+
+    /**
+     * A Spotify profile's public playlists: the profile page is drawn by
+     * JavaScript, but the Web API lists them with the anonymous session of
+     * any embed page (no account).
+     */
+    private suspend fun readSpotifyProfile(ctx: Context, user: String): PlaylistPage {
+        val token = SPOTIFY_TOKEN_PAGES.firstNotNullOfOrNull { page ->
+            withContext(Dispatchers.IO) {
+                withTimeoutOrNull(20_000) { runCatching { kotlinx.coroutines.runInterruptible { get(ctx, page, agent = DESKTOP_UA) } }.getOrNull() }
+            }?.takeIf { it.first == 200 }?.let { JSONObject(Native.spotifyEmbed(it.second)).optString("token") }?.takeIf { it.isNotBlank() }
+        } ?: error(ctx.getString(R.string.error_open_link))
+        val lists = ArrayList<ListRef>()
+        var owner = ""
+        var next = "https://api.spotify.com/v1/users/${URLEncoder.encode(user, "UTF-8")}/playlists?limit=50"
+        while (next.isNotBlank() && lists.size < 1000) {
+            val page = JSONObject(Native.spotifyUserPlaylists(spotifyJson(ctx, next, token).toString(), user))
+            val ps = page.getJSONArray("playlists")
+            for (i in 0 until ps.length()) ps.getJSONObject(i).let { lists += ListRef(it.getString("label"), it.getString("url"), it.optString("image"), it.optInt("tracks", -1)) }
+            if (owner.isBlank()) owner = page.optString("owner")
+            next = page.optString("next")
+        }
+        if (lists.isEmpty()) error(ctx.getString(R.string.error_no_public_playlists))
+        val shown = owner.ifBlank { user }
+        return PlaylistPage(shown, emptyList(), lists.distinctBy { it.url }, source = sourceOf("Spotify", shown))
+    }
+
+    /** Embed pages any visitor can open, for the anonymous session a profile is read with. */
+    private val SPOTIFY_TOKEN_PAGES = listOf(
+        "https://open.spotify.com/embed/playlist/37i9dQZF1DXcBWIGoYBM5M",
+        "https://open.spotify.com/embed/album/0ETFjACtuP2ADo6LFhL6HN",
+    )
+
+    /** A playlist shared on Ultimate Guitar: its sheets, each opened like a link to it. */
+    private suspend fun readUgPlaylist(ctx: Context, url: String): PlaylistPage {
+        val (code, body) = withContext(Dispatchers.IO) {
+            withTimeoutOrNull(20_000) { runCatching { kotlinx.coroutines.runInterruptible { get(ctx, url, agent = DESKTOP_UA) } }.getOrNull() }
+        } ?: error(ctx.getString(R.string.error_open_link))
+        if (code != 200) error(ctx.getString(R.string.error_ug_playlist))
+        val o = withContext(Dispatchers.Default) { JSONObject(Native.ugPlaylist(body)) }
+        val ss = o.getJSONArray("songs")
+        val songs = (0 until ss.length()).map { ss.getJSONObject(it).let { s -> SongRef.fromLink(s.getString("url"), s.getString("title"), s.getString("artist")) } }
+        if (songs.isEmpty()) error(ctx.getString(R.string.error_ug_playlist))
+        return PlaylistPage(o.optString("title"), songs.distinctBy { it.id }, emptyList(), source = UG_LABEL)
+    }
 
     /**
      * A Spotify playlist or album: its name, cover and tracks come from the
@@ -391,7 +450,7 @@ object Source {
         }
         val songs = found.filterNotNull().distinctBy { it.id }
         val missing = tracks.indices.filter { found[it] == null }.map { "${tracks[it].second} – ${tracks[it].first}" }
-        return PlaylistPage(o.optString("title"), songs, emptyList(), o.optString("image"), missing)
+        return PlaylistPage(o.optString("title"), songs, emptyList(), o.optString("image"), missing, sourceOf("Spotify", o.optString("owner")))
     }
 
     private const val SPCLIENT = "https://spclient.wg.spotify.com"
@@ -476,12 +535,16 @@ object Source {
     }
 
     /**
-     * Reads a Cifra Club playlist page (its songs) or a profile page (its
-     * playlists). Lists are often drawn by JavaScript, so when plain HTTP finds
-     * nothing the page is loaded in the WebView and read once it settles.
+     * Reads a playlist (its songs) or a profile (its playlists): Cifra Club,
+     * Spotify or a playlist shared on Ultimate Guitar. Cifra Club's lists are
+     * often drawn by JavaScript, so when plain HTTP finds nothing the page is
+     * loaded in the WebView and read once it settles.
      */
     suspend fun readPlaylistPage(ctx: Context, url: String, onProgress: (Int, Int, Boolean) -> Unit = { _, _, _ -> }): PlaylistPage {
-        if (isSpotify(url)) return readSpotify(ctx, url, onProgress)
+        val spotify = Native.spotifyTarget(url)
+        if (spotify.startsWith("user/")) return readSpotifyProfile(ctx, spotify.removePrefix("user/"))
+        if (spotify.isNotEmpty()) return readSpotify(ctx, url, onProgress)
+        if (isUgPlaylist(url)) return readUgPlaylist(ctx, url)
         fun parse(html: String): PlaylistPage {
             val o = JSONObject(Native.playlistLinks(html, url))
             val ss = o.getJSONArray("songs")
@@ -491,8 +554,8 @@ object Source {
                 val id = s.getString("id")
                 SongRef(id, s.getString("label"), s.optString("artist").ifBlank { prettySlug(id.substringBefore('/')) })
             }
-            val lists = (0 until ps.length()).map { ps.getJSONObject(it).let { p -> Version(p.getString("label"), p.getString("url")) } }
-            return PlaylistPage(o.optString("title"), songs, lists)
+            val lists = (0 until ps.length()).map { ps.getJSONObject(it).let { p -> ListRef(p.getString("label"), p.getString("url"), p.optString("image")) } }
+            return PlaylistPage(o.optString("title"), songs, lists, source = sourceOf(CC_LABEL, o.optString("owner")))
         }
         val http = withContext(Dispatchers.IO) { withTimeoutOrNull(15_000) { runCatching { kotlinx.coroutines.runInterruptible { get(ctx, url) } }.getOrNull() } }
         if (http != null && http.first == 200) {
@@ -678,7 +741,7 @@ object Source {
 
     fun isPlaylistLink(link: String): Boolean {
         val l = link.lowercase()
-        return isSpotify(link) || ("cifraclub" in l && ("playlist" in l || "/musico/" in l || "/repertorio/" in l || "/@" in l))
+        return isSpotify(link) || isUgPlaylist(link) || ("cifraclub" in l && ("playlist" in l || "/musico/" in l || "/repertorio/" in l || "/@" in l))
     }
 
     /** A page with a chord sheet: a <pre> block, or Ultimate Guitar's embedded store. */
