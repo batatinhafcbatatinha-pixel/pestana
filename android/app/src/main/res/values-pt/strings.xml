@@ -388,4 +388,6 @@
     <string name="pin">Fixar</string>
     <string name="unpin">Desafixar</string>
     <string name="pinned">Fixada</string>
+    <string name="choose_cover">Escolher capa</string>
+    <string name="remove_cover">Remover capa</string>
 </resources>

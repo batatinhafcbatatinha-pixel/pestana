@@ -388,4 +388,6 @@
     <string name="pin">Épingler</string>
     <string name="unpin">Désépingler</string>
     <string name="pinned">Épinglée</string>
+    <string name="choose_cover">Choisir une pochette</string>
+    <string name="remove_cover">Retirer la pochette</string>
 </resources>

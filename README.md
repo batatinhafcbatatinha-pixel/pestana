@@ -39,15 +39,17 @@ Todo arquivo de release tem um atestado assinado de proveniência. Para conferir
 - **Duas fontes:** Cifra Club e Ultimate Guitar. A busca junta os dois numa lista só (músicas, artistas e álbuns), e dentro da cifra um seletor troca de site; a escolha vale para as próximas cifras.
 - **Instrumentos:** violão/guitarra, baixo, ukulele e cavaquinho, à escolha em Ajustes ou dentro da cifra (só aparecem os que a música tem). Os diagramas mudam para o instrumento, a versão para baixo da cifra abre primeiro e o afinador muda junto. Há também modo **canhoto**.
 - **8 idiomas:** português, inglês, espanhol, francês, alemão, italiano, holandês e polonês. O app abre no idioma do aparelho.
-- **Tudo local:** favoritos (músicas, artistas e álbuns), playlists, histórico e ajustes por música ficam num SQLite no aparelho. Não existe conta nem servidor.
+- **Tudo local:** favoritos (músicas, artistas e álbuns), playlists, histórico e ajustes por música ficam num SQLite no aparelho. Não existe conta nem servidor. Em Ajustes dá para fazer backup num arquivo e restaurar (o mesmo arquivo serve no Android, no iPhone e no Mac).
+- **Playlists com capa:** a importada do Spotify fica com a capa dela; nas outras dá para escolher uma foto, e sem foto a capa é um mosaico com os artistas.
+- **Fixar e reordenar:** playlists e músicas favoritas podem ser fixadas no topo e colocadas na ordem que você quiser.
 - **Offline:** toda cifra aberta fica salva. Dá para baixar uma playlist inteira de uma vez para usar sem internet.
 - **Ordenar e filtrar:** playlists, favoritas e álbuns podem ser ordenados (tocadas por último, lançamento, A–Z, artista, álbum) e filtrados por solo, riff, capotraste e afinação.
-- **Página do artista:** as 15 músicas mais tocadas e a discografia completa.
+- **Página do artista:** as 15 músicas mais tocadas e a discografia completa. A busca mostra até 10 artistas, e quem não tem foto na Cifra Club pega a do Letras.
 
 ## Leitura de cifras
 
 - Os acordes ficam **sempre sobre a sílaba certa**. Numa tela estreita, a linha de acordes e a letra quebram juntas, na mesma coluna, e nunca no meio de um acorde. As tablaturas quebram em bloco, com as 6 cordas alinhadas.
-- **Seções:** Principal, Simplificada, Solos, Riffs e as outras versões publicadas (Acústica, Versão 2, 3…). A aba Simplificada só aparece quando a música tem essa versão; para as outras, "Simplificar acordes" reduz os acordes a tríades.
+- **Seções:** Principal, Simplificada, Solos, Riffs e as outras versões publicadas (Acústica, Versão 2, 3…). Colar o link de uma versão em Importar a adiciona como botão na música principal, salva offline e listada em Minhas cifras. A aba Simplificada só aparece quando a música tem essa versão; para as outras, "Simplificar acordes" reduz os acordes a tríades.
 - **Ajustes de leitura:** transposição com a grafia certa (♯/♭ conforme o tom), capotraste com formas equivalentes, simplificar acordes, mostrar ou ocultar tablaturas e diagramas.
 - **Afinação:** numa música em outra afinação (ex.: meio tom abaixo), um seletor mostra a afinação dela e deixa escolher outra; os acordes são transpostos para soar igual.
 - **Diagramas de acorde para qualquer acorde:** a tabela cobre os shapes abertos clássicos, e os demais saem de uma busca que pontua a tocabilidade (posição, pestana, cordas abafadas, baixo correto). Tocar num acorde mostra até 8 desenhos dele; o escolhido fica salvo só para aquela música. Há modo canhoto.
@@ -74,7 +76,7 @@ A busca usa o endpoint público de busca da Cifra Club e a página de busca do U
 
 O parser não depende de classes CSS de um site específico, então funciona com outras páginas de cifra (opção **Importar › link**). No **Ultimate Guitar**, a cifra vem num JSON embutido na página, e as outras versões da música (acordes, tablatura, baixo) saem da busca do site. O **Songsterr** não é suportado: lá só existem tablaturas desenhadas a partir de partituras, sem cifra em texto. Também dá para **colar o texto** de qualquer cifra, ou **compartilhar** um link ou texto de outro app para o Pestana.
 
-**Importar playlists da Cifra Club:** cole o link de uma playlist pública, ou do seu perfil para escolher várias, sem fazer login. O app cria playlists locais e, se você quiser, baixa todas as cifras para usar offline.
+**Importar playlists da Cifra Club e do Spotify:** cole o link de uma playlist pública da Cifra Club, ou do seu perfil para escolher várias, ou o link de uma playlist ou álbum do Spotify, sem fazer login. Do Spotify vêm todas as faixas, sem limite de 100, e cada uma é procurada na Cifra Club e, se não estiver lá, no Ultimate Guitar; as que nenhum dos dois tem aparecem numa lista. O app cria playlists locais e, se você quiser, baixa todas as cifras para usar offline.
 
 As cifras pertencem aos autores e aos sites de origem. O app só as exibe para uso pessoal.
 

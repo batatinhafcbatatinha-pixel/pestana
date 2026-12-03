@@ -60,7 +60,6 @@
 "Nenhuma cifra própria" = "Ningún acorde propio";
 "Importe colando o texto de uma cifra ou um link." = "Importa pegando el texto de unos acordes o un enlace.";
 "Nova playlist" = "Nueva playlist";
-"Importar playlist da Cifra Club" = "Importar playlist de Cifra Club";
 "Nome" = "Nombre";
 "Criar" = "Crear";
 "Cancelar" = "Cancelar";
@@ -96,8 +95,6 @@
 "Salvar e abrir" = "Guardar y abrir";
 "Sem título" = "Sin título";
 "Cole um link começando com http" = "Pega un enlace que empiece por http";
-"Cole o link de uma playlist pública, ou do seu perfil para escolher várias. Não precisa entrar na conta." = "Pega el enlace de una playlist pública, o de tu perfil para elegir varias. No hace falta iniciar sesión.";
-"https://www.cifraclub.com.br/…" = "https://www.cifraclub.com.br/…";
 "Ler" = "Leer";
 "Baixar cifras para usar offline" = "Descargar acordes para usar sin conexión";
 "Nome da playlist" = "Nombre de la playlist";
@@ -270,3 +267,28 @@
 "E (padrão)" = "E (estándar)";
 "Desenho anterior" = "Diagrama anterior";
 "Próximo desenho" = "Diagrama siguiente";
+
+/* Spotify, playlist covers, versions by link, pinning, backup */
+"Importar playlist da Cifra Club ou do Spotify" = "Importar lista de Cifra Club o Spotify";
+"Cole o link de uma playlist pública (Cifra Club ou Spotify), de um álbum do Spotify, ou do seu perfil da Cifra Club para escolher várias. Não precisa entrar na conta. As músicas do Spotify são procuradas na Cifra Club e no Ultimate Guitar, e a playlist fica com a capa dela." = "Pega el enlace de una lista pública (Cifra Club o Spotify), de un álbum de Spotify, o de tu perfil de Cifra Club para elegir varias. No hace falta iniciar sesión. Las canciones de Spotify se buscan en Cifra Club y Ultimate Guitar, y la lista conserva su portada.";
+"Lendo a playlist: %lld de %lld…" = "Leyendo la lista: %lld de %lld…";
+"Procurando as músicas: %lld de %lld…" = "Buscando las canciones: %lld de %lld…";
+"Minha versão" = "Mi versión";
+"Fixar" = "Fijar";
+"Desafixar" = "Desfijar";
+"Fixada" = "Fijada";
+"Subir" = "Subir";
+"Descer" = "Bajar";
+"Editar" = "Editar";
+"Fazer backup" = "Hacer copia de seguridad";
+"Favoritos, playlists, ajustes por música e cifras próprias" = "Favoritos, listas, ajustes por canción y acordes propios";
+"Restaurar backup" = "Restaurar copia";
+"Junta com o que já existe" = "Se combina con lo que ya existe";
+"Backup salvo" = "Copia guardada";
+"Não consegui salvar o backup" = "No pude guardar la copia";
+"Arquivo não é um backup do Pestana" = "El archivo no es una copia de Pestana";
+"Arquivo inválido" = "Archivo no válido";
+"Concluído" = "Listo";
+"cifraclub.com.br/… · open.spotify.com/…" = "cifraclub.com.br/… · open.spotify.com/…";
+"Escolher capa" = "Elegir portada";
+"Remover capa" = "Quitar portada";

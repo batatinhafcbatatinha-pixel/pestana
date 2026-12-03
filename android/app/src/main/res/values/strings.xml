@@ -383,4 +383,6 @@
     <string name="pin">Pin</string>
     <string name="unpin">Unpin</string>
     <string name="pinned">Pinned</string>
+    <string name="choose_cover">Choose cover</string>
+    <string name="remove_cover">Remove cover</string>
 </resources>

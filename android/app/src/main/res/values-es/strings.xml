@@ -388,4 +388,6 @@
     <string name="pin">Fijar</string>
     <string name="unpin">Desfijar</string>
     <string name="pinned">Fijada</string>
+    <string name="choose_cover">Elegir portada</string>
+    <string name="remove_cover">Quitar portada</string>
 </resources>

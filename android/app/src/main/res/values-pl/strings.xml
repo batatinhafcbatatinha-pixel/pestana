@@ -406,4 +406,6 @@
     <string name="pin">Przypnij</string>
     <string name="unpin">Odepnij</string>
     <string name="pinned">Przypięta</string>
+    <string name="choose_cover">Wybierz okładkę</string>
+    <string name="remove_cover">Usuń okładkę</string>
 </resources>

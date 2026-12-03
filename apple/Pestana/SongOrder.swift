@@ -107,7 +107,8 @@ final class SongOrder: ObservableObject {
         sort == .manual && !reversed && filters(songs) == 0
     }
 
-    func shown(_ songs: [SongRef]) -> [SongRef] {
+    /// `pinned`: songs kept at the top whatever the order; among themselves they keep the list's order.
+    func shown(_ songs: [SongRef], pinned: Set<String> = []) -> [SongRef] {
         let tn = wanted(songs)
         let kept = songs.filter { s in
             let f = facts[s.id]
@@ -143,7 +144,10 @@ final class SongOrder: ObservableObject {
             unknown = kept.filter { albumName($0).isEmpty }
         }
         if reversed { known = Array(known.reversed()) }
-        return known + unknown
+        let ordered = known + unknown
+        if pinned.isEmpty { return ordered }
+        let showing = Set(ordered.map(\.id))
+        return songs.filter { pinned.contains($0.id) && showing.contains($0.id) } + ordered.filter { !pinned.contains($0.id) }
     }
 
     /// Ordered by album or release, each row says which album and year put it there.

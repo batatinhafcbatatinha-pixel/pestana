@@ -255,10 +255,16 @@ enum Source {
         var title: String
         var songs: [SongRef]
         var playlists: [Version]
+        /// The playlist's cover (Spotify's).
+        var image = ""
+        /// Tracks of a Spotify playlist found on neither site: "Artist – Title".
+        var missing: [String] = []
     }
 
-    /// A Cifra Club playlist page (its songs) or a profile page (its playlists).
-    static func readPlaylistPage(_ url: String) async throws -> PlaylistPage {
+    /// A Cifra Club playlist page (its songs) or a profile page (its playlists),
+    /// or a Spotify playlist or album. `onProgress(done, total, reading)` for Spotify.
+    static func readPlaylistPage(_ url: String, onProgress: @escaping (Int, Int, Bool) -> Void = { _, _, _ in }) async throws -> PlaylistPage {
+        if isSpotify(url) { return try await readSpotify(url, onProgress: onProgress) }
         func parse(_ html: String) -> PlaylistPage {
             let o = (try? JSONSerialization.jsonObject(with: Data(Core.playlistLinks(html, url: url).utf8))) as? [String: Any] ?? [:]
             let songs = (o["songs"] as? [[String: String]] ?? []).compactMap { s -> SongRef? in
@@ -440,13 +446,287 @@ enum Source {
         return out
     }
 
+    // MARK: - Letras (same company and artist addresses as Cifra Club)
+
+    private static let letrasSearchURL = "https://solr.sscdn.co/letras/m1/?q="
+
+    private static func field(_ d: [String: Any], _ k: String) -> String {
+        if let v = d[k] as? String { return v }
+        if let v = d[k] as? Int { return String(v) }
+        return ""
+    }
+
+    /// Docs of Letras' search, or none.
+    private static func letrasDocs(_ query: String) async -> [[String: Any]] {
+        let q = query.trimmingCharacters(in: .whitespaces).addingPercentEncoding(withAllowedCharacters: .urlQueryAllowed) ?? ""
+        guard let r = try? await get(letrasSearchURL + q), r.0 == 200,
+              let a = r.1.firstIndex(of: "{"), let b = r.1.lastIndex(of: "}"), a < b,
+              let o = (try? JSONSerialization.jsonObject(with: Data(String(r.1[a...b]).utf8))) as? [String: Any] else { return [] }
+        return (o["response"] as? [String: Any])?["docs"] as? [[String: Any]] ?? []
+    }
+
+    /// Up to `max` artists for a search: the search's own, then those Letras
+    /// knows by that name, then the artists of the songs and albums it found.
+    static func moreArtists(_ query: String, _ r: SearchResults, max: Int = 10) async -> [ArtistRef] {
+        var out: [ArtistRef] = []
+        func add(_ a: ArtistRef) {
+            if out.count < max && !a.slug.isEmpty && !a.name.isEmpty && !out.contains(where: { $0.slug == a.slug }) { out.append(a) }
+        }
+        r.artists.forEach(add)
+        if out.count < max {
+            var pics: [String: String] = [:]
+            for d in await letrasDocs(query) where field(d, "t") == "1" {
+                let slug = field(d, "dns")
+                let img = field(d, "imgm")
+                if !img.isEmpty && Images.shared.artist(slug) == nil { pics[slug] = img }
+                let name = (field(d, "art").isEmpty ? field(d, "txt") : field(d, "art")).trimmingCharacters(in: .whitespaces)
+                add(ArtistRef(slug: slug, name: name, img: img))
+            }
+            Images.shared.remember(pics)
+        }
+        for s in r.songs { add(ArtistRef(slug: s.artistSlug, name: s.artist, img: Images.shared.artist(s.artistSlug) ?? "")) }
+        for a in r.albums { add(ArtistRef(slug: a.artistSlug, name: a.artist, img: Images.shared.artist(a.artistSlug) ?? "")) }
+        return out.map { a in
+            var a = a
+            if a.img.isEmpty { a.img = Images.shared.artist(a.slug) ?? "" }
+            return a
+        }
+    }
+
+    /// An artist's photo when Cifra Club's search has none (Eagles, for one):
+    /// Letras has the same artists, by the same address, often with a photo.
+    static func letrasArtistPhoto(_ slug: String, name: String) async -> String? {
+        let d = await letrasDocs(name).first { field($0, "t") == "1" && field($0, "dns") == slug }
+        let img = d.map { field($0, "imgm") } ?? ""
+        return img.isEmpty ? nil : img
+    }
+
+    // MARK: - Spotify
+
+    static func isSpotify(_ link: String) -> Bool { !Core.spotifyTarget(link).isEmpty }
+
+    private static let spclient = "https://spclient.wg.spotify.com"
+
+    private static let spotifySession: URLSession = {
+        let c = URLSessionConfiguration.default
+        c.timeoutIntervalForRequest = 20
+        c.timeoutIntervalForResource = 40
+        return URLSession(configuration: c)
+    }()
+
+    /// An answer of Spotify's own service, with the embed page's anonymous session.
+    private static func spotifyGet(_ url: String, token: String) async throws -> Data {
+        guard let u = URL(string: url) else { throw SourceError.message("spotify") }
+        var req = URLRequest(url: u)
+        req.setValue(desktopUA, forHTTPHeaderField: "User-Agent")
+        req.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization")
+        req.setValue("application/json", forHTTPHeaderField: "Accept")
+        let (data, resp) = try await spotifySession.data(for: req)
+        let code = (resp as? HTTPURLResponse)?.statusCode ?? 0
+        guard code == 200 else { throw SourceError.message("spotify \(code)") }
+        return data
+    }
+
+    private static func spotifyJSON(_ url: String, token: String) async throws -> [String: Any] {
+        let data = try await spotifyGet(url, token: token)
+        guard let o = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any] else { throw SourceError.message("spotify") }
+        return o
+    }
+
+    /// Every track of a Spotify playlist or album, in order, as "spotify:track:<id>"
+    /// (no limit: a playlist is read in pages; episodes and local files are left out).
+    private static func spotifyUris(_ target: String, token: String) async throws -> [String] {
+        let parts = target.split(separator: "/", maxSplits: 1).map(String.init)
+        let kind = parts.first ?? ""
+        let id = parts.count > 1 ? parts[1] : ""
+        var out: [String] = []
+        if kind == "album" {
+            let a = try await spotifyJSON("\(spclient)/metadata/4/album/\(Core.spotifyGid(id))?market=from_token", token: token)
+            for d in a["disc"] as? [[String: Any]] ?? [] {
+                for t in d["track"] as? [[String: Any]] ?? [] {
+                    if let g = t["gid"] as? String, !g.isEmpty { out.append("gid:" + g) }
+                }
+            }
+            return out
+        }
+        var from = 0
+        while true {
+            let p = try await spotifyJSON("\(spclient)/playlist/v2/playlist/\(id)?decorate=length&from=\(from)&length=1000", token: token)
+            guard let items = (p["contents"] as? [String: Any])?["items"] as? [[String: Any]] else { break }
+            for i in items {
+                if let uri = i["uri"] as? String, uri.hasPrefix("spotify:track:") { out.append(uri) }
+            }
+            from += items.count
+            let length = (p["length"] as? Int) ?? from
+            if items.isEmpty || from >= length { break }
+        }
+        return out
+    }
+
+    /// A track's name and first artist, from its metadata ("spotify:track:<id>" or "gid:<hex>").
+    private static func spotifyTrack(_ uri: String, token: String) async -> (String, String)? {
+        let gid = uri.hasPrefix("gid:") ? String(uri.dropFirst(4)) : Core.spotifyGid(String(uri.split(separator: ":").last ?? ""))
+        guard !gid.isEmpty, let data = try? await spotifyGet("\(spclient)/metadata/4/track/\(gid)?market=from_token", token: token) else { return nil }
+        let json = String(decoding: data, as: UTF8.self)
+        let o = (try? JSONSerialization.jsonObject(with: Data(Core.spotifyTrack(json).utf8))) as? [String: Any] ?? [:]
+        let title = o["title"] as? String ?? ""
+        return title.isEmpty ? nil : (title, o["artist"] as? String ?? "")
+    }
+
+    /// Runs `body(0..<count)`, at most `limit` at a time.
+    private static func forEachLimited(_ count: Int, limit: Int, _ body: @escaping @MainActor (Int) async -> Void) async {
+        await withTaskGroup(of: Void.self) { g in
+            var next = 0
+            while next < min(limit, count) {
+                let i = next
+                g.addTask { await body(i) }
+                next += 1
+            }
+            while await g.next() != nil {
+                if next < count {
+                    let i = next
+                    g.addTask { await body(i) }
+                    next += 1
+                }
+            }
+        }
+    }
+
+    private final class Box<T> {
+        var value: T
+        init(_ value: T) { self.value = value }
+    }
+
+    /// A Spotify playlist or album: its name, cover and tracks come from the
+    /// public embed page (no account); the tracks past its first 100 are read
+    /// with the page's anonymous session, so there is no limit. Each track is
+    /// then looked for on Cifra Club, and on Ultimate Guitar when Cifra Club
+    /// does not have it. `onProgress(done, total, reading)` as it goes.
+    private static func readSpotify(_ link: String, onProgress: @escaping (Int, Int, Bool) -> Void) async throws -> PlaylistPage {
+        let target = Core.spotifyTarget(link)
+        guard let r = try? await get("https://open.spotify.com/embed/\(target)", agent: desktopUA), r.0 == 200 else {
+            throw SourceError.message(String(localized: "Não consegui abrir o link. Verifique a conexão."))
+        }
+        let html = r.1
+        let json = await Task.detached { Core.spotifyEmbed(html) }.value
+        let o = (try? JSONSerialization.jsonObject(with: Data(json.utf8))) as? [String: Any] ?? [:]
+        // The embed page names the first 100 tracks; the rest are read with its session.
+        var named: [String: (String, String)] = [:]
+        var embedOrder: [String] = []
+        for (i, t) in (o["tracks"] as? [[String: Any]] ?? []).enumerated() {
+            var uri = t["uri"] as? String ?? ""
+            if uri.isEmpty { uri = "embed:\(i)" }
+            named[uri] = (t["title"] as? String ?? "", t["artist"] as? String ?? "")
+            embedOrder.append(uri)
+        }
+        let token = o["token"] as? String ?? ""
+        var all = embedOrder
+        if !token.isEmpty, let uris = try? await spotifyUris(target, token: token), uris.count > embedOrder.count { all = uris }
+        let unnamed = all.filter { named[$0] == nil }
+        if !unnamed.isEmpty {
+            let got = Box([String: (String, String)]())
+            let read = Box(0)
+            onProgress(0, unnamed.count, true)
+            await forEachLimited(unnamed.count, limit: 8) { i in
+                if let t = await Source.spotifyTrack(unnamed[i], token: token) { got.value[unnamed[i]] = t }
+                read.value += 1
+                onProgress(read.value, unnamed.count, true)
+            }
+            named.merge(got.value) { _, new in new }
+        }
+        let tracks = all.compactMap { named[$0] }.filter { !$0.0.isEmpty }
+        if tracks.isEmpty { throw SourceError.message(String(localized: "Não achei músicas nem playlists nessa página. A playlist é pública?")) }
+        let found = Box([SongRef?](repeating: nil, count: tracks.count))
+        let done = Box(0)
+        onProgress(0, tracks.count, false)
+        await forEachLimited(tracks.count, limit: 4) { i in
+            found.value[i] = await Source.matchTrack(title: tracks[i].0, artist: tracks[i].1)
+            done.value += 1
+            onProgress(done.value, tracks.count, false)
+        }
+        var seen = Set<String>()
+        let songs = found.value.compactMap { $0 }.filter { seen.insert($0.id).inserted }
+        let missing = tracks.indices.filter { found.value[$0] == nil }.map { "\(tracks[$0].1) – \(tracks[$0].0)" }
+        return PlaylistPage(title: o["title"] as? String ?? "", songs: songs, playlists: [], image: o["image"] as? String ?? "", missing: missing)
+    }
+
+    /// Words a chord site may leave out of a name: "The Beatles" is "Beatles" there sometimes.
+    private static func bare(_ s: String) -> String {
+        loose(s.replacingOccurrences(of: "^(the|os|as|o|a)\\s+", with: "", options: [.regularExpression, .caseInsensitive]))
+    }
+
+    /// A Spotify track on Cifra Club (or Ultimate Guitar): matched by artist and title.
+    private static func matchTrack(title: String, artist: String) async -> SongRef? {
+        let t = loose(title)
+        let a = bare(artist)
+        if t.isEmpty { return nil }
+        func sameArtist(_ x: String) -> Bool {
+            let b = bare(x)
+            return b == a || (a.count >= 4 && (b.contains(a) || a.contains(b)))
+        }
+        let cc = (try? await search("\(artist) \(title)", limit: 30).songs) ?? []
+        if let s = cc.first(where: { loose($0.title) == t && sameArtist($0.artist) }) { return s }
+        // "Song (Remastered)" on Spotify is "Song" there, or the other way round.
+        if let s = cc.first(where: { s in
+            let l = loose(s.title)
+            return sameArtist(s.artist) && (l.hasPrefix(t) || t.hasPrefix(l)) && l.count >= 3
+        }) { return s }
+        let order = ["chords", "tab", "bass"]
+        let ug = (try? await ugSearch("\(artist) \(title)")) ?? []
+        return ug.filter { loose($0.title) == t && sameArtist($0.artist) && order.contains($0.kind) }
+            .min { x, y in
+                let (i, j) = (order.firstIndex(of: x.kind) ?? 9, order.firstIndex(of: y.kind) ?? 9)
+                return i != j ? i < j : x.votes > y.votes
+            }
+            .map { SongRef.fromLink($0.url, title: $0.title, artist: $0.artist) }
+    }
+
+    // MARK: - versions added by link
+
+    /// A version's name out of its sheet's title: "Dosed (Versão 2)" -> "Versão 2".
+    static func versionNameOf(_ title: String) -> String {
+        guard let r = title.range(of: "\\(([^()]+)\\)\\s*$", options: .regularExpression) else { return "" }
+        return title[r].trimmingCharacters(in: CharacterSet(charactersIn: "() ").union(.whitespaces))
+    }
+
+    /// A version's name out of its Cifra Club link: "…/dosed/versao-2.html" -> "versão 2".
+    static func versionNameOfLink(_ link: String) -> String {
+        let path = String(link.split(separator: "?").first ?? "").split(separator: "#").first.map(String.init) ?? ""
+        guard path.hasSuffix(".html") else { return "" }
+        var slug = String(path.split(separator: "/").last ?? "")
+        slug.removeLast(5)
+        return slug.replacingOccurrences(of: "versao", with: "versão").replacingOccurrences(of: "-", with: " ").trimmingCharacters(in: .whitespaces)
+    }
+
+    /// The song a version link belongs to, when the link is one version of a
+    /// song and not the song itself: Cifra Club's "/artist/song/versao-2.html"
+    /// belongs to "/artist/song/"; an Ultimate Guitar sheet to the same song on
+    /// Cifra Club, found by artist and title. Nil otherwise.
+    static func mainSongOf(_ link: String, sheet: Sheet) async -> SongRef? {
+        var u = link
+        if let r = u.range(of: "://") { u = String(u[r.upperBound...]) }
+        u = String(u.split(separator: "#").first ?? "")
+        u = String(u.split(separator: "?").first ?? "")
+        let host = String(u.split(separator: "/").first ?? "")
+        let segs = u.split(separator: "/").dropFirst().map(String.init)
+        let name = sheet.title.replacingOccurrences(of: "\\s*\\([^()]*\\)\\s*$", with: "", options: .regularExpression).trimmingCharacters(in: .whitespaces)
+        if host.hasSuffix("cifraclub.com.br") {
+            if segs.count == 3 && segs[2].hasSuffix(".html") { return SongRef(id: "\(segs[0])/\(segs[1])", title: name, artist: sheet.artist) }
+            return nil
+        }
+        guard isUg(link), !name.isEmpty, !sheet.artist.isEmpty,
+              let cc = try? await counterpart(artist: sheet.artist, title: name, ug: false) else { return nil }
+        let ref = SongRef.fromLink(cc, title: name, artist: sheet.artist)
+        return ref.id.hasPrefix("web/") ? nil : ref
+    }
+
     static func prettySlug(_ slug: String) -> String {
         slug.split(separator: "-").map { $0.prefix(1).uppercased() + $0.dropFirst() }.joined(separator: " ")
     }
 
     static func isPlaylistLink(_ link: String) -> Bool {
         let l = link.lowercased()
-        return l.contains("cifraclub") && (l.contains("playlist") || l.contains("/musico/") || l.contains("/repertorio/") || l.contains("/@"))
+        return isSpotify(link) || l.contains("cifraclub") && (l.contains("playlist") || l.contains("/musico/") || l.contains("/repertorio/") || l.contains("/@"))
     }
 
     /// Cifra Club keeps the bass version at <song>/tabs-baixo/.

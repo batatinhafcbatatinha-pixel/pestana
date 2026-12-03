@@ -91,6 +91,7 @@ struct RootView: View {
                 case .artist(let a): ArtistView(artist: a)
                 case .album(let a): AlbumView(album: a)
                 case .song(let s, let q): SongView(song: s, queue: q)
+                case .version(let s, let label): SongView(song: s, queue: [], startSection: label)
                 case .playlist(let id, let name): PlaylistView(id: id, name: name)
                 case .importSheet(let text): ImportView(initialText: text)
                 case .importPlaylist(let link): ImportPlaylistView(initialLink: link)
@@ -122,7 +123,7 @@ struct Thumb: View {
                 Text(String(text.trimmingCharacters(in: .whitespaces).prefix(1)).uppercased())
                     .font(.system(size: size * 0.4, weight: .bold)).foregroundColor(t.chord)
             }
-            if let url, let u = URL(string: url) {
+            if let u = Covers.resolve(url) {
                 AsyncImage(url: u) { img in img.resizable().scaledToFill() } placeholder: { Color.clear }
             }
         }
@@ -139,6 +140,79 @@ struct SongThumb: View {
     var body: some View {
         Thumb(text: song.title, symbol: "music.note", url: images.artist(song.artistSlug), round: false, size: size)
             .onAppear { if !song.isLocal { images.ensureArtist(song.artistSlug) } }
+    }
+}
+
+/// A playlist's picture: its own (a Spotify cover), else a mosaic of its
+/// artists' photos when there are four, else one photo, else an icon.
+struct PlaylistCover: View {
+    var playlist: Playlist
+    var size: CGFloat = 42
+    @EnvironmentObject var images: Images
+    @Environment(\.reading) private var t
+
+    var body: some View {
+        let pics = playlist.artists.compactMap { images.artist($0) }
+        Group {
+            if !playlist.image.isEmpty {
+                Thumb(text: playlist.name, symbol: "music.note.list", url: playlist.image, round: false, size: size)
+            } else if pics.count >= 4 {
+                VStack(spacing: 0) {
+                    HStack(spacing: 0) { tile(pics[0]); tile(pics[1]) }
+                    HStack(spacing: 0) { tile(pics[2]); tile(pics[3]) }
+                }
+                .frame(width: size, height: size)
+                .clipShape(RoundedRectangle(cornerRadius: size > 60 ? 16 : 10))
+            } else {
+                Thumb(text: playlist.name, symbol: "music.note.list", url: pics.first, round: false, size: size)
+            }
+        }
+        .onAppear {
+            if playlist.image.isEmpty { for a in playlist.artists.prefix(6) { images.ensureArtist(a) } }
+        }
+    }
+
+    private func tile(_ url: String) -> some View {
+        AsyncImage(url: URL(string: url)) { img in img.resizable().scaledToFill() } placeholder: { Rectangle().fill(t.surface2) }
+            .frame(width: size / 2, height: size / 2)
+            .clipped()
+    }
+}
+
+/// Pin, move up and move down, for a list being put in order.
+struct ReorderButtons: View {
+    var pinned: Bool
+    var canUp: Bool
+    var canDown: Bool
+    var onPin: () -> Void
+    var onUp: () -> Void
+    var onDown: () -> Void
+    @Environment(\.reading) private var t
+
+    var body: some View {
+        HStack(spacing: 2) {
+            Button(action: onPin) {
+                Image(systemName: pinned ? "pin.fill" : "pin").foregroundColor(pinned ? t.chord : t.muted).frame(width: 36, height: 36)
+            }
+            .accessibilityLabel(Text(pinned ? LocalizedStringKey("Desafixar") : LocalizedStringKey("Fixar")))
+            Button(action: onUp) { Image(systemName: "chevron.up").frame(width: 36, height: 36) }
+                .disabled(!canUp)
+                .accessibilityLabel(Text("Subir"))
+            Button(action: onDown) { Image(systemName: "chevron.down").frame(width: 36, height: 36) }
+                .disabled(!canDown)
+                .accessibilityLabel(Text("Descer"))
+        }
+        .buttonStyle(.borderless)
+        .foregroundColor(t.text)
+    }
+}
+
+/// Marks a pinned playlist or song in a list.
+struct PinnedMark: View {
+    @Environment(\.reading) private var t
+
+    var body: some View {
+        Image(systemName: "pin.fill").font(.caption).foregroundColor(t.muted).accessibilityLabel(Text("Fixada"))
     }
 }
 

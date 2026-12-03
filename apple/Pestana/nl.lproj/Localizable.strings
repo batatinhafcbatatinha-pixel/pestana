@@ -60,7 +60,6 @@
 "Nenhuma cifra própria" = "Geen eigen akkoorden";
 "Importe colando o texto de uma cifra ou um link." = "Importeer door akkoordtekst of een link te plakken.";
 "Nova playlist" = "Nieuwe playlist";
-"Importar playlist da Cifra Club" = "Playlist van Cifra Club importeren";
 "Nome" = "Naam";
 "Criar" = "Maken";
 "Cancelar" = "Annuleer";
@@ -96,8 +95,6 @@
 "Salvar e abrir" = "Bewaar en open";
 "Sem título" = "Zonder titel";
 "Cole um link começando com http" = "Plak een link die met http begint";
-"Cole o link de uma playlist pública, ou do seu perfil para escolher várias. Não precisa entrar na conta." = "Plak de link van een openbare playlist, of van je profiel om er meerdere te kiezen. Inloggen is niet nodig.";
-"https://www.cifraclub.com.br/…" = "https://www.cifraclub.com.br/…";
 "Ler" = "Lezen";
 "Baixar cifras para usar offline" = "Akkoorden downloaden voor offline gebruik";
 "Nome da playlist" = "Naam van de playlist";
@@ -270,3 +267,28 @@
 "E (padrão)" = "E (standaard)";
 "Desenho anterior" = "Vorig akkoorddiagram";
 "Próximo desenho" = "Volgend akkoorddiagram";
+
+/* Spotify, playlist covers, versions by link, pinning, backup */
+"Importar playlist da Cifra Club ou do Spotify" = "Playlist van Cifra Club of Spotify importeren";
+"Cole o link de uma playlist pública (Cifra Club ou Spotify), de um álbum do Spotify, ou do seu perfil da Cifra Club para escolher várias. Não precisa entrar na conta. As músicas do Spotify são procuradas na Cifra Club e no Ultimate Guitar, e a playlist fica com a capa dela." = "Plak de link van een openbare playlist (Cifra Club of Spotify), van een Spotify-album, of van je Cifra Club-profiel om er meerdere te kiezen. Inloggen is niet nodig. Spotify-nummers worden gezocht op Cifra Club en Ultimate Guitar, en de playlist houdt haar hoes.";
+"Lendo a playlist: %lld de %lld…" = "Playlist lezen: %lld van %lld…";
+"Procurando as músicas: %lld de %lld…" = "Nummers zoeken: %lld van %lld…";
+"Minha versão" = "Mijn versie";
+"Fixar" = "Vastzetten";
+"Desafixar" = "Losmaken";
+"Fixada" = "Vastgezet";
+"Subir" = "Omhoog";
+"Descer" = "Omlaag";
+"Editar" = "Bewerken";
+"Fazer backup" = "Back-up maken";
+"Favoritos, playlists, ajustes por música e cifras próprias" = "Favorieten, playlists, instellingen per nummer en eigen akkoorden";
+"Restaurar backup" = "Back-up terugzetten";
+"Junta com o que já existe" = "Wordt samengevoegd met wat er al is";
+"Backup salvo" = "Back-up opgeslagen";
+"Não consegui salvar o backup" = "Kon de back-up niet opslaan";
+"Arquivo não é um backup do Pestana" = "Dit bestand is geen back-up van Pestana";
+"Arquivo inválido" = "Ongeldig bestand";
+"Concluído" = "Klaar";
+"cifraclub.com.br/… · open.spotify.com/…" = "cifraclub.com.br/… · open.spotify.com/…";
+"Escolher capa" = "Hoes kiezen";
+"Remover capa" = "Hoes verwijderen";

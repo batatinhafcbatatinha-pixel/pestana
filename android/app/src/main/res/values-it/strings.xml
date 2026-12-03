@@ -388,4 +388,6 @@
     <string name="pin">Fissa</string>
     <string name="unpin">Sblocca</string>
     <string name="pinned">Fissata</string>
+    <string name="choose_cover">Scegli copertina</string>
+    <string name="remove_cover">Rimuovi copertina</string>
 </resources>

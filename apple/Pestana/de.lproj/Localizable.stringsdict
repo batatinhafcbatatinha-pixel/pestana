@@ -130,5 +130,37 @@
 			<string>%lld Songs offline gespeichert</string>
 		</dict>
 	</dict>
+	<key>%lld músicas não encontradas nos sites de cifra</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%#@n@</string>
+		<key>n</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>lld</string>
+			<key>one</key>
+			<string>%lld Song auf den Akkordseiten nicht gefunden</string>
+			<key>other</key>
+			<string>%lld Songs auf den Akkordseiten nicht gefunden</string>
+		</dict>
+	</dict>
+	<key>Backup restaurado (%lld itens)</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%#@n@</string>
+		<key>n</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>lld</string>
+			<key>one</key>
+			<string>Backup wiederhergestellt (%lld Eintrag)</string>
+			<key>other</key>
+			<string>Backup wiederhergestellt (%lld Einträge)</string>
+		</dict>
+	</dict>
 </dict>
 </plist>

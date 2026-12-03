@@ -1,5 +1,7 @@
 import Foundation
+import ImageIO
 import SwiftUI
+import UniformTypeIdentifiers
 
 /// Picture URLs by artist slug or "artist/album". Only URLs are stored; the
 /// pictures stay in memory (URLCache with no disk), as in Spotifast.
@@ -29,7 +31,13 @@ final class Images: ObservableObject {
     func ensureArtist(_ slug: String) {
         guard !slug.isEmpty, urls[slug] == nil, !tried.contains(slug) else { return }
         tried.insert(slug)
-        Task { _ = try? await Source.search(Source.prettySlug(slug)) }
+        Task {
+            _ = try? await Source.search(Source.prettySlug(slug))
+            // Cifra Club's search has no photo for some artists (Eagles): Letras has them, by the same address.
+            if urls[slug] == nil, let p = await Source.letrasArtistPhoto(slug, name: Source.prettySlug(slug)) {
+                remember([slug: p])
+            }
+        }
     }
 }
 
@@ -113,6 +121,8 @@ enum Route: Hashable {
     case artist(ArtistRef)
     case album(AlbumRef)
     case song(SongRef, [SongRef])
+    /// A song opened on one of its versions (a version added by link).
+    case version(SongRef, String)
     case playlist(Int64, String)
     case importSheet(String)
     case importPlaylist(String)
@@ -135,9 +145,45 @@ final class AppModel: ObservableObject {
         URLCache.shared = URLCache(memoryCapacity: 48 * 1024 * 1024, diskCapacity: 0)
         Images.shared.load(store)
         seedIfEmpty()
+        syncSaved()
     }
 
-    func changed() { version += 1 }
+    func changed() {
+        version += 1
+        syncSaved()
+    }
+
+    private var saving: [SongRef] = []
+    private var savingTask: Task<Void, Never>?
+    private var saveFailed = Set<String>()
+
+    /// Keeps the device's copy of the sheets in line with the library: drops the
+    /// ones nothing refers to any more and quietly downloads the ones missing
+    /// for favorites, playlists, favorite albums and versions added by link.
+    func syncSaved() {
+        store.pruneCache()
+        for s in store.keptSongs() where !s.isLocal && !saveFailed.contains(s.id) && !saving.contains(where: { $0.id == s.id }) && !store.hasSheet(s.url) {
+            saving.append(s)
+        }
+        guard !saving.isEmpty, savingTask == nil, download == nil else { return }
+        savingTask = Task {
+            while !saving.isEmpty {
+                let s = saving.removeFirst()
+                if store.hasSheet(s.url) { continue }
+                if let sheet = try? await Source.fetchSheet(s.url, songId: s.id, title: s.title, artist: s.artist) {
+                    store.saveSheet(sheet)
+                    store.updateSongMeta(s.id, title: sheet.title, artist: sheet.artist)
+                } else {
+                    // Not tried again until the app starts again (page gone, no connection).
+                    saveFailed.insert(s.id)
+                }
+            }
+            // Whatever stopped being wanted while this ran goes away.
+            store.pruneCache()
+            savingTask = nil
+            version += 1
+        }
+    }
 
     func say(_ msg: String) {
         toast = msg
@@ -165,6 +211,17 @@ final class AppModel: ObservableObject {
         let on = !store.isFav("album", a.key)
         store.setFav("album", a.key, title: a.name, sub: a.artist, extra: a.year, on: on)
         changed()
+        // A favorite album keeps all its tracks on the device.
+        if on {
+            Task {
+                var songs = Source.cachedAlbum(a.key) ?? []
+                if songs.isEmpty { await Source.albumSongs(a) { songs = $0 } }
+                if !songs.isEmpty && store.isFav("album", a.key) {
+                    store.setAlbumSongs(a.key, songs)
+                    changed()
+                }
+            }
+        }
         return on
     }
 
@@ -194,5 +251,53 @@ final class AppModel: ObservableObject {
         guard !UserDefaults.standard.bool(forKey: "seeded") else { return }
         Samples.all.forEach(store.saveSheet)
         UserDefaults.standard.set(true, forKey: "seeded")
+    }
+}
+
+/// Covers the user picks for their playlists: kept, made smaller, in the app's
+/// own folder. Saved as "cover:<file>" (the folder's path changes between installs).
+enum Covers {
+    private static var dir: URL? {
+        guard let base = try? FileManager.default.url(for: .applicationSupportDirectory, in: .userDomainMask, appropriateFor: nil, create: true) else { return nil }
+        let d = base.appendingPathComponent("Pestana/covers", isDirectory: true)
+        try? FileManager.default.createDirectory(at: d, withIntermediateDirectories: true)
+        return d
+    }
+
+    /// Saves a picture as playlist `id`'s cover; nil when it is not a picture.
+    static func save(_ data: Data, id: Int64) -> String? {
+        guard let dir, let jpeg = shrink(data) else { return nil }
+        // A new name each time, so no cached copy of the old one is shown.
+        let name = "\(id)-\(Int(Date().timeIntervalSince1970 * 1000)).jpg"
+        guard (try? jpeg.write(to: dir.appendingPathComponent(name))) != nil else { return nil }
+        return "cover:" + name
+    }
+
+    /// Where a picture is: a picked cover's file, or a web address.
+    static func resolve(_ image: String?) -> URL? {
+        guard let image, !image.isEmpty else { return nil }
+        if image.hasPrefix("cover:") { return dir?.appendingPathComponent(String(image.dropFirst(6))) }
+        return URL(string: image)
+    }
+
+    /// Deletes a picked cover (a Spotify cover is only an address).
+    static func drop(_ image: String?) {
+        guard let image, image.hasPrefix("cover:"), let u = resolve(image) else { return }
+        try? FileManager.default.removeItem(at: u)
+    }
+
+    private static func shrink(_ data: Data) -> Data? {
+        guard let src = CGImageSourceCreateWithData(data as CFData, nil) else { return nil }
+        let opts: [CFString: Any] = [
+            kCGImageSourceCreateThumbnailFromImageAlways: true,
+            kCGImageSourceThumbnailMaxPixelSize: 800,
+            kCGImageSourceCreateThumbnailWithTransform: true,
+        ]
+        guard let img = CGImageSourceCreateThumbnailAtIndex(src, 0, opts as CFDictionary) else { return nil }
+        let out = NSMutableData()
+        guard let dest = CGImageDestinationCreateWithData(out, UTType.jpeg.identifier as CFString, 1, nil) else { return nil }
+        CGImageDestinationAddImage(dest, img, [kCGImageDestinationLossyCompressionQuality: 0.88] as CFDictionary)
+        guard CGImageDestinationFinalize(dest) else { return nil }
+        return out as Data
     }
 }

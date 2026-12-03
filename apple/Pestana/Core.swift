@@ -55,6 +55,26 @@ enum Core {
     static func instrumentShapes(_ name: String, instrument: String) -> String {
         take(pestana_instrument_shapes(name, instrument))
     }
+
+    /// "playlist/<id>" or "album/<id>" for a Spotify link, "" for any other.
+    static func spotifyTarget(_ link: String) -> String {
+        take(pestana_spotify_target(link))
+    }
+
+    /// Spotify's embed page -> {"kind","title","image","token","tracks":[{"uri","title","artist","raw"}]}.
+    static func spotifyEmbed(_ html: String) -> String {
+        take(pestana_spotify_embed(html))
+    }
+
+    /// A track's metadata (JSON) -> {"title","artist","raw"}.
+    static func spotifyTrack(_ json: String) -> String {
+        take(pestana_spotify_track(json))
+    }
+
+    /// A Spotify id (base62) as the 32 hex digits its metadata is asked by; "" when not one.
+    static func spotifyGid(_ id: String) -> String {
+        take(pestana_spotify_gid(id))
+    }
 }
 
 /// McLeod pitch detector (Rust). Not thread-safe: use from one queue.

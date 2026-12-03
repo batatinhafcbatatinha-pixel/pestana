@@ -255,6 +255,26 @@ fun PlaylistScreen(state: AppState, id: Long, initialName: String) {
     var copyingPicked by remember { mutableStateOf(false) }
     var removingPicked by remember { mutableStateOf(false) }
     BackHandler(enabled = picked.isNotEmpty()) { picked = emptySet() }
+    val ctx = LocalContext.current
+    val scope = rememberCoroutineScope()
+    val info = remember(state.dataVersion, songs.size) { state.db.playlist(id) }
+    // A picture of the user's own for the playlist, instead of its artists' photos.
+    val pickCover = androidx.activity.compose.rememberLauncherForActivityResult(
+        androidx.activity.result.contract.ActivityResultContracts.PickVisualMedia(),
+    ) { uri ->
+        if (uri != null) scope.launch {
+            val saved = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+                runCatching { io.github.batatinha.pestana.Covers.save(ctx, id, uri) }.getOrNull()
+            }
+            if (saved == null) {
+                state.toast = ctx.getString(R.string.toast_invalid_file)
+            } else {
+                io.github.batatinha.pestana.Covers.drop(state.db.playlist(id)?.image)
+                state.db.setPlaylistImage(id, saved)
+                state.changed()
+            }
+        }
+    }
     fun togglePick(songId: String) { picked = if (songId in picked) picked - songId else picked + songId }
 
     // Moving songs up and down is done on the list as it was put together.
@@ -275,8 +295,16 @@ fun PlaylistScreen(state: AppState, id: Long, initialName: String) {
             }
         }
         if (editing) {
-            Row(Modifier.padding(horizontal = 16.dp, vertical = 4.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Row(Modifier.horizontalScroll(rememberScrollState()).padding(horizontal = 16.dp, vertical = 4.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 Pill(stringResource(R.string.rename), false) { renaming = true }
+                Pill(stringResource(R.string.choose_cover), false) {
+                    pickCover.launch(androidx.activity.result.PickVisualMediaRequest(androidx.activity.result.contract.ActivityResultContracts.PickVisualMedia.ImageOnly))
+                }
+                if (info?.image?.isNotBlank() == true) Pill(stringResource(R.string.remove_cover), false) {
+                    io.github.batatinha.pestana.Covers.drop(info.image)
+                    state.db.setPlaylistImage(id, "")
+                    state.changed()
+                }
                 Pill(stringResource(R.string.delete_playlist), false) { deleting = true }
             }
         } else if (songs.isNotEmpty()) {
@@ -284,7 +312,6 @@ fun PlaylistScreen(state: AppState, id: Long, initialName: String) {
         }
         LazyColumn(Modifier.fillMaxSize(), contentPadding = ListPadding) {
             if (!editing && picked.isEmpty()) item {
-                val info = remember(state.dataVersion, songs.size) { state.db.playlist(id) }
                 if (info != null && (info.image.isNotBlank() || info.artists.isNotEmpty())) {
                     Box(Modifier.fillMaxWidth().padding(vertical = 8.dp), contentAlignment = Alignment.Center) { PlaylistCover(info, size = 180.dp) }
                 }

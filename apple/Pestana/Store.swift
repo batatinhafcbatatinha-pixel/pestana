@@ -36,6 +36,16 @@ final class Store {
         exec("CREATE TABLE IF NOT EXISTS images(key TEXT PRIMARY KEY, url TEXT NOT NULL)")
         // The album each song came out on, as the site's search tells it (list sorting).
         exec("CREATE TABLE IF NOT EXISTS song_info(song_id TEXT PRIMARY KEY, album TEXT, album_slug TEXT, year INTEGER)")
+        // Tracks of each favorite album, so their sheets are kept (and dropped with the album).
+        exec("CREATE TABLE IF NOT EXISTS album_songs(album TEXT NOT NULL, song_id TEXT NOT NULL, title TEXT, artist TEXT, PRIMARY KEY(album, song_id))")
+        // Versions of a song added by their own link (UserVersion).
+        exec("CREATE TABLE IF NOT EXISTS user_versions(song_id TEXT NOT NULL, url TEXT NOT NULL, label TEXT, title TEXT, artist TEXT, ts INTEGER, PRIMARY KEY(song_id, url))")
+        // A playlist's picture, and the order and pins of playlists and favorite songs; fail harmlessly once they exist.
+        exec("ALTER TABLE playlists ADD COLUMN image TEXT")
+        exec("ALTER TABLE playlists ADD COLUMN pos INTEGER")
+        exec("ALTER TABLE playlists ADD COLUMN pinned INTEGER")
+        exec("ALTER TABLE favs ADD COLUMN pos INTEGER")
+        exec("ALTER TABLE favs ADD COLUMN pinned INTEGER")
         // Sheets read by an older parser (key, tuning): shown as they are, read again when opened online.
         if (query("PRAGMA user_version") { $0.int(0) }.first ?? 0) < 1 {
             exec("UPDATE sheets SET fetched = 0 WHERE url NOT LIKE 'local:%'")
@@ -127,6 +137,7 @@ final class Store {
 
     func deleteSong(_ id: String) {
         exec("DELETE FROM sheets WHERE song_id = ?", [id])
+        exec("DELETE FROM user_versions WHERE song_id = ?", [id])
         exec("DELETE FROM favs WHERE kind = 'song' AND id = ?", [id])
         exec("DELETE FROM playlist_items WHERE song_id = ?", [id])
         exec("DELETE FROM recents WHERE song_id = ?", [id])
@@ -156,35 +167,103 @@ final class Store {
 
     func setFav(_ kind: String, _ id: String, title: String, sub: String = "", extra: String = "", on: Bool) {
         if on {
-            exec("INSERT OR REPLACE INTO favs VALUES(?,?,?,?,?,?)", [kind, id, title, sub, extra, now])
+            exec("INSERT OR REPLACE INTO favs(kind, id, title, sub, extra, ts) VALUES(?,?,?,?,?,?)", [kind, id, title, sub, extra, now])
         } else {
             exec("DELETE FROM favs WHERE kind = ? AND id = ?", [kind, id])
+            if kind == "album" { exec("DELETE FROM album_songs WHERE album = ?", [id]) }
         }
     }
 
+    /// Songs in the order the user put them (new ones last); the rest by name.
     func favs(_ kind: String) -> [Fav] {
-        query("SELECT id, title, sub, extra FROM favs WHERE kind = ? ORDER BY title COLLATE NOCASE", [kind]) {
+        let order = kind == "song" ? "pos IS NULL, pos, ts, " : ""
+        return query("SELECT id, title, sub, extra FROM favs WHERE kind = ? ORDER BY \(order)title COLLATE NOCASE", [kind]) {
             Fav(id: $0.str(0), title: $0.str(1), sub: $0.str(2), extra: $0.str(3))
         }
     }
 
+    /// Favorite songs in the order given.
+    func reorderFavSongs(_ ids: [String]) {
+        exec("BEGIN")
+        for (i, id) in ids.enumerated() { exec("UPDATE favs SET pos = ? WHERE kind = 'song' AND id = ?", [i, id]) }
+        exec("COMMIT")
+    }
+
+    func pinFavSong(_ id: String, _ on: Bool) { exec("UPDATE favs SET pinned = ? WHERE kind = 'song' AND id = ?", [on ? 1 : 0, id]) }
+
+    func pinnedFavSongs() -> Set<String> {
+        Set(query("SELECT id FROM favs WHERE kind = 'song' AND pinned = 1") { $0.str(0) })
+    }
+
+    /// The tracks of a favorite album, kept on the device with it.
+    func setAlbumSongs(_ album: String, _ songs: [SongRef]) {
+        exec("BEGIN")
+        exec("DELETE FROM album_songs WHERE album = ?", [album])
+        for s in songs { exec("INSERT OR REPLACE INTO album_songs VALUES(?,?,?,?)", [album, s.id, s.title, s.artist]) }
+        exec("COMMIT")
+    }
+
     // MARK: - playlists
 
+    /// Pinned ones first, then in the order the user put them, then by name.
     func playlists() -> [Playlist] {
-        query("SELECT p.id, p.name, (SELECT COUNT(*) FROM playlist_items i WHERE i.playlist = p.id) FROM playlists p ORDER BY p.name COLLATE NOCASE") {
-            Playlist(id: $0.int64(0), name: $0.str(1), count: $0.int(2))
+        query("""
+        SELECT p.id, p.name, (SELECT COUNT(*) FROM playlist_items i WHERE i.playlist = p.id), COALESCE(p.image, ''),
+          (SELECT group_concat(song_id, char(10)) FROM (SELECT song_id FROM playlist_items i WHERE i.playlist = p.id ORDER BY pos LIMIT 24)),
+          COALESCE(p.pinned, 0)
+        FROM playlists p
+        ORDER BY COALESCE(p.pinned, 0) DESC, p.pos IS NULL, p.pos, p.name COLLATE NOCASE
+        """) { (r: Row) -> Playlist in
+            var seen = Set<String>()
+            let artists = r.str(4).split(separator: "\n").map { SongRef.artistOf(String($0)) }
+                .filter { !$0.isEmpty && seen.insert($0).inserted }
+            return Playlist(id: r.int64(0), name: r.str(1), count: r.int(2), image: r.str(3), artists: artists, pinned: r.int(5) == 1)
         }
     }
 
+    func playlist(_ id: Int64) -> Playlist? { playlists().first { $0.id == id } }
+
     @discardableResult
-    func createPlaylist(_ name: String) -> Int64 {
-        exec("INSERT INTO playlists(name, created) VALUES(?, ?)", [name, now])
+    func createPlaylist(_ name: String, image: String = "") -> Int64 {
+        exec("INSERT INTO playlists(name, created, image) VALUES(?, ?, ?)", [name, now, image.isEmpty ? nil : image])
         return sqlite3_last_insert_rowid(db)
+    }
+
+    /// Playlists in the order given (pinned ones first, as the list shows them).
+    func reorderPlaylists(_ ids: [Int64]) {
+        exec("BEGIN")
+        for (i, id) in ids.enumerated() { exec("UPDATE playlists SET pos = ? WHERE id = ?", [i, id]) }
+        exec("COMMIT")
+    }
+
+    func setPlaylistImage(_ id: Int64, _ image: String) {
+        exec("UPDATE playlists SET image = ? WHERE id = ?", [image.isEmpty ? nil : image, id])
+    }
+
+    func pinPlaylist(_ id: Int64, _ on: Bool) { exec("UPDATE playlists SET pinned = ? WHERE id = ?", [on ? 1 : 0, id]) }
+
+    // MARK: - versions added by link
+
+    func addUserVersion(_ v: UserVersion) {
+        exec("INSERT OR REPLACE INTO user_versions VALUES(?,?,?,?,?,?)", [v.songId, v.url, v.label, v.title, v.artist, now])
+    }
+
+    func userVersions(_ songId: String? = nil) -> [UserVersion] {
+        let sql = "SELECT song_id, url, label, title, artist FROM user_versions" + (songId != nil ? " WHERE song_id = ?" : "") + " ORDER BY title COLLATE NOCASE, label"
+        return query(sql, songId.map { [$0 as Any?] } ?? []) {
+            UserVersion(songId: $0.str(0), url: $0.str(1), label: $0.str(2), title: $0.str(3), artist: $0.str(4))
+        }
+    }
+
+    func deleteUserVersion(_ songId: String, _ url: String) {
+        exec("DELETE FROM user_versions WHERE song_id = ? AND url = ?", [songId, url])
+        exec("DELETE FROM sheets WHERE url = ?", [url])
     }
 
     func renamePlaylist(_ id: Int64, _ name: String) { exec("UPDATE playlists SET name = ? WHERE id = ?", [name, id]) }
 
     func deletePlaylist(_ id: Int64) {
+        Covers.drop(playlist(id)?.image)
         exec("DELETE FROM playlist_items WHERE playlist = ?", [id])
         exec("DELETE FROM playlists WHERE id = ?", [id])
     }
@@ -212,9 +291,36 @@ final class Store {
         return out
     }
 
-    /// Whether the song is in the library: a favorite or in a playlist.
+    private let keptIds = """
+    SELECT id FROM favs WHERE kind = 'song'
+    UNION SELECT song_id FROM playlist_items
+    UNION SELECT song_id FROM album_songs WHERE album IN (SELECT id FROM favs WHERE kind = 'album')
+    UNION SELECT song_id FROM user_versions
+    """
+
+    /// Whether the song is in the library: a favorite, in a playlist, on a favorite album or with a version of its own.
     func inLibrary(_ songId: String) -> Bool {
-        isFav("song", songId) || !query("SELECT 1 FROM playlist_items WHERE song_id = ? LIMIT 1", [songId]) { _ in 1 }.isEmpty
+        !query("SELECT 1 FROM (\(keptIds)) WHERE id = ?", [songId]) { _ in 1 }.isEmpty
+    }
+
+    /// Songs that should always be on the device: favorites, playlists, favorite albums.
+    func keptSongs() -> [SongRef] {
+        var seen = Set<String>()
+        return query("""
+        SELECT id, title, sub FROM favs WHERE kind = 'song'
+        UNION SELECT song_id, title, artist FROM playlist_items
+        UNION SELECT song_id, title, artist FROM album_songs WHERE album IN (SELECT id FROM favs WHERE kind = 'album')
+        UNION SELECT song_id, title, artist FROM user_versions
+        """) { SongRef(id: $0.str(0), title: $0.str(1), artist: $0.str(2)) }.filter { seen.insert($0.id).inserted }
+    }
+
+    /// Downloaded sheets stay only for the library's songs and the last few opened;
+    /// everything else is dropped. Sheets typed or pasted by the user are never touched.
+    func pruneCache() {
+        exec("""
+        DELETE FROM sheets WHERE url NOT LIKE 'local:%' AND song_id NOT IN (\(keptIds)
+          UNION SELECT song_id FROM (SELECT song_id FROM recents ORDER BY ts DESC LIMIT 10))
+        """)
     }
 
     func removeFromPlaylist(_ id: Int64, _ songId: String) {
@@ -248,6 +354,7 @@ final class Store {
         exec("INSERT OR REPLACE INTO recents VALUES(?,?,?,?)", [s.id, s.title, s.artist, now])
         // Long enough a memory to sort a big playlist by when each song was last played.
         exec("DELETE FROM recents WHERE song_id NOT IN (SELECT song_id FROM recents ORDER BY ts DESC LIMIT 1000)")
+        pruneCache()
     }
 
     /// The same song opened from both sites shows once (the latest).
@@ -299,5 +406,93 @@ final class Store {
         exec("BEGIN")
         for (k, v) in map { exec("INSERT OR REPLACE INTO images VALUES(?, ?)", [k, v]) }
         exec("COMMIT")
+    }
+
+    // MARK: - backup (the same file as Android's)
+
+    private func dump(_ sql: String) -> [[String: Any]] {
+        let stmt = prepare(sql, [])
+        defer { sqlite3_finalize(stmt) }
+        var out: [[String: Any]] = []
+        while sqlite3_step(stmt) == SQLITE_ROW {
+            var o: [String: Any] = [:]
+            for i in 0..<sqlite3_column_count(stmt) {
+                let name = String(cString: sqlite3_column_name(stmt, i))
+                switch sqlite3_column_type(stmt, i) {
+                case SQLITE_INTEGER: o[name] = sqlite3_column_int64(stmt, i)
+                case SQLITE_NULL: break
+                default: o[name] = sqlite3_column_text(stmt, i).map { String(cString: $0) } ?? ""
+                }
+            }
+            out.append(o)
+        }
+        return out
+    }
+
+    func exportJSON() -> Data {
+        let o: [String: Any] = [
+            "app": "pestana", "version": 1,
+            "favs": dump("SELECT * FROM favs"),
+            "playlists": dump("SELECT * FROM playlists"),
+            "playlist_items": dump("SELECT * FROM playlist_items"),
+            "prefs": dump("SELECT * FROM prefs"),
+            "album_songs": dump("SELECT * FROM album_songs"),
+            "user_versions": dump("SELECT * FROM user_versions"),
+            "local": dump("SELECT * FROM sheets WHERE url LIKE 'local:%'"),
+        ]
+        return (try? JSONSerialization.data(withJSONObject: o)) ?? Data()
+    }
+
+    struct NotBackup: Error {}
+
+    /// The columns a table has, so a backup from another version loads what fits.
+    private func columns(_ table: String) -> Set<String> {
+        Set(query("PRAGMA table_info(\(table))") { $0.str(1) })
+    }
+
+    /// Merges a backup into the current data. Returns how many rows were read.
+    func importJSON(_ data: Data) throws -> Int {
+        guard let o = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any], o["app"] as? String == "pestana" else { throw NotBackup() }
+        var n = 0
+        func value(_ v: Any) -> Any? {
+            switch v {
+            case let s as String: return s
+            case let b as Bool: return b ? 1 : 0
+            case let x as NSNumber: return x.int64Value
+            default: return nil
+            }
+        }
+        func load(_ table: String, _ key: String, change: (inout [String: Any]) -> Void = { _ in }) {
+            let cols = columns(table)
+            for var r in o[key] as? [[String: Any]] ?? [] {
+                change(&r)
+                let keys = r.keys.filter { cols.contains($0) }.sorted()
+                guard !keys.isEmpty else { continue }
+                let sql = "INSERT OR REPLACE INTO \(table)(\(keys.joined(separator: ","))) VALUES(\(keys.map { _ in "?" }.joined(separator: ",")))"
+                exec(sql, keys.map { value(r[$0]!) })
+                n += 1
+            }
+        }
+        exec("BEGIN")
+        // Playlist ids may clash with existing ones: remap them.
+        var idMap: [Int64: Int64] = [:]
+        for r in o["playlists"] as? [[String: Any]] ?? [] {
+            guard let name = r["name"] as? String else { continue }
+            exec("INSERT INTO playlists(name, created, image, pos, pinned) VALUES(?,?,?,?,?)",
+                 [name, (r["created"] as? NSNumber)?.int64Value ?? Int64(now), r["image"] as? String,
+                  (r["pos"] as? NSNumber)?.intValue, (r["pinned"] as? NSNumber)?.intValue])
+            if let old = (r["id"] as? NSNumber)?.int64Value { idMap[old] = sqlite3_last_insert_rowid(db) }
+            n += 1
+        }
+        load("favs", "favs")
+        load("prefs", "prefs")
+        load("album_songs", "album_songs")
+        load("user_versions", "user_versions")
+        load("sheets", "local")
+        load("playlist_items", "playlist_items") { r in
+            if let old = (r["playlist"] as? NSNumber)?.int64Value, let new = idMap[old] { r["playlist"] = new }
+        }
+        exec("COMMIT")
+        return n
     }
 }

@@ -341,6 +341,7 @@ class Db(context: Context) : SQLiteOpenHelper(context, "pestana.db", null, 9) {
     }
 
     fun deletePlaylist(id: Long) {
+        Covers.drop(playlist(id)?.image)
         writableDatabase.delete("playlist_items", "playlist = ?", arrayOf(id.toString()))
         writableDatabase.delete("playlists", "id = ?", arrayOf(id.toString()))
     }

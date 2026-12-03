@@ -372,4 +372,6 @@
     <string name="pin">Vastzetten</string>
     <string name="unpin">Losmaken</string>
     <string name="pinned">Vastgezet</string>
+    <string name="choose_cover">Hoes kiezen</string>
+    <string name="remove_cover">Hoes verwijderen</string>
 </resources>

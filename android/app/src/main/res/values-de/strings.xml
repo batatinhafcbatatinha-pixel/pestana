@@ -372,4 +372,6 @@
     <string name="pin">Anheften</string>
     <string name="unpin">Lösen</string>
     <string name="pinned">Angeheftet</string>
+    <string name="choose_cover">Cover wählen</string>
+    <string name="remove_cover">Cover entfernen</string>
 </resources>

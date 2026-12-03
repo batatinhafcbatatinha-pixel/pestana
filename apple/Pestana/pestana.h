@@ -22,6 +22,15 @@ char *pestana_instrument_shapes(const char *name, const char *instrument);
 /// Semitones a tuning sits from standard when every string moves alike (-1 for Eb), else 0.
 int32_t pestana_tuning_offset(const char *tuning);
 
+/// "playlist/<id>" or "album/<id>" for a Spotify link, "" for any other.
+char *pestana_spotify_target(const char *link);
+/// Spotify's embed page -> {"kind","title","image","token","tracks":[{"uri","title","artist","raw"}]}.
+char *pestana_spotify_embed(const char *html);
+/// A track's metadata (JSON) -> {"title","artist","raw"}.
+char *pestana_spotify_track(const char *json);
+/// A Spotify id (base62) as the 32 hex digits its metadata is asked by; "" when not one.
+char *pestana_spotify_gid(const char *id);
+
 PestanaDetector *pestana_detector_new(void);
 void pestana_detector_free(PestanaDetector *d);
 /// Writes [frequency (-1 if none), clarity 0..1, rms] into out[0..3].
