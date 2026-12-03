@@ -47,7 +47,16 @@ object Images {
         if (slug.isEmpty() || urls.containsKey(slug) || slug == "local" || slug == "web") return
         synchronized(tried) { if (!tried.add(slug)) return }
         io.launch {
-            lookups.withPermit { runCatching { Source.search(ctx, Source.prettySlug(slug)) } }
+            lookups.withPermit {
+                val name = Source.prettySlug(slug)
+                val r = runCatching { Source.search(ctx, name) }.getOrNull()
+                // Cifra Club has no photo of some artists (Eagles): Letras, same catalog, often has.
+                val own = r?.artists?.firstOrNull { it.slug == slug }?.img.orEmpty()
+                if (own.isEmpty() && !urls.containsKey(slug)) {
+                    val who = r?.artists?.firstOrNull { it.slug == slug }?.name ?: r?.songs?.firstOrNull { it.artistSlug == slug }?.artist ?: name
+                    runCatching { Source.letrasArtistPhoto(ctx, slug, who) }.getOrNull()?.let { remember(mapOf(slug to it)) }
+                }
+            }
         }
     }
 }

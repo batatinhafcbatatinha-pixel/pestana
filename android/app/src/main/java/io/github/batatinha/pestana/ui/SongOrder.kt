@@ -101,6 +101,8 @@ fun rememberSongOrder(
     firstLabel: String,
     sorts: List<Sort> = Sort.entries,
     active: Boolean = true,
+    /** Songs pinned to the top, whatever the order; among themselves they keep the list's order. */
+    pinned: Set<String> = emptySet(),
 ): SongOrder {
     val t = LocalReading.current
     val ctx = LocalContext.current
@@ -153,7 +155,7 @@ fun rememberSongOrder(
     val wanted = tuning?.takeIf { it.isEmpty() || it in tunings }
     val filtering = active && (onlySolo || onlyRiff || onlyCapo || wanted != null)
 
-    val shown = remember(songs, sort, reversed, onlySolo, onlyRiff, onlyCapo, wanted, facts, info, played, active) {
+    val shown = remember(songs, sort, reversed, onlySolo, onlyRiff, onlyCapo, wanted, facts, info, played, active, pinned) {
         if (!active) return@remember songs
         val kept = songs.filter { s ->
             val f = facts[s.id]
@@ -172,7 +174,9 @@ fun rememberSongOrder(
                 a.sortedWith(compareBy<SongRef, String>(String.CASE_INSENSITIVE_ORDER) { info[it.id]?.album ?: "" }) to b
             }
         }
-        (if (reversed) known.reversed() else known) + unknown
+        val ordered = (if (reversed) known.reversed() else known) + unknown
+        if (pinned.isEmpty()) ordered
+        else songs.filter { it.id in pinned && it in ordered } + ordered.filter { it.id !in pinned }
     }
 
     val bar: @Composable () -> Unit = {

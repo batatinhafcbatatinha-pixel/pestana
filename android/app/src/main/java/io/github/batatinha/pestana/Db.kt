@@ -12,7 +12,7 @@ import org.json.JSONObject
  * downloaded sheets (offline cache), favorites, playlists, per-song settings
  * and history. No account, no server.
  */
-class Db(context: Context) : SQLiteOpenHelper(context, "pestana.db", null, 8) {
+class Db(context: Context) : SQLiteOpenHelper(context, "pestana.db", null, 9) {
 
     override fun onCreate(db: SQLiteDatabase) {
         db.execSQL(
@@ -22,9 +22,9 @@ class Db(context: Context) : SQLiteOpenHelper(context, "pestana.db", null, 8) {
         db.execSQL("CREATE INDEX sheets_song ON sheets(song_id)")
         db.execSQL(
             """CREATE TABLE favs(kind TEXT NOT NULL, id TEXT NOT NULL, title TEXT, sub TEXT, extra TEXT,
-               ts INTEGER, PRIMARY KEY(kind, id))""",
+               ts INTEGER, pos INTEGER, pinned INTEGER, PRIMARY KEY(kind, id))""",
         )
-        db.execSQL("CREATE TABLE playlists(id INTEGER PRIMARY KEY AUTOINCREMENT, name TEXT NOT NULL, created INTEGER)")
+        db.execSQL("CREATE TABLE playlists(id INTEGER PRIMARY KEY AUTOINCREMENT, name TEXT NOT NULL, created INTEGER, image TEXT, pos INTEGER, pinned INTEGER)")
         db.execSQL(
             """CREATE TABLE playlist_items(playlist INTEGER NOT NULL, pos INTEGER, song_id TEXT NOT NULL,
                title TEXT, artist TEXT, PRIMARY KEY(playlist, song_id))""",
@@ -34,6 +34,18 @@ class Db(context: Context) : SQLiteOpenHelper(context, "pestana.db", null, 8) {
         createImages(db)
         createAlbumSongs(db)
         createSongInfo(db)
+        createUserVersions(db)
+    }
+
+    /**
+     * Versions of a song the user opened by their own link ("…/song/versao-2.html"):
+     * shown among the song's versions and kept offline, listed in "My sheets".
+     */
+    private fun createUserVersions(db: SQLiteDatabase) {
+        db.execSQL(
+            """CREATE TABLE IF NOT EXISTS user_versions(song_id TEXT NOT NULL, url TEXT NOT NULL, label TEXT,
+               title TEXT, artist TEXT, ts INTEGER, PRIMARY KEY(song_id, url))""",
+        )
     }
 
     /** The album each song came out on, as the site's search tells it (playlist sorting). */
@@ -65,6 +77,16 @@ class Db(context: Context) : SQLiteOpenHelper(context, "pestana.db", null, 8) {
         if (oldVersion < 7) db.execSQL("ALTER TABLE prefs ADD COLUMN shapes TEXT")
         // Sheets read by an older parser (key, tuning): shown as they are, read again when opened online.
         if (oldVersion < 8) db.execSQL("UPDATE sheets SET fetched = 0 WHERE url NOT LIKE 'local:%'")
+        // A playlist's picture (a Spotify playlist's cover) and versions added by link.
+        // Order and pins chosen by the user, for playlists and favorite songs.
+        if (oldVersion < 9) {
+            db.execSQL("ALTER TABLE playlists ADD COLUMN image TEXT")
+            db.execSQL("ALTER TABLE playlists ADD COLUMN pos INTEGER")
+            db.execSQL("ALTER TABLE playlists ADD COLUMN pinned INTEGER")
+            db.execSQL("ALTER TABLE favs ADD COLUMN pos INTEGER")
+            db.execSQL("ALTER TABLE favs ADD COLUMN pinned INTEGER")
+            createUserVersions(db)
+        }
     }
 
     fun allImages(): Map<String, String> = readableDatabase.rawQuery("SELECT key, url FROM images", null).use { c ->
@@ -127,6 +149,7 @@ class Db(context: Context) : SQLiteOpenHelper(context, "pestana.db", null, 8) {
         writableDatabase.delete("favs", "kind = 'song' AND id = ?", arrayOf(id))
         writableDatabase.delete("playlist_items", "song_id = ?", arrayOf(id))
         writableDatabase.delete("recents", "song_id = ?", arrayOf(id))
+        writableDatabase.delete("user_versions", "song_id = ?", arrayOf(id))
         writableDatabase.delete("prefs", "song_id = ?", arrayOf(id))
     }
 
@@ -158,7 +181,8 @@ class Db(context: Context) : SQLiteOpenHelper(context, "pestana.db", null, 8) {
 
     private val keptIds = """SELECT id FROM favs WHERE kind = 'song'
         UNION SELECT song_id FROM playlist_items
-        UNION SELECT song_id FROM album_songs WHERE album IN (SELECT id FROM favs WHERE kind = 'album')"""
+        UNION SELECT song_id FROM album_songs WHERE album IN (SELECT id FROM favs WHERE kind = 'album')
+        UNION SELECT song_id FROM user_versions"""
 
     /**
      * Downloaded sheets stay only for favorite songs, songs in playlists, tracks
@@ -180,7 +204,8 @@ class Db(context: Context) : SQLiteOpenHelper(context, "pestana.db", null, 8) {
     fun keptSongs(): List<SongRef> = readableDatabase.rawQuery(
         """SELECT id, title, sub FROM favs WHERE kind = 'song'
            UNION SELECT song_id, title, artist FROM playlist_items
-           UNION SELECT song_id, title, artist FROM album_songs WHERE album IN (SELECT id FROM favs WHERE kind = 'album')""",
+           UNION SELECT song_id, title, artist FROM album_songs WHERE album IN (SELECT id FROM favs WHERE kind = 'album')
+           UNION SELECT song_id, title, artist FROM user_versions""",
         null,
     ).use { c -> buildList { while (c.moveToNext()) add(SongRef(c.getString(0), c.getString(1) ?: "", c.getString(2) ?: "")) } }
         .distinctBy { it.id }
@@ -221,19 +246,95 @@ class Db(context: Context) : SQLiteOpenHelper(context, "pestana.db", null, 8) {
     data class Fav(val kind: String, val id: String, val title: String, val sub: String, val extra: String)
 
     fun favs(kind: String): List<Fav> = readableDatabase.rawQuery(
-        "SELECT kind, id, title, sub, extra FROM favs WHERE kind = ? ORDER BY title COLLATE NOCASE", arrayOf(kind),
+        // Songs in the order the user put them (new ones last); the rest by name.
+        "SELECT kind, id, title, sub, extra FROM favs WHERE kind = ? ORDER BY " +
+            (if (kind == "song") "pos IS NULL, pos, ts, " else "") + "title COLLATE NOCASE", arrayOf(kind),
     ).use { c -> buildList { while (c.moveToNext()) add(Fav(c.getString(0), c.getString(1), c.getString(2) ?: "", c.getString(3) ?: "", c.getString(4) ?: "")) } }
 
     // ---- playlists ----
 
     fun playlists(): List<Playlist> = readableDatabase.rawQuery(
-        """SELECT p.id, p.name, (SELECT COUNT(*) FROM playlist_items i WHERE i.playlist = p.id)
-           FROM playlists p ORDER BY p.name COLLATE NOCASE""", null,
-    ).use { c -> buildList { while (c.moveToNext()) add(Playlist(c.getLong(0), c.getString(1), c.getInt(2))) } }
+        """SELECT p.id, p.name, (SELECT COUNT(*) FROM playlist_items i WHERE i.playlist = p.id), p.image,
+              (SELECT group_concat(song_id, char(10)) FROM (SELECT song_id FROM playlist_items i WHERE i.playlist = p.id ORDER BY pos LIMIT 24))
+              , COALESCE(p.pinned, 0)
+           FROM playlists p
+           ORDER BY COALESCE(p.pinned, 0) DESC, p.pos IS NULL, p.pos, p.name COLLATE NOCASE""", null,
+    ).use { c ->
+        buildList {
+            while (c.moveToNext()) add(Playlist(c.getLong(0), c.getString(1), c.getInt(2), c.getString(3) ?: "", firstArtists(c.getString(4)), c.getInt(5) == 1))
+        }
+    }
 
-    fun createPlaylist(name: String): Long = writableDatabase.insert("playlists", null, ContentValues().apply {
+    /** Playlists in the order given (pinned ones first, as the list shows them). */
+    fun reorderPlaylists(ids: List<Long>) = inTransaction { db ->
+        ids.forEachIndexed { i, id -> db.update("playlists", ContentValues().apply { put("pos", i) }, "id = ?", arrayOf(id.toString())) }
+    }
+
+    fun pinPlaylist(id: Long, on: Boolean) {
+        writableDatabase.update("playlists", ContentValues().apply { put("pinned", if (on) 1 else 0) }, "id = ?", arrayOf(id.toString()))
+    }
+
+    /** Favorite songs in the order given. */
+    fun reorderFavSongs(ids: List<String>) = inTransaction { db ->
+        ids.forEachIndexed { i, id -> db.update("favs", ContentValues().apply { put("pos", i) }, "kind = 'song' AND id = ?", arrayOf(id)) }
+    }
+
+    fun pinFavSong(id: String, on: Boolean) {
+        writableDatabase.update("favs", ContentValues().apply { put("pinned", if (on) 1 else 0) }, "kind = 'song' AND id = ?", arrayOf(id))
+    }
+
+    fun pinnedFavSongs(): Set<String> = readableDatabase.rawQuery("SELECT id FROM favs WHERE kind = 'song' AND pinned = 1", null)
+        .use { c -> buildSet { while (c.moveToNext()) add(c.getString(0)) } }
+
+    private fun inTransaction(f: (SQLiteDatabase) -> Unit) {
+        val db = writableDatabase
+        db.beginTransaction()
+        try {
+            f(db)
+            db.setTransactionSuccessful()
+        } finally {
+            db.endTransaction()
+        }
+    }
+
+    fun playlist(id: Long): Playlist? = playlists().firstOrNull { it.id == id }
+
+    /** The artists of a playlist's first songs, each once, in order (for its picture). */
+    private fun firstArtists(ids: String?): List<String> =
+        ids.orEmpty().split('\n').map { SongRef.artistOf(it) }.filter { it.isNotEmpty() && it != "local" && it != "web" }.distinct()
+
+    fun createPlaylist(name: String, image: String = ""): Long = writableDatabase.insert("playlists", null, ContentValues().apply {
         put("name", name); put("created", System.currentTimeMillis())
+        if (image.isNotBlank()) put("image", image)
     })
+
+    fun setPlaylistImage(id: Long, image: String) {
+        writableDatabase.update("playlists", ContentValues().apply { put("image", image) }, "id = ?", arrayOf(id.toString()))
+    }
+
+    // ---- versions added by link ----
+
+    data class UserVersion(val songId: String, val url: String, val label: String, val title: String, val artist: String)
+
+    fun addUserVersion(v: UserVersion) {
+        writableDatabase.insertWithOnConflict("user_versions", null, ContentValues().apply {
+            put("song_id", v.songId); put("url", v.url); put("label", v.label); put("title", v.title); put("artist", v.artist)
+            put("ts", System.currentTimeMillis())
+        }, SQLiteDatabase.CONFLICT_REPLACE)
+    }
+
+    fun userVersions(songId: String? = null): List<UserVersion> = readableDatabase.rawQuery(
+        "SELECT song_id, url, label, title, artist FROM user_versions" +
+            (if (songId != null) " WHERE song_id = ?" else "") + " ORDER BY title COLLATE NOCASE, label",
+        songId?.let { arrayOf(it) },
+    ).use { c ->
+        buildList { while (c.moveToNext()) add(UserVersion(c.getString(0), c.getString(1), c.getString(2) ?: "", c.getString(3) ?: "", c.getString(4) ?: "")) }
+    }
+
+    fun deleteUserVersion(songId: String, url: String) {
+        writableDatabase.delete("user_versions", "song_id = ? AND url = ?", arrayOf(songId, url))
+        writableDatabase.delete("sheets", "url = ?", arrayOf(url))
+    }
 
     fun renamePlaylist(id: Long, name: String) {
         writableDatabase.update("playlists", ContentValues().apply { put("name", name) }, "id = ?", arrayOf(id.toString()))
@@ -363,6 +464,7 @@ class Db(context: Context) : SQLiteOpenHelper(context, "pestana.db", null, 8) {
         put("playlist_items", dump("SELECT * FROM playlist_items"))
         put("prefs", dump("SELECT * FROM prefs"))
         put("album_songs", dump("SELECT * FROM album_songs"))
+        put("user_versions", dump("SELECT * FROM user_versions"))
         put("local", dump("SELECT * FROM sheets WHERE url LIKE 'local:%'"))
     }.toString()
 
@@ -391,6 +493,8 @@ class Db(context: Context) : SQLiteOpenHelper(context, "pestana.db", null, 8) {
                     val r = arr.getJSONObject(i)
                     val newId = db.insert("playlists", null, ContentValues().apply {
                         put("name", r.getString("name")); put("created", r.optLong("created"))
+                        if (r.has("pos")) put("pos", r.optInt("pos")); if (r.has("pinned")) put("pinned", r.optInt("pinned"))
+                        r.optString("image").takeIf { it.isNotBlank() }?.let { put("image", it) }
                     })
                     idMap[r.getLong("id")] = newId
                     n++
@@ -399,6 +503,7 @@ class Db(context: Context) : SQLiteOpenHelper(context, "pestana.db", null, 8) {
             load("favs", "favs")
             load("prefs", "prefs")
             load("album_songs", "album_songs")
+            load("user_versions", "user_versions")
             load("sheets", "local")
             load("playlist_items", "playlist_items") { r ->
                 values(r).apply { put("playlist", idMap[r.getLong("playlist")] ?: r.getLong("playlist")) }

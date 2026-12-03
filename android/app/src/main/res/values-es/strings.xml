@@ -118,14 +118,14 @@
     <string name="paste_http_link">Pega un enlace que empiece por http</string>
     <string name="error_read_link">No pude leer ese enlace.</string>
     <string name="import_from_link">Desde un enlace (Cifra Club, Ultimate Guitar…)</string>
-    <string name="import_cc_playlist">Importar lista de Cifra Club</string>
+    <string name="import_cc_playlist">Importar lista de Cifra Club o Spotify</string>
     <string name="or_paste_text">O pega el texto</string>
     <string name="key">Tono</string>
     <string name="import_text_hint">"[Intro] C G Am F\n\nC          G\n  Letra con los acordes encima…"</string>
     <string name="save_and_open">Guardar y abrir</string>
     <string name="import_playlist">Importar lista</string>
-    <string name="import_playlist_subtitle">Cifra Club → tu dispositivo</string>
-    <string name="import_playlist_help">Pega el enlace de una lista pública, o de tu perfil para elegir varias. No hace falta iniciar sesión.</string>
+    <string name="import_playlist_subtitle">Cifra Club, Spotify → tu dispositivo</string>
+    <string name="import_playlist_help">Pega el enlace de una lista pública (Cifra Club o Spotify), de un álbum de Spotify, o de tu perfil de Cifra Club para elegir varias. No hace falta iniciar sesión. Las canciones de Spotify se buscan en Cifra Club y Ultimate Guitar, y la lista conserva su portada.</string>
     <string name="paste_playlist_link">Pega el enlace de la lista o del perfil</string>
     <string name="reading_page">Leyendo la página…</string>
     <string name="imported_playlist">Lista importada</string>
@@ -378,4 +378,14 @@
     <string name="tuning_e_standard">E (estándar)</string>
     <string name="shape_previous">Diagrama anterior</string>
     <string name="shape_next">Diagrama siguiente</string>
+    <string name="matching_tracks">Buscando las canciones: %1$d de %2$d…</string>
+    <string name="my_version">Mi versión</string>
+    <plurals name="tracks_not_found">
+        <item quantity="one">%d canción no encontrada en los sitios de acordes</item>
+        <item quantity="other">%d canciones no encontradas en los sitios de acordes</item>
+    </plurals>
+    <string name="reading_tracks">Leyendo la lista: %1$d de %2$d…</string>
+    <string name="pin">Fijar</string>
+    <string name="unpin">Desfijar</string>
+    <string name="pinned">Fijada</string>
 </resources>

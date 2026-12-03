@@ -118,14 +118,14 @@
     <string name="paste_http_link">Füge einen Link ein, der mit http beginnt</string>
     <string name="error_read_link">Dieser Link konnte nicht gelesen werden.</string>
     <string name="import_from_link">Über einen Link (Cifra Club, Ultimate Guitar…)</string>
-    <string name="import_cc_playlist">Playlist von Cifra Club importieren</string>
+    <string name="import_cc_playlist">Playlist von Cifra Club oder Spotify importieren</string>
     <string name="or_paste_text">Oder füge den Text ein</string>
     <string name="key">Tonart</string>
     <string name="import_text_hint">"[Intro] C G Am F\n\nC          G\n  Text mit den Akkorden darüber…"</string>
     <string name="save_and_open">Speichern und öffnen</string>
     <string name="import_playlist">Playlist importieren</string>
-    <string name="import_playlist_subtitle">Cifra Club → dein Gerät</string>
-    <string name="import_playlist_help">Füge den Link einer öffentlichen Playlist ein oder den deines Profils, um mehrere auszuwählen. Keine Anmeldung nötig.</string>
+    <string name="import_playlist_subtitle">Cifra Club, Spotify → dein Gerät</string>
+    <string name="import_playlist_help">Füge den Link einer öffentlichen Playlist (Cifra Club oder Spotify) oder eines Spotify-Albums ein, oder den deines Cifra-Club-Profils, um mehrere auszuwählen. Keine Anmeldung nötig. Spotify-Songs werden bei Cifra Club und Ultimate Guitar gesucht, und die Playlist behält ihr Cover.</string>
     <string name="paste_playlist_link">Füge den Link der Playlist oder des Profils ein</string>
     <string name="reading_page">Seite wird gelesen…</string>
     <string name="imported_playlist">Importierte Playlist</string>
@@ -362,4 +362,14 @@
     <string name="tuning_e_standard">E (Standard)</string>
     <string name="shape_previous">Vorheriges Griffbild</string>
     <string name="shape_next">Nächstes Griffbild</string>
+    <string name="matching_tracks">Suche die Songs: %1$d von %2$d…</string>
+    <string name="my_version">Meine Version</string>
+    <plurals name="tracks_not_found">
+        <item quantity="one">%d Song auf den Akkordseiten nicht gefunden</item>
+        <item quantity="other">%d Songs auf den Akkordseiten nicht gefunden</item>
+    </plurals>
+    <string name="reading_tracks">Playlist wird gelesen: %1$d von %2$d…</string>
+    <string name="pin">Anheften</string>
+    <string name="unpin">Lösen</string>
+    <string name="pinned">Angeheftet</string>
 </resources>

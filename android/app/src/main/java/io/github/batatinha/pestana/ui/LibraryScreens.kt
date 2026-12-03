@@ -68,8 +68,12 @@ fun LibraryScreen(state: AppState) {
     var deletingPicked by remember { mutableStateOf(false) }
     BackHandler(enabled = picked.isNotEmpty()) { picked = emptySet() }
     val v = state.dataVersion
+    // Editing playlists or favorite songs: pin them and move them up and down.
+    var editing by rememberSaveable { mutableStateOf(false) }
+    BackHandler(enabled = editing) { editing = false }
     val favSongs = remember(v, tab) { if (tab == 1) state.db.favs("song").map { SongRef(it.id, it.title, it.sub) } else emptyList() }
-    val favOrder = rememberSongOrder(state, "favs", favSongs, stringResource(R.string.order_default))
+    val pinnedSongs = remember(v, tab) { if (tab == 1) state.db.pinnedFavSongs() else emptySet() }
+    val favOrder = rememberSongOrder(state, "favs", favSongs, stringResource(R.string.order_default), active = !editing, pinned = pinnedSongs)
     Column(Modifier.fillMaxSize()) {
         if (picked.isNotEmpty()) {
             TopBar(pluralStringResource(R.plurals.playlists_selected, picked.size, picked.size), null, onBack = { picked = emptySet() }) {
@@ -77,7 +81,10 @@ fun LibraryScreen(state: AppState) {
             }
         } else {
             TopBar(stringResource(R.string.nav_library), stringResource(R.string.library_subtitle)) {
-                if (tab == 0) IconButton(onClick = { newList = true }) { Icon(Ic.Plus, stringResource(R.string.new_playlist), tint = t.text) }
+                if (tab == 0 || tab == 1) IconButton(onClick = { editing = !editing }) {
+                    Icon(if (editing) Ic.Check else Ic.Edit, stringResource(R.string.edit), tint = if (editing) t.chord else t.text)
+                }
+                if (tab == 0 && !editing) IconButton(onClick = { newList = true }) { Icon(Ic.Plus, stringResource(R.string.new_playlist), tint = t.text) }
                 if (tab == 4) IconButton(onClick = { state.go(Screen.Import()) }) { Icon(Ic.Plus, stringResource(R.string.import_sheet), tint = t.text) }
             }
         }
@@ -85,7 +92,7 @@ fun LibraryScreen(state: AppState) {
             Modifier.horizontalScroll(rememberScrollState()).padding(horizontal = 16.dp, vertical = 4.dp),
             horizontalArrangement = Arrangement.spacedBy(8.dp),
         ) {
-            LIB_TABS.forEachIndexed { i, s -> Pill(stringResource(s), tab == i) { tab = i; picked = emptySet() } }
+            LIB_TABS.forEachIndexed { i, s -> Pill(stringResource(s), tab == i) { tab = i; picked = emptySet(); editing = false } }
         }
         Spacer(Modifier.height(4.dp))
         LazyColumn(Modifier.fillMaxSize(), contentPadding = ListPadding) {
@@ -93,10 +100,30 @@ fun LibraryScreen(state: AppState) {
                 0 -> {
                     val lists = state.db.playlists()
                     if (lists.isEmpty()) item { EmptyState(stringResource(R.string.no_playlists), stringResource(R.string.no_playlists_body)) }
-                    items(lists, key = { it.id }) { p ->
+                    if (editing) {
+                        // Pinned ones stay on top; each moves among its own group.
+                        itemsIndexed(lists, key = { _, p -> p.id }) { i, p ->
+                            fun move(d: Int) {
+                                val j = i + d
+                                if (j !in lists.indices || lists[j].pinned != p.pinned) return
+                                state.db.reorderPlaylists(lists.map { it.id }.toMutableList().apply { add(j, removeAt(i)) })
+                                state.changed()
+                            }
+                            ListRow(p.name, null, leading = { PlaylistCover(p) }, trailing = {
+                                ReorderButtons(
+                                    pinned = p.pinned,
+                                    canUp = i > 0 && lists[i - 1].pinned == p.pinned,
+                                    canDown = i < lists.lastIndex && lists[i + 1].pinned == p.pinned,
+                                    onPin = { state.db.pinPlaylist(p.id, !p.pinned); state.changed() },
+                                    onUp = { move(-1) }, onDown = { move(1) },
+                                )
+                            }) {}
+                        }
+                    } else items(lists, key = { it.id }) { p ->
                         ListRow(
                             p.name, pluralStringResource(R.plurals.songs_count, p.count, p.count),
-                            leading = { Monogram(p.name, if (p.id in picked) Ic.Check else Ic.Playlist, round = false) },
+                            leading = { PlaylistCover(p, picked = p.id in picked) },
+                            trailing = if (p.pinned) ({ Icon(Ic.Pin, stringResource(R.string.pinned), Modifier.size(18.dp), tint = t.chord) }) else null,
                             selected = p.id in picked,
                             onLongClick = { picked = if (p.id in picked) picked - p.id else picked + p.id },
                         ) {
@@ -109,10 +136,36 @@ fun LibraryScreen(state: AppState) {
                 1 -> {
                     val songs = favOrder.shown
                     if (favSongs.isEmpty()) item { EmptyState(stringResource(R.string.no_fav_songs), stringResource(R.string.no_fav_songs_body)) }
-                    if (favSongs.isNotEmpty()) item { favOrder.bar() }
+                    if (favSongs.isNotEmpty() && !editing) item { favOrder.bar() }
                     if (favSongs.isNotEmpty() && songs.isEmpty()) item { EmptyState(stringResource(R.string.no_filter_match), stringResource(R.string.no_filter_match_body)) }
-                    items(songs, key = { it.id }) { s ->
-                        ListRow(s.title, favOrder.subtitle(s), leading = { SongThumb(s) }) { state.go(Screen.Song(s, songs)) }
+                    if (editing) {
+                        // The list as the user put it, pinned ones first.
+                        val list = favSongs.filter { it.id in pinnedSongs } + favSongs.filter { it.id !in pinnedSongs }
+                        itemsIndexed(list, key = { _, s -> s.id }) { i, s ->
+                            val on = s.id in pinnedSongs
+                            fun same(j: Int) = j in list.indices && (list[j].id in pinnedSongs) == on
+                            fun move(d: Int) {
+                                if (!same(i + d)) return
+                                state.db.reorderFavSongs(list.map { it.id }.toMutableList().apply { add(i + d, removeAt(i)) })
+                                state.changed()
+                            }
+                            ListRow(s.title, s.artist, leading = { SongThumb(s) }, trailing = {
+                                ReorderButtons(
+                                    pinned = on, canUp = same(i - 1), canDown = same(i + 1),
+                                    onPin = {
+                                        // Keep the order seen: pinning puts it last among the pinned.
+                                        state.db.reorderFavSongs(list.map { it.id })
+                                        state.db.pinFavSong(s.id, !on); state.changed()
+                                    },
+                                    onUp = { move(-1) }, onDown = { move(1) },
+                                )
+                            }) {}
+                        }
+                    } else items(songs, key = { it.id }) { s ->
+                        ListRow(
+                            s.title, favOrder.subtitle(s), leading = { SongThumb(s) },
+                            trailing = if (s.id in pinnedSongs) ({ Icon(Ic.Pin, stringResource(R.string.pinned), Modifier.size(18.dp), tint = t.chord) }) else null,
+                        ) { state.go(Screen.Song(s, songs)) }
                     }
                 }
                 2 -> {
@@ -134,8 +187,24 @@ fun LibraryScreen(state: AppState) {
                 }
                 4 -> {
                     val local = state.db.localSongs()
-                    if (local.isEmpty()) item { EmptyState(stringResource(R.string.no_own_sheets), stringResource(R.string.no_own_sheets_body)) }
+                    val versions = state.db.userVersions()
+                    if (local.isEmpty() && versions.isEmpty()) item { EmptyState(stringResource(R.string.no_own_sheets), stringResource(R.string.no_own_sheets_body)) }
                     items(local, key = { it.id }) { SongRow(state, it, local) }
+                    // Versions opened by their own link: open the song on that version.
+                    items(versions, key = { "v" + it.url }) { uv ->
+                        val ref = SongRef(uv.songId, uv.title, uv.artist)
+                        ListRow(
+                            "${uv.title} (${uv.label})", uv.artist, leading = { SongThumb(ref) },
+                            trailing = {
+                                IconButton(onClick = { state.db.deleteUserVersion(uv.songId, uv.url); state.changed() }) {
+                                    Icon(Ic.Trash, stringResource(R.string.remove), tint = t.muted)
+                                }
+                            },
+                        ) {
+                            state.db.savePrefs(uv.songId, state.db.prefs(uv.songId).copy(section = uv.label))
+                            state.go(Screen.Song(ref))
+                        }
+                    }
                 }
             }
             item { Spacer(Modifier.height(v.coerceAtMost(0).dp)) }
@@ -214,6 +283,12 @@ fun PlaylistScreen(state: AppState, id: Long, initialName: String) {
             order.bar()
         }
         LazyColumn(Modifier.fillMaxSize(), contentPadding = ListPadding) {
+            if (!editing && picked.isEmpty()) item {
+                val info = remember(state.dataVersion, songs.size) { state.db.playlist(id) }
+                if (info != null && (info.image.isNotBlank() || info.artists.isNotEmpty())) {
+                    Box(Modifier.fillMaxWidth().padding(vertical = 8.dp), contentAlignment = Alignment.Center) { PlaylistCover(info, size = 180.dp) }
+                }
+            }
             if (songs.isEmpty()) item { EmptyState(stringResource(R.string.empty_playlist), stringResource(R.string.empty_playlist_body)) }
             if (songs.isNotEmpty() && shown.isEmpty()) item { EmptyState(stringResource(R.string.no_filter_match), stringResource(R.string.no_filter_match_body)) }
             itemsIndexed(shown, key = { _, s -> s.id }) { i, s ->
@@ -315,8 +390,22 @@ fun ImportScreen(state: AppState, initialText: String, initialLink: String) {
             runCatching {
                 val ref = SongRef.fromLink(l, "", "")
                 val s = Source.fetchSheet(ctx, l, ref.id, "", "")
-                state.db.saveSheet(s)
-                state.replace(Screen.Song(SongRef.fromLink(l, s.title.ifBlank { ctx.getString(R.string.untitled) }, s.artist)))
+                // One version of a song ("…/dosed/versao-2.html"): kept with the song, among
+                // its versions, and opened there; listed in "My sheets".
+                val main = Source.mainSongOf(ctx, l, s)
+                if (main != null) {
+                    val label = Source.versionNameOf(s.title).ifBlank { if (Source.isUg(l)) "" else Source.versionNameOfLink(l) }.ifBlank {
+                        if (Source.isUg(l)) Source.UG_LABEL + " " + Source.ugKind(l).ifBlank { "chords" } else ctx.getString(R.string.my_version)
+                    }.replaceFirstChar { it.uppercase() }
+                    state.db.saveSheet(s.copy(songId = main.id, title = main.title.ifBlank { s.title }))
+                    state.db.addUserVersion(io.github.batatinha.pestana.Db.UserVersion(main.id, s.url, label, main.title.ifBlank { s.title }, main.artist.ifBlank { s.artist }))
+                    state.db.savePrefs(main.id, state.db.prefs(main.id).copy(section = label))
+                    state.changed()
+                    state.replace(Screen.Song(main))
+                } else {
+                    state.db.saveSheet(s)
+                    state.replace(Screen.Song(SongRef.fromLink(l, s.title.ifBlank { ctx.getString(R.string.untitled) }, s.artist)))
+                }
             }.onFailure { error = it.message ?: ctx.getString(R.string.error_read_link) }
             busy = false
         }
@@ -370,5 +459,18 @@ fun ImportScreen(state: AppState, initialText: String, initialLink: String) {
                 colors = ButtonDefaults.buttonColors(containerColor = t.chord, contentColor = t.bg),
             ) { Text(stringResource(R.string.save_and_open)) }
         }
+    }
+}
+
+/** Pin, move up and move down, for a row being arranged. */
+@Composable
+private fun ReorderButtons(pinned: Boolean, canUp: Boolean, canDown: Boolean, onPin: () -> Unit, onUp: () -> Unit, onDown: () -> Unit) {
+    val t = LocalReading.current
+    Row {
+        IconButton(onClick = onPin) {
+            Icon(Ic.Pin, stringResource(if (pinned) R.string.unpin else R.string.pin), tint = if (pinned) t.chord else t.muted)
+        }
+        IconButton(enabled = canUp, onClick = onUp) { Icon(Ic.Up, stringResource(R.string.move_up), tint = if (canUp) t.muted else t.muted.copy(alpha = 0.3f)) }
+        IconButton(enabled = canDown, onClick = onDown) { Icon(Ic.Down, stringResource(R.string.move_down), tint = if (canDown) t.muted else t.muted.copy(alpha = 0.3f)) }
     }
 }

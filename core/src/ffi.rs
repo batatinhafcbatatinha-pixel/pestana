@@ -36,6 +36,26 @@ pub extern "C" fn pestana_playlist_links(html: *const c_char, url: *const c_char
 }
 
 #[no_mangle]
+pub extern "C" fn pestana_spotify_target(link: *const c_char) -> *mut c_char {
+    give(crate::spotify::spotify_target(&read(link)))
+}
+
+#[no_mangle]
+pub extern "C" fn pestana_spotify_embed(html: *const c_char) -> *mut c_char {
+    give(crate::spotify::spotify_embed(&read(html)))
+}
+
+#[no_mangle]
+pub extern "C" fn pestana_spotify_track(json: *const c_char) -> *mut c_char {
+    give(crate::spotify::spotify_track(&read(json)))
+}
+
+#[no_mangle]
+pub extern "C" fn pestana_spotify_gid(id: *const c_char) -> *mut c_char {
+    give(crate::spotify::spotify_gid(&read(id)))
+}
+
+#[no_mangle]
 pub extern "C" fn pestana_artist_page(html: *const c_char, url: *const c_char) -> *mut c_char {
     give(crate::html::artist_page(&read(html), &read(url)))
 }

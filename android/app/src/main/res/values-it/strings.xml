@@ -118,14 +118,14 @@
     <string name="paste_http_link">Incolla un link che inizia con http</string>
     <string name="error_read_link">Non riesco a leggere questo link.</string>
     <string name="import_from_link">Da un link (Cifra Club, Ultimate Guitar…)</string>
-    <string name="import_cc_playlist">Importa playlist da Cifra Club</string>
+    <string name="import_cc_playlist">Importa playlist da Cifra Club o Spotify</string>
     <string name="or_paste_text">Oppure incolla il testo</string>
     <string name="key">Tonalità</string>
     <string name="import_text_hint">"[Intro] C G Am F\n\nC          G\n  Testo con gli accordi sopra…"</string>
     <string name="save_and_open">Salva e apri</string>
     <string name="import_playlist">Importa playlist</string>
-    <string name="import_playlist_subtitle">Cifra Club → il tuo dispositivo</string>
-    <string name="import_playlist_help">Incolla il link di una playlist pubblica, o del tuo profilo per sceglierne più di una. Non serve accedere.</string>
+    <string name="import_playlist_subtitle">Cifra Club, Spotify → il tuo dispositivo</string>
+    <string name="import_playlist_help">Incolla il link di una playlist pubblica (Cifra Club o Spotify), di un album di Spotify, o del tuo profilo Cifra Club per sceglierne più di una. Non serve accedere. I brani di Spotify vengono cercati su Cifra Club e Ultimate Guitar, e la playlist mantiene la sua copertina.</string>
     <string name="paste_playlist_link">Incolla il link della playlist o del profilo</string>
     <string name="reading_page">Lettura della pagina…</string>
     <string name="imported_playlist">Playlist importata</string>
@@ -378,4 +378,14 @@
     <string name="tuning_e_standard">E (standard)</string>
     <string name="shape_previous">Diagramma precedente</string>
     <string name="shape_next">Diagramma successivo</string>
+    <string name="matching_tracks">Cerco i brani: %1$d di %2$d…</string>
+    <string name="my_version">La mia versione</string>
+    <plurals name="tracks_not_found">
+        <item quantity="one">%d brano non trovato sui siti di accordi</item>
+        <item quantity="other">%d brani non trovati sui siti di accordi</item>
+    </plurals>
+    <string name="reading_tracks">Lettura della playlist: %1$d di %2$d…</string>
+    <string name="pin">Fissa</string>
+    <string name="unpin">Sblocca</string>
+    <string name="pinned">Fissata</string>
 </resources>

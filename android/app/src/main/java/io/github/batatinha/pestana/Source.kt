@@ -12,6 +12,8 @@ import android.webkit.WebViewClient
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.withPermit
 import kotlinx.coroutines.withTimeoutOrNull
 import org.json.JSONArray
 import org.json.JSONObject
@@ -106,6 +108,56 @@ object Source {
         Images.remember(pics)
         return SearchResults(artists, songs, albums)
     }
+
+    private const val LETRAS_SEARCH = "https://solr.sscdn.co/letras/m1/?q="
+
+    /** Docs of Letras' search (same company, same artist addresses as Cifra Club), or none. */
+    private suspend fun letrasDocs(ctx: Context, query: String): List<JSONObject> = withContext(Dispatchers.IO) {
+        val answer = withTimeoutOrNull(10_000) {
+            runCatching { kotlinx.coroutines.runInterruptible { get(ctx, LETRAS_SEARCH + URLEncoder.encode(query.trim(), "UTF-8")) } }.getOrNull()
+        } ?: return@withContext emptyList()
+        val body = answer.second
+        val start = body.indexOf('{')
+        val end = body.lastIndexOf('}')
+        if (answer.first != 200 || start < 0 || end <= start) return@withContext emptyList()
+        val docs = runCatching { JSONObject(body.substring(start, end + 1)).optJSONObject("response")?.optJSONArray("docs") }.getOrNull()
+            ?: return@withContext emptyList()
+        (0 until docs.length()).map { docs.getJSONObject(it) }
+    }
+
+    /**
+     * Up to `max` artists for a search: the search's own, then the artists of
+     * the songs and albums it found, then those Letras knows by that name.
+     */
+    suspend fun moreArtists(ctx: Context, query: String, r: SearchResults, max: Int = 10): List<ArtistRef> {
+        val out = LinkedHashMap<String, ArtistRef>()
+        r.artists.forEach { out.putIfAbsent(it.slug, it) }
+        fun add(slug: String, name: String) {
+            if (out.size < max && slug.isNotBlank() && name.isNotBlank()) out.putIfAbsent(slug, ArtistRef(slug, name, Images.artist(slug) ?: ""))
+        }
+        if (out.size < max) {
+            val pics = HashMap<String, String>()
+            for (d in letrasDocs(ctx, query)) {
+                if (d.optString("t") != "1") continue
+                val slug = d.optString("dns")
+                val img = d.optString("imgm")
+                if (img.isNotEmpty() && Images.artist(slug) == null) pics[slug] = img
+                if (out.size < max && slug.isNotBlank()) out.putIfAbsent(slug, ArtistRef(slug, d.optString("art").ifBlank { d.optString("txt") }.trim(), img))
+            }
+            Images.remember(pics)
+        }
+        r.songs.forEach { add(it.artistSlug, it.artist) }
+        r.albums.forEach { add(it.artistSlug, it.artist) }
+        return out.values.take(max).map { a -> if (a.img.isEmpty()) a.copy(img = Images.artist(a.slug) ?: "") else a }
+    }
+
+    /**
+     * An artist's photo when Cifra Club's search has none (Eagles, for one):
+     * Letras has the same artists, by the same address, often with a photo.
+     */
+    suspend fun letrasArtistPhoto(ctx: Context, slug: String, name: String): String? =
+        letrasDocs(ctx, name).firstOrNull { it.optString("t") == "1" && it.optString("dns") == slug }
+            ?.optString("imgm")?.takeIf { it.isNotEmpty() }
 
     // Lists already loaded stay in memory, so going back to an artist or album is instant.
     private val artistCache = HashMap<String, Pair<List<SongRef>, List<AlbumRef>>>()
@@ -267,14 +319,169 @@ object Source {
         return sheet
     }
 
-    class PlaylistPage(val title: String, val songs: List<SongRef>, val playlists: List<Version>)
+    /**
+     * `image`: the list's cover, when the page has one (Spotify). `missing`:
+     * tracks of a Spotify list no chord site has, as "Artist – Title".
+     */
+    class PlaylistPage(
+        val title: String,
+        val songs: List<SongRef>,
+        val playlists: List<Version>,
+        val image: String = "",
+        val missing: List<String> = emptyList(),
+    )
+
+    fun isSpotify(link: String) = Native.spotifyTarget(link).isNotEmpty()
+
+    /**
+     * A Spotify playlist or album: its name, cover and tracks come from the
+     * public embed page (no account); the tracks past its first 100 are read
+     * with the page's anonymous session, so there is no limit. Each
+     * track is then looked for on Cifra Club, and on Ultimate Guitar when
+     * Cifra Club does not have it. `onProgress(done, total)` as they are found.
+     */
+    private suspend fun readSpotify(ctx: Context, link: String, onProgress: (Int, Int, Boolean) -> Unit): PlaylistPage {
+        val target = Native.spotifyTarget(link)
+        val (code, html) = withContext(Dispatchers.IO) {
+            withTimeoutOrNull(20_000) { runCatching { kotlinx.coroutines.runInterruptible { get(ctx, "https://open.spotify.com/embed/$target", agent = DESKTOP_UA) } }.getOrNull() }
+        } ?: error(ctx.getString(R.string.error_open_link))
+        if (code != 200) error(ctx.getString(R.string.error_open_link))
+        val o = withContext(Dispatchers.Default) { JSONObject(Native.spotifyEmbed(html)) }
+        val ts = o.getJSONArray("tracks")
+        // The embed page names the first 100 tracks; the rest are read with its session.
+        val named = HashMap<String, Pair<String, String>>()
+        val embedOrder = ArrayList<String>()
+        for (i in 0 until ts.length()) {
+            val t = ts.getJSONObject(i)
+            val uri = t.optString("uri").ifBlank { "embed:$i" }
+            named[uri] = t.getString("title") to t.getString("artist")
+            embedOrder += uri
+        }
+        val token = o.optString("token")
+        val all = if (token.isBlank()) embedOrder else runCatching { spotifyUris(ctx, target, token) }.getOrNull()?.takeIf { it.size > embedOrder.size } ?: embedOrder
+        val unnamed = all.filter { it !in named }
+        if (unnamed.isNotEmpty()) {
+            var read = 0
+            onProgress(0, unnamed.size, true)
+            val gate = kotlinx.coroutines.sync.Semaphore(8)
+            val got = java.util.concurrent.ConcurrentHashMap<String, Pair<String, String>>()
+            kotlinx.coroutines.coroutineScope {
+                unnamed.forEach { uri ->
+                    launch {
+                        gate.withPermit { runCatching { spotifyTrack(ctx, uri, token) }.getOrNull()?.let { got[uri] = it } }
+                        withContext(Dispatchers.Main) { read++; onProgress(read, unnamed.size, true) }
+                    }
+                }
+            }
+            named.putAll(got)
+        }
+        val tracks = all.mapNotNull { named[it] }.filter { it.first.isNotBlank() }
+        if (tracks.isEmpty()) error(ctx.getString(R.string.error_no_songs_on_page))
+        val found = arrayOfNulls<SongRef>(tracks.size)
+        var done = 0
+        onProgress(0, tracks.size, false)
+        val gate = kotlinx.coroutines.sync.Semaphore(4)
+        kotlinx.coroutines.coroutineScope {
+            tracks.forEachIndexed { i, (title, artist) ->
+                launch {
+                    gate.withPermit { found[i] = runCatching { matchTrack(ctx, title, artist) }.getOrNull() }
+                    withContext(Dispatchers.Main) { done++; onProgress(done, tracks.size, false) }
+                }
+            }
+        }
+        val songs = found.filterNotNull().distinctBy { it.id }
+        val missing = tracks.indices.filter { found[it] == null }.map { "${tracks[it].second} – ${tracks[it].first}" }
+        return PlaylistPage(o.optString("title"), songs, emptyList(), o.optString("image"), missing)
+    }
+
+    private const val SPCLIENT = "https://spclient.wg.spotify.com"
+
+    private suspend fun spotifyJson(ctx: Context, url: String, token: String): JSONObject = withContext(Dispatchers.IO) {
+        val (code, body) = kotlinx.coroutines.withTimeout(30_000) {
+            kotlinx.coroutines.runInterruptible {
+                val c = URL(url).openConnection() as HttpURLConnection
+                try {
+                    c.connectTimeout = 15000; c.readTimeout = 30000
+                    c.setRequestProperty("User-Agent", DESKTOP_UA)
+                    c.setRequestProperty("Authorization", "Bearer $token")
+                    c.setRequestProperty("Accept", "application/json")
+                    val code = c.responseCode
+                    code to ((if (code >= 400) c.errorStream else c.inputStream)?.bufferedReader(Charsets.UTF_8)?.use { it.readText() } ?: "")
+                } finally {
+                    c.disconnect()
+                }
+            }
+        }
+        if (code != 200) error("spotify $code")
+        JSONObject(body)
+    }
+
+    /**
+     * Every track of a Spotify playlist or album, in order, as "spotify:track:<id>"
+     * (no limit: a playlist is read in pages; episodes and local files are left out).
+     */
+    private suspend fun spotifyUris(ctx: Context, target: String, token: String): List<String> {
+        val (kind, id) = target.split('/', limit = 2).let { it[0] to it.getOrElse(1) { "" } }
+        val out = ArrayList<String>()
+        if (kind == "album") {
+            val a = spotifyJson(ctx, "$SPCLIENT/metadata/4/album/${Native.spotifyGid(id)}?market=from_token", token)
+            val discs = a.optJSONArray("disc") ?: return out
+            for (d in 0 until discs.length()) {
+                val tr = discs.getJSONObject(d).optJSONArray("track") ?: continue
+                for (i in 0 until tr.length()) tr.getJSONObject(i).optString("gid").takeIf { it.isNotBlank() }?.let { out += "gid:$it" }
+            }
+            return out
+        }
+        var from = 0
+        while (true) {
+            val p = spotifyJson(ctx, "$SPCLIENT/playlist/v2/playlist/$id?decorate=length&from=$from&length=1000", token)
+            val items = p.optJSONObject("contents")?.optJSONArray("items") ?: break
+            for (i in 0 until items.length()) {
+                val uri = items.getJSONObject(i).optString("uri")
+                if (uri.startsWith("spotify:track:")) out += uri
+            }
+            from += items.length()
+            if (items.length() == 0 || from >= p.optInt("length", from)) break
+        }
+        return out
+    }
+
+    /** A track's name and first artist, from its metadata ("spotify:track:<id>" or "gid:<hex>"). */
+    private suspend fun spotifyTrack(ctx: Context, uri: String, token: String): Pair<String, String>? {
+        val gid = if (uri.startsWith("gid:")) uri.removePrefix("gid:") else Native.spotifyGid(uri.substringAfterLast(':'))
+        if (gid.isBlank()) return null
+        val meta = spotifyJson(ctx, "$SPCLIENT/metadata/4/track/$gid?market=from_token", token)
+        val t = JSONObject(Native.spotifyTrack(meta.toString()))
+        return (t.getString("title") to t.getString("artist")).takeIf { it.first.isNotBlank() }
+    }
+
+    /** Words a chord site may leave out of a name: "The Beatles" is "Beatles" there sometimes. */
+    private fun bare(s: String) = loose(s.replace(Regex("^(the|os|as|o|a)\\s+", RegexOption.IGNORE_CASE), ""))
+
+    /** A Spotify track on Cifra Club (or Ultimate Guitar): matched by artist and title. */
+    private suspend fun matchTrack(ctx: Context, title: String, artist: String): SongRef? {
+        val t = loose(title)
+        val a = bare(artist)
+        if (t.isEmpty()) return null
+        val cc = runCatching { search(ctx, "$artist $title", limit = 30).songs }.getOrDefault(emptyList())
+        fun sameArtist(x: String) = bare(x) == a || (a.length >= 4 && (bare(x).contains(a) || a.contains(bare(x))))
+        cc.firstOrNull { loose(it.title) == t && sameArtist(it.artist) }?.let { return it }
+        // "Song (Remastered)" on Spotify is "Song" there, or the other way round.
+        cc.firstOrNull { sameArtist(it.artist) && (loose(it.title).startsWith(t) || t.startsWith(loose(it.title))) && loose(it.title).length >= 3 }?.let { return it }
+        val ug = runCatching { ugSearch(ctx, "$artist $title") }.getOrDefault(emptyList())
+        val order = listOf("chords", "tab", "bass")
+        return ug.filter { loose(it.title) == t && sameArtist(it.artist) && it.kind in order }
+            .minWithOrNull(compareBy<UgTab> { order.indexOf(it.kind) }.thenByDescending { it.votes })
+            ?.let { SongRef.fromLink(it.url, it.title, it.artist) }
+    }
 
     /**
      * Reads a Cifra Club playlist page (its songs) or a profile page (its
      * playlists). Lists are often drawn by JavaScript, so when plain HTTP finds
      * nothing the page is loaded in the WebView and read once it settles.
      */
-    suspend fun readPlaylistPage(ctx: Context, url: String): PlaylistPage {
+    suspend fun readPlaylistPage(ctx: Context, url: String, onProgress: (Int, Int, Boolean) -> Unit = { _, _, _ -> }): PlaylistPage {
+        if (isSpotify(url)) return readSpotify(ctx, url, onProgress)
         fun parse(html: String): PlaylistPage {
             val o = JSONObject(Native.playlistLinks(html, url))
             val ss = o.getJSONArray("songs")
@@ -435,11 +642,43 @@ object Source {
         }
     }
 
+    /** A version's name out of its sheet's title: "Dosed (Versão 2)" -> "Versão 2". */
+    fun versionNameOf(title: String): String =
+        Regex("""\(([^()]+)\)\s*$""").find(title)?.groupValues?.get(1)?.trim().orEmpty()
+
+    /** A version's name out of its Cifra Club link: "…/dosed/versao-2.html" -> "Versão 2". */
+    fun versionNameOfLink(link: String): String {
+        val slug = link.substringBefore('?').substringBefore('#').trimEnd('/').substringAfterLast('/').removeSuffix(".html")
+        if (slug.isBlank() || !link.substringBefore('?').endsWith(".html")) return ""
+        return slug.replace("versao", "versão").replace('-', ' ').trim()
+    }
+
+    /**
+     * The song a version link belongs to, when the link is one version of a
+     * song and not the song itself: Cifra Club's "/artist/song/versao-2.html"
+     * belongs to "/artist/song/"; any other sheet (an Ultimate Guitar one) to
+     * the same song on Cifra Club, found by artist and title. Null otherwise.
+     */
+    suspend fun mainSongOf(ctx: Context, link: String, sheet: Sheet): SongRef? {
+        val u = link.substringAfter("://").substringBefore('#').substringBefore('?')
+        val host = u.substringBefore('/')
+        val segs = u.substringAfter('/', "").trim('/').split('/').filter { it.isNotEmpty() }
+        val name = sheet.title.replace(Regex("""\s*\([^()]*\)\s*$"""), "").trim()
+        if (host.endsWith("cifraclub.com.br")) {
+            if (segs.size == 3 && segs[2].endsWith(".html")) return SongRef("${segs[0]}/${segs[1]}", name, sheet.artist)
+            return null
+        }
+        if (!isUg(link) || name.isBlank() || sheet.artist.isBlank()) return null
+        val cc = runCatching { counterpart(ctx, sheet.artist, name, ug = false) }.getOrNull() ?: return null
+        val ref = SongRef.fromLink(cc, name, sheet.artist)
+        return ref.takeIf { !it.id.startsWith("web/") }
+    }
+
     fun prettySlug(slug: String) = slug.split('-').joinToString(" ") { w -> w.replaceFirstChar { it.uppercase() } }
 
     fun isPlaylistLink(link: String): Boolean {
         val l = link.lowercase()
-        return "cifraclub" in l && ("playlist" in l || "/musico/" in l || "/repertorio/" in l || "/@" in l)
+        return isSpotify(link) || ("cifraclub" in l && ("playlist" in l || "/musico/" in l || "/repertorio/" in l || "/@" in l))
     }
 
     /** A page with a chord sheet: a <pre> block, or Ultimate Guitar's embedded store. */

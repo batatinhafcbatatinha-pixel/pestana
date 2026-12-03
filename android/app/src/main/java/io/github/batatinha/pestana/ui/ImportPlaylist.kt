@@ -47,8 +47,10 @@ import io.github.batatinha.pestana.Source
 import kotlinx.coroutines.launch
 
 /**
- * Imports Cifra Club playlists into local playlists: paste the link of one
- * playlist, or the link of a profile to pick among its public playlists.
+ * Imports playlists into local playlists: paste the link of a Cifra Club
+ * playlist, of a profile to pick among its public playlists, or of a Spotify
+ * playlist or album (its tracks are looked for on the chord sites, and its
+ * cover becomes the playlist's picture).
  */
 @Composable
 fun ImportPlaylistScreen(state: AppState, initialLink: String) {
@@ -68,7 +70,11 @@ fun ImportPlaylistScreen(state: AppState, initialLink: String) {
         if (!l.startsWith("http")) { status = ctx.getString(R.string.paste_playlist_link); return }
         busy = true; status = ctx.getString(R.string.reading_page); page = null
         scope.launch {
-            runCatching { Source.readPlaylistPage(ctx, l) }
+            runCatching {
+                Source.readPlaylistPage(ctx, l) { done, total, reading ->
+                    status = ctx.getString(if (reading) R.string.reading_tracks else R.string.matching_tracks, done, total)
+                }
+            }
                 .onSuccess { p ->
                     page = p
                     name = p.title.ifBlank { ctx.getString(R.string.imported_playlist) }
@@ -80,8 +86,8 @@ fun ImportPlaylistScreen(state: AppState, initialLink: String) {
         }
     }
 
-    fun save(listName: String, songs: List<SongRef>): Long {
-        val id = state.db.createPlaylist(listName)
+    fun save(listName: String, songs: List<SongRef>, image: String = ""): Long {
+        val id = state.db.createPlaylist(listName, image)
         songs.forEach { state.db.addToPlaylist(id, it) }
         return id
     }
@@ -92,7 +98,7 @@ fun ImportPlaylistScreen(state: AppState, initialLink: String) {
         scope.launch {
             val all = ArrayList<SongRef>()
             if (p.songs.isNotEmpty()) {
-                val id = save(name.trim().ifBlank { ctx.getString(R.string.imported_playlist) }, p.songs)
+                val id = save(name.trim().ifBlank { ctx.getString(R.string.imported_playlist) }, p.songs, p.image)
                 all += p.songs
                 state.changed()
                 if (offline) state.downloadForOffline(all)
@@ -132,7 +138,7 @@ fun ImportPlaylistScreen(state: AppState, initialLink: String) {
                         color = t.muted, fontSize = 14.sp, modifier = Modifier.padding(vertical = 8.dp),
                     )
                     Row(verticalAlignment = Alignment.CenterVertically) {
-                        OutlinedTextField(link, { link = it }, Modifier.weight(1f), singleLine = true, placeholder = { Text("https://www.cifraclub.com.br/…") })
+                        OutlinedTextField(link, { link = it }, Modifier.weight(1f), singleLine = true, placeholder = { Text("cifraclub.com.br/… · open.spotify.com/…") })
                         Spacer(Modifier.size(8.dp))
                         Button(onClick = ::read, enabled = !busy, colors = ButtonDefaults.buttonColors(containerColor = t.chord, contentColor = t.bg)) { Text(stringResource(R.string.read)) }
                     }
@@ -150,12 +156,23 @@ fun ImportPlaylistScreen(state: AppState, initialLink: String) {
                         Switch(offline, { offline = it }, colors = SwitchDefaults.colors(checkedTrackColor = t.chord, checkedThumbColor = t.bg))
                     }
                 }
+                if (p.image.isNotBlank()) {
+                    item {
+                        androidx.compose.foundation.layout.Box(Modifier.fillMaxWidth().padding(vertical = 8.dp), contentAlignment = Alignment.Center) {
+                            Monogram(name, Ic.Playlist, round = false, url = p.image, size = 160.dp)
+                        }
+                    }
+                }
                 if (p.songs.isNotEmpty()) {
                     item {
                         OutlinedTextField(name, { name = it }, Modifier.fillMaxWidth().padding(horizontal = 16.dp), singleLine = true, label = { Text(stringResource(R.string.playlist_name)) })
                         SectionTitle(pluralStringResource(R.plurals.songs_count, p.songs.size, p.songs.size))
                     }
                     items(p.songs, key = { it.id }) { s -> ListRow(s.title, s.artist, leading = { SongThumb(s) }) {} }
+                    if (p.missing.isNotEmpty()) {
+                        item { SectionTitle(pluralStringResource(R.plurals.tracks_not_found, p.missing.size, p.missing.size)) }
+                        items(p.missing) { m -> Text(m, color = t.muted, fontSize = 13.sp, modifier = Modifier.padding(horizontal = 20.dp, vertical = 3.dp)) }
+                    }
                 } else {
                     item { SectionTitle(pluralStringResource(R.plurals.playlists_in_profile, p.playlists.size, p.playlists.size)) }
                     items(p.playlists, key = { it.url }) { pl ->
