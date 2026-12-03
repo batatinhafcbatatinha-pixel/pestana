@@ -1,3 +1,4 @@
+import PhotosUI
 import SwiftUI
 
 struct LibraryView: View {
@@ -9,6 +10,8 @@ struct LibraryView: View {
     @State private var newName = ""
     /// The playlist whose deletion is being confirmed (held, then "Apagar playlist").
     @State private var deletingList: Playlist?
+    /// Putting playlists or favorite songs in order, and pinning them.
+    @State private var editing = false
     @StateObject private var favOrder = SongOrder(key: "favs", firstLabel: String(localized: "Ordem padrão"))
 
     private let tabs = [String(localized: "Playlists"), String(localized: "Músicas"), String(localized: "Artistas"),
@@ -26,32 +29,87 @@ struct LibraryView: View {
             case 0:
                 let lists = model.store.playlists()
                 if lists.isEmpty { EmptyStateView(title: String(localized: "Nenhuma playlist"), message: String(localized: "Crie listas para ensaios, shows ou estudo.")).rowBackground(t) }
-                ForEach(lists) { p in
-                    NavigationLink(value: Route.playlist(p.id, p.name)) {
+                ForEach(Array(lists.enumerated()), id: \.element.id) { i, p in
+                    if editing {
+                        // Pinned ones stay on top; each moves among its own group.
                         HStack(spacing: 14) {
-                            Thumb(text: p.name, symbol: "music.note.list", round: false)
-                            // "%lld músicas" is a plural in Localizable.stringsdict ("1 música").
-                            Row(title: p.name, subtitle: String(localized: "\(p.count) músicas"))
+                            PlaylistCover(playlist: p)
+                            Row(title: p.name)
+                            ReorderButtons(
+                                pinned: p.pinned,
+                                canUp: i > 0 && lists[i - 1].pinned == p.pinned,
+                                canDown: i < lists.count - 1 && lists[i + 1].pinned == p.pinned,
+                                onPin: { model.store.pinPlaylist(p.id, !p.pinned); model.changed() },
+                                onUp: { movePlaylist(lists, i, -1) },
+                                onDown: { movePlaylist(lists, i, 1) }
+                            )
                         }
+                        .rowBackground(t)
+                    } else {
+                        NavigationLink(value: Route.playlist(p.id, p.name)) {
+                            HStack(spacing: 14) {
+                                PlaylistCover(playlist: p)
+                                // "%lld músicas" is a plural in Localizable.stringsdict ("1 música").
+                                Row(title: p.name, subtitle: String(localized: "\(p.count) músicas"))
+                                if p.pinned { PinnedMark() }
+                            }
+                        }
+                        // Holding a playlist offers to delete it.
+                        .contextMenu {
+                            Button { model.store.pinPlaylist(p.id, !p.pinned); model.changed() } label: {
+                                Label(p.pinned ? LocalizedStringKey("Desafixar") : LocalizedStringKey("Fixar"), systemImage: p.pinned ? "pin.slash" : "pin")
+                            }
+                            Button(role: .destructive) { deletingList = p } label: { Label("Apagar playlist", systemImage: "trash") }
+                        }
+                        .rowBackground(t)
                     }
-                    // Holding a playlist offers to delete it.
-                    .contextMenu {
-                        Button(role: .destructive) { deletingList = p } label: { Label("Apagar playlist", systemImage: "trash") }
-                    }
-                    .rowBackground(t)
                 }
             case 1:
                 let all = model.store.favs("song").map { SongRef(id: $0.id, title: $0.title, artist: $0.sub) }
-                let songs = favOrder.shown(all)
-                if all.isEmpty {
-                    EmptyStateView(title: String(localized: "Nenhuma música favorita"), message: String(localized: "Toque no coração ao abrir uma cifra.")).rowBackground(t)
+                let pinned = model.store.pinnedFavSongs()
+                if editing {
+                    // The list as it is kept: pinned songs first, each moving among its own group.
+                    let list = all.filter { pinned.contains($0.id) } + all.filter { !pinned.contains($0.id) }
+                    ForEach(Array(list.enumerated()), id: \.element.id) { i, s in
+                        let on = pinned.contains(s.id)
+                        HStack(spacing: 14) {
+                            SongThumb(song: s)
+                            Row(title: s.title, subtitle: s.artist)
+                            ReorderButtons(
+                                pinned: on,
+                                canUp: i > 0 && pinned.contains(list[i - 1].id) == on,
+                                canDown: i < list.count - 1 && pinned.contains(list[i + 1].id) == on,
+                                onPin: { model.store.pinFavSong(s.id, !on); model.changed() },
+                                onUp: { moveFav(list, i, -1) },
+                                onDown: { moveFav(list, i, 1) }
+                            )
+                        }
+                        .rowBackground(t)
+                    }
                 } else {
-                    SongOrderBar(order: favOrder, songs: all).rowBackground(t)
-                    if songs.isEmpty {
-                        EmptyStateView(title: String(localized: "Nenhuma música com esses filtros"), message: String(localized: "Os filtros olham as cifras salvas no aparelho.")).rowBackground(t)
+                    let songs = favOrder.shown(all, pinned: pinned)
+                    if all.isEmpty {
+                        EmptyStateView(title: String(localized: "Nenhuma música favorita"), message: String(localized: "Toque no coração ao abrir uma cifra.")).rowBackground(t)
+                    } else {
+                        SongOrderBar(order: favOrder, songs: all).rowBackground(t)
+                        if songs.isEmpty {
+                            EmptyStateView(title: String(localized: "Nenhuma música com esses filtros"), message: String(localized: "Os filtros olham as cifras salvas no aparelho.")).rowBackground(t)
+                        }
+                    }
+                    ForEach(songs) { s in
+                        HStack {
+                            SongRowLink(song: s, queue: songs, subtitle: favOrder.subtitle(s))
+                            if pinned.contains(s.id) { PinnedMark() }
+                        }
+                        .contextMenu {
+                            let on = pinned.contains(s.id)
+                            Button { model.store.pinFavSong(s.id, !on); model.changed() } label: {
+                                Label(on ? LocalizedStringKey("Desafixar") : LocalizedStringKey("Fixar"), systemImage: on ? "pin.slash" : "pin")
+                            }
+                        }
+                        .rowBackground(t)
                     }
                 }
-                ForEach(songs) { SongRowLink(song: $0, queue: songs, subtitle: favOrder.subtitle($0)).rowBackground(t) }
             case 2:
                 let artists = model.store.favs("artist")
                 if artists.isEmpty { EmptyStateView(title: String(localized: "Nenhum artista favorito"), message: String(localized: "Favorite artistas pela busca.")).rowBackground(t) }
@@ -74,17 +132,45 @@ struct LibraryView: View {
                 }
             default:
                 let local = model.store.localSongs()
-                if local.isEmpty { EmptyStateView(title: String(localized: "Nenhuma cifra própria"), message: String(localized: "Importe colando o texto de uma cifra ou um link.")).rowBackground(t) }
+                let versions = model.store.userVersions()
+                if local.isEmpty && versions.isEmpty { EmptyStateView(title: String(localized: "Nenhuma cifra própria"), message: String(localized: "Importe colando o texto de uma cifra ou um link.")).rowBackground(t) }
                 ForEach(local) { SongRowLink(song: $0, queue: local).rowBackground(t) }
+                // Versions added by their own link: they open on the song, on that version.
+                ForEach(versions, id: \.url) { v in
+                    let song = SongRef(id: v.songId, title: v.title, artist: v.artist)
+                    HStack {
+                        NavigationLink(value: Route.version(song, v.label)) {
+                            HStack(spacing: 14) {
+                                SongThumb(song: song)
+                                Row(title: "\(v.title) (\(v.label))", subtitle: v.artist)
+                            }
+                        }
+                        Button { model.store.deleteUserVersion(v.songId, v.url); model.changed() } label: {
+                            Image(systemName: "trash").foregroundColor(t.muted).frame(width: 36, height: 36)
+                        }
+                        .buttonStyle(.borderless)
+                        .accessibilityLabel(Text("Remover"))
+                    }
+                    .rowBackground(t)
+                }
             }
         }
         .themedList(t)
         .navigationTitle("Biblioteca")
+        .onChange(of: tab) { _ in editing = false }
         .toolbar {
+            if tab <= 1 {
+                ToolbarItem(placement: .primaryAction) {
+                    Button { editing.toggle() } label: {
+                        if editing { Image(systemName: "checkmark") } else { Image(systemName: "pencil") }
+                    }
+                    .accessibilityLabel(Text(editing ? LocalizedStringKey("Concluído") : LocalizedStringKey("Editar")))
+                }
+            }
             ToolbarItem(placement: .primaryAction) {
                 Menu {
                     Button { newName = ""; newList = true } label: { Label("Nova playlist", systemImage: "plus") }
-                    NavigationLink(value: Route.importPlaylist("")) { Label("Importar playlist da Cifra Club", systemImage: "music.note.list") }
+                    NavigationLink(value: Route.importPlaylist("")) { Label("Importar playlist da Cifra Club ou do Spotify", systemImage: "music.note.list") }
                     NavigationLink(value: Route.importSheet("")) { Label("Importar cifra", systemImage: "square.and.arrow.down") }
                 } label: { Image(systemName: "plus") }
             }
@@ -108,6 +194,22 @@ struct LibraryView: View {
             }
         }
     }
+
+    private func movePlaylist(_ lists: [Playlist], _ i: Int, _ by: Int) {
+        var ids = lists.map(\.id)
+        guard ids.indices.contains(i + by) else { return }
+        ids.swapAt(i, i + by)
+        model.store.reorderPlaylists(ids)
+        model.changed()
+    }
+
+    private func moveFav(_ list: [SongRef], _ i: Int, _ by: Int) {
+        var ids = list.map(\.id)
+        guard ids.indices.contains(i + by) else { return }
+        ids.swapAt(i, i + by)
+        model.store.reorderFavSongs(ids)
+        model.changed()
+    }
 }
 
 struct PlaylistView: View {
@@ -126,6 +228,9 @@ struct PlaylistView: View {
     @State private var copyingPicked = false
     @State private var removingPicked = false
     @StateObject private var order: SongOrder
+    /// A picture of the user's own for the playlist, instead of its artists' photos.
+    @State private var choosingCover = false
+    @State private var coverItem: PhotosPickerItem?
 
     init(id: Int64, name: String) {
         self.id = id
@@ -138,6 +243,13 @@ struct PlaylistView: View {
         // Songs are moved up and down on the list as it was put together.
         let untouched = order.untouched(songs)
         return List {
+            if let p = model.store.playlist(id), !p.image.isEmpty || !p.artists.isEmpty {
+                PlaylistCover(playlist: p, size: 180)
+                    .frame(maxWidth: .infinity)
+                    .padding(.vertical, 8)
+                    .listRowSeparator(.hidden)
+                    .rowBackground(t)
+            }
             if !songs.isEmpty {
                 SongOrderBar(order: order, songs: songs).rowBackground(t)
                 if shown.isEmpty {
@@ -229,6 +341,20 @@ struct PlaylistView: View {
         }
         .onAppear { songs = model.store.playlistSongs(id) }
         .onChange(of: model.version) { _ in songs = model.store.playlistSongs(id) }
+        .photosPicker(isPresented: $choosingCover, selection: $coverItem, matching: .images)
+        .onChange(of: coverItem) { item in
+            guard let item else { return }
+            Task {
+                if let data = try? await item.loadTransferable(type: Data.self), let saved = Covers.save(data, id: id) {
+                    Covers.drop(model.store.playlist(id)?.image)
+                    model.store.setPlaylistImage(id, saved)
+                    model.changed()
+                } else {
+                    model.say(String(localized: "Arquivo inválido"))
+                }
+                coverItem = nil
+            }
+        }
     }
 
     private var playlistMenu: some View {
@@ -236,6 +362,14 @@ struct PlaylistView: View {
             Button { picked = []; selecting = true } label: { Label("Selecionar músicas", systemImage: "checkmark.circle") }
             Button { model.downloadForOffline(songs) } label: { Label("Baixar para usar offline", systemImage: "arrow.down.circle") }
             Button { newName = name; renaming = true } label: { Label("Renomear", systemImage: "pencil") }
+            Button { choosingCover = true } label: { Label("Escolher capa", systemImage: "photo") }
+            if model.store.playlist(id)?.image.isEmpty == false {
+                Button {
+                    Covers.drop(model.store.playlist(id)?.image)
+                    model.store.setPlaylistImage(id, "")
+                    model.changed()
+                } label: { Label("Remover capa", systemImage: "xmark.circle") }
+            }
             Button(role: .destructive) { deleting = true } label: { Label("Apagar playlist", systemImage: "trash") }
         } label: { Image(systemName: "ellipsis.circle") }
     }
@@ -341,7 +475,7 @@ struct ImportView: View {
                 }
                 if busy { ProgressView() }
                 if let error { Text(error).foregroundColor(t.chord).font(.footnote) }
-                NavigationLink(value: Route.importPlaylist("")) { Text("Importar playlist da Cifra Club") }
+                NavigationLink(value: Route.importPlaylist("")) { Text("Importar playlist da Cifra Club ou do Spotify") }
             }
             Section("Ou cole o texto") {
                 TextField("Título", text: $title)
@@ -384,6 +518,31 @@ struct ImportView: View {
             do {
                 let ref = SongRef.fromLink(l, title: "", artist: "")
                 let s = try await Source.fetchSheet(l, songId: ref.id, title: "", artist: "")
+                // One version of a song ("…/dosed/versao-2.html"): kept with the song, among
+                // its versions, and opened there; listed in "Minhas cifras".
+                if let main = await Source.mainSongOf(l, sheet: s) {
+                    var label = Source.versionNameOf(s.title)
+                    if label.isEmpty && !Source.isUg(l) { label = Source.versionNameOfLink(l) }
+                    if label.isEmpty {
+                        let kind = Source.ugKind(l)
+                        label = Source.isUg(l) ? "\(Source.ugLabel) \(kind.isEmpty ? "chords" : kind)" : String(localized: "Minha versão")
+                    }
+                    label = label.prefix(1).uppercased() + label.dropFirst()
+                    var kept = s
+                    kept.songId = main.id
+                    if !main.title.isEmpty { kept.title = main.title }
+                    let artist = main.artist.isEmpty ? s.artist : main.artist
+                    model.store.saveSheet(kept)
+                    model.store.addUserVersion(UserVersion(songId: main.id, url: s.url, label: label, title: kept.title, artist: artist))
+                    var prefs = model.store.prefs(main.id)
+                    prefs.section = label
+                    model.store.savePrefs(main.id, prefs)
+                    model.changed()
+                    openedSong = SongRef(id: main.id, title: kept.title, artist: artist)
+                    showSong = true
+                    busy = false
+                    return
+                }
                 model.store.saveSheet(s)
                 openedSong = SongRef.fromLink(l, title: s.title.isEmpty ? String(localized: "Sem título") : s.title, artist: s.artist)
                 showSong = true
@@ -412,10 +571,10 @@ struct ImportPlaylistView: View {
     var body: some View {
         Form {
             Section {
-                Text("Cole o link de uma playlist pública, ou do seu perfil para escolher várias. Não precisa entrar na conta.")
+                Text("Cole o link de uma playlist pública (Cifra Club ou Spotify), de um álbum do Spotify, ou do seu perfil da Cifra Club para escolher várias. Não precisa entrar na conta. As músicas do Spotify são procuradas na Cifra Club e no Ultimate Guitar, e a playlist fica com a capa dela.")
                     .font(.footnote).foregroundColor(t.muted)
                 HStack {
-                    TextField("https://www.cifraclub.com.br/…", text: $link)
+                    TextField("cifraclub.com.br/… · open.spotify.com/…", text: $link)
                     Button("Ler") { read() }.disabled(busy)
                 }
                 if busy { ProgressView() }
@@ -424,6 +583,12 @@ struct ImportPlaylistView: View {
             if let p = page {
                 Section {
                     Toggle("Baixar cifras para usar offline", isOn: $offline)
+                }
+                if !p.image.isEmpty {
+                    Section {
+                        Thumb(text: p.title, symbol: "music.note.list", url: p.image, round: false, size: 160)
+                            .frame(maxWidth: .infinity)
+                    }
                 }
                 if !p.songs.isEmpty {
                     Section(String(localized: "\(p.songs.count) músicas")) {
@@ -444,6 +609,14 @@ struct ImportPlaylistView: View {
                     Button(p.songs.isEmpty ? String(localized: "Importar \(picked.count) playlists") : String(localized: "Importar \(p.songs.count) músicas")) { importAll() }
                         .disabled(busy || (p.songs.isEmpty && picked.isEmpty))
                 }
+                // Spotify tracks neither site has.
+                if !p.missing.isEmpty {
+                    Section(String(localized: "\(p.missing.count) músicas não encontradas nos sites de cifra")) {
+                        ForEach(Array(p.missing.enumerated()), id: \.offset) { _, m in
+                            Text(m).font(.footnote).foregroundColor(t.muted)
+                        }
+                    }
+                }
             }
         }
         .formStyle(.grouped)
@@ -463,7 +636,11 @@ struct ImportPlaylistView: View {
         page = nil
         Task {
             do {
-                let p = try await Source.readPlaylistPage(l)
+                let p = try await Source.readPlaylistPage(l) { done, total, reading in
+                    // A Spotify playlist: its tracks are read, then looked for on the chord sites.
+                    status = reading ? String(localized: "Lendo a playlist: \(done) de \(total)…")
+                                     : String(localized: "Procurando as músicas: \(done) de \(total)…")
+                }
                 page = p
                 name = p.title.isEmpty ? String(localized: "Playlist importada") : p.title
                 picked = Set(p.playlists.map(\.url))
@@ -481,7 +658,7 @@ struct ImportPlaylistView: View {
         Task {
             var all: [SongRef] = []
             if !p.songs.isEmpty {
-                let id = model.store.createPlaylist(name.isEmpty ? String(localized: "Playlist importada") : name)
+                let id = model.store.createPlaylist(name.isEmpty ? String(localized: "Playlist importada") : name, image: p.image)
                 p.songs.forEach { model.store.addToPlaylist(id, $0) }
                 all = p.songs
             } else {

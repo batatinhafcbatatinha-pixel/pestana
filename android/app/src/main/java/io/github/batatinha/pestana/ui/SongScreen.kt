@@ -328,7 +328,8 @@ fun SongScreen(state: AppState, song: SongRef, queue: List<SongRef>) {
         flags = withContext(Dispatchers.Default) { Rendered.parse(Native.render(b.text, b.key, 0, false, 0, true, 0, 1000)) }
     }
 
-    val sections = remember(base, flags) {
+    val userVersions = remember(song.id, state.dataVersion) { state.db.userVersions(song.id) }
+    val sections = remember(base, flags, userVersions) {
         val m = base ?: return@remember emptyList()
         val f = flags
         buildList {
@@ -342,6 +343,10 @@ fun SongScreen(state: AppState, song: SongRef, queue: List<SongRef>) {
                 !v.label.contains("simplif", true) && !v.url.contains("simplificada") && !v.label.contains("principal", true) &&
                     !isBassVersion(v) && !Source.isOtherSite(v)
             }.forEach { add(Section(it.label.replaceFirstChar { c -> c.uppercase() }, it.url, 0)) }
+            // Versions the user opened by their own link, whichever site the song is read on.
+            fun same(a: String?, b: String) = a != null && a.trimEnd('/').equals(b.trimEnd('/'), ignoreCase = true)
+            userVersions.filter { v -> none { same(it.url, v.url) } && none { it.label == v.label } }
+                .forEach { add(Section(it.label, it.url, 0)) }
         }
     }
     // The versions show up one by one (solos and riffs once read, the acoustic one once found).
@@ -386,7 +391,16 @@ fun SongScreen(state: AppState, song: SongRef, queue: List<SongRef>) {
 
     // Monospace column count for the current width and font size.
     val measurer = rememberTextMeasurer()
-    val mono = TextStyle(fontFamily = FontFamily.Monospace, fontSize = settings.fontSize.sp)
+    // No trimming: the sheet is drawn in blocks of lines, and the default style trims the space
+    // above a text's first line and below its last, which glued a chord to its lyric wherever
+    // a block ended between them.
+    val mono = TextStyle(
+        fontFamily = FontFamily.Monospace, fontSize = settings.fontSize.sp,
+        lineHeightStyle = androidx.compose.ui.text.style.LineHeightStyle(
+            androidx.compose.ui.text.style.LineHeightStyle.Alignment.Proportional,
+            androidx.compose.ui.text.style.LineHeightStyle.Trim.None,
+        ),
+    )
     val charW = remember(settings.fontSize) { measurer.measure("0".repeat(40), mono).size.width / 40f }
     var cols by remember { mutableStateOf(0) }
 

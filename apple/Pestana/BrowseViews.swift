@@ -90,6 +90,10 @@ struct SearchView: View {
                 r.songs = Array(r.songs.prefix(10))
                 r.albums = Array(r.albums.prefix(10))
                 results = r
+                loading = false
+                // The search names few artists: up to 10, with Letras' and those of the songs and albums found.
+                let more = await Source.moreArtists(q, r)
+                if !Task.isCancelled && more.count > results.artists.count { results.artists = more }
             } catch { self.error = String(localized: "Sem conexão com a busca."); results = SearchResults() }
             loading = false
         }
@@ -160,7 +164,10 @@ struct ArtistView: View {
         // The search's songs that are not among the most played already.
         let others = songs.filter { s in !top.contains(where: { $0.id == s.id }) }
         return List {
-            HeaderView(title: artist.name, subtitle: String(localized: "Artista"), url: img, round: true, symbol: nil).rowBackground(t)
+            HeaderView(title: artist.name, subtitle: String(localized: "Artista"), url: img, round: true, symbol: nil)
+                // No photo yet (Eagles has none on the search): look for one.
+                .onAppear { if img == nil || img?.isEmpty == true { images.ensureArtist(artist.slug) } }
+                .rowBackground(t)
             if loading { ProgressView().frame(maxWidth: .infinity).rowBackground(t) }
             if top.isEmpty && others.isEmpty && !loading {
                 EmptyStateView(title: String(localized: "Sem músicas"), message: String(localized: "Não encontrei cifras desse artista agora.")).rowBackground(t)

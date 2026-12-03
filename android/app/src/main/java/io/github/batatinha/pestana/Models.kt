@@ -261,4 +261,5 @@ data class SongPrefs(
     }
 }
 
-data class Playlist(val id: Long, val name: String, val count: Int)
+/** `image`: the playlist's own picture (a Spotify cover); `artists`: its first songs' artists, for a picture otherwise. */
+data class Playlist(val id: Long, val name: String, val count: Int, val image: String = "", val artists: List<String> = emptyList(), val pinned: Boolean = false)

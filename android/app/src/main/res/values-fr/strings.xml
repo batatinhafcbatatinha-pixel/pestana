@@ -118,14 +118,14 @@
     <string name="paste_http_link">Collez un lien commençant par http</string>
     <string name="error_read_link">Impossible de lire ce lien.</string>
     <string name="import_from_link">Depuis un lien (Cifra Club, Ultimate Guitar…)</string>
-    <string name="import_cc_playlist">Importer une playlist Cifra Club</string>
+    <string name="import_cc_playlist">Importer une playlist Cifra Club ou Spotify</string>
     <string name="or_paste_text">Ou collez le texte</string>
     <string name="key">Tonalité</string>
     <string name="import_text_hint">"[Intro] C G Am F\n\nC          G\n  Paroles avec les accords au-dessus…"</string>
     <string name="save_and_open">Enregistrer et ouvrir</string>
     <string name="import_playlist">Importer une playlist</string>
-    <string name="import_playlist_subtitle">Cifra Club → votre appareil</string>
-    <string name="import_playlist_help">Collez le lien d\'une playlist publique, ou de votre profil pour en choisir plusieurs. Pas besoin de vous connecter.</string>
+    <string name="import_playlist_subtitle">Cifra Club, Spotify → votre appareil</string>
+    <string name="import_playlist_help">Collez le lien d\'une playlist publique (Cifra Club ou Spotify), d\'un album Spotify, ou de votre profil Cifra Club pour en choisir plusieurs. Pas besoin de vous connecter. Les morceaux Spotify sont cherchés sur Cifra Club et Ultimate Guitar, et la playlist garde sa pochette.</string>
     <string name="paste_playlist_link">Collez le lien de la playlist ou du profil</string>
     <string name="reading_page">Lecture de la page…</string>
     <string name="imported_playlist">Playlist importée</string>
@@ -378,4 +378,16 @@
     <string name="tuning_e_standard">E (standard)</string>
     <string name="shape_previous">Diagramme précédent</string>
     <string name="shape_next">Diagramme suivant</string>
+    <string name="matching_tracks">Recherche des morceaux : %1$d sur %2$d…</string>
+    <string name="my_version">Ma version</string>
+    <plurals name="tracks_not_found">
+        <item quantity="one">%d morceau introuvable sur les sites d\'accords</item>
+        <item quantity="other">%d morceaux introuvables sur les sites d\'accords</item>
+    </plurals>
+    <string name="reading_tracks">Lecture de la playlist : %1$d sur %2$d…</string>
+    <string name="pin">Épingler</string>
+    <string name="unpin">Désépingler</string>
+    <string name="pinned">Épinglée</string>
+    <string name="choose_cover">Choisir une pochette</string>
+    <string name="remove_cover">Retirer la pochette</string>
 </resources>

@@ -130,5 +130,37 @@
 			<string>%lld nummers offline bewaard</string>
 		</dict>
 	</dict>
+	<key>%lld músicas não encontradas nos sites de cifra</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%#@n@</string>
+		<key>n</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>lld</string>
+			<key>one</key>
+			<string>%lld nummer niet gevonden op de akkoordensites</string>
+			<key>other</key>
+			<string>%lld nummers niet gevonden op de akkoordensites</string>
+		</dict>
+	</dict>
+	<key>Backup restaurado (%lld itens)</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%#@n@</string>
+		<key>n</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>lld</string>
+			<key>one</key>
+			<string>Back-up teruggezet (%lld item)</string>
+			<key>other</key>
+			<string>Back-up teruggezet (%lld items)</string>
+		</dict>
+	</dict>
 </dict>
 </plist>

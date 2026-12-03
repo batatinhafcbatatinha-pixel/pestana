@@ -217,6 +217,39 @@ fun Monogram(
     }
 }
 
+/**
+ * A playlist's picture: its own cover (a Spotify list's), else the photos of
+ * the artists of its first songs, four in a grid when there are four, else one.
+ */
+@Composable
+fun PlaylistCover(p: io.github.batatinha.pestana.Playlist, size: androidx.compose.ui.unit.Dp = 42.dp, picked: Boolean = false) {
+    val t = LocalReading.current
+    val ctx = LocalContext.current
+    if (picked) { Monogram(p.name, Ic.Check, round = false, size = size); return }
+    if (p.image.isNotBlank()) { Monogram(p.name, Ic.Playlist, round = false, url = p.image, size = size); return }
+    // Look up the photos of the first artists the app has none of yet.
+    val wanted = p.artists.take(6)
+    LaunchedEffect(wanted) { wanted.forEach { io.github.batatinha.pestana.Images.ensureArtist(ctx, it) } }
+    val photos = p.artists.mapNotNull { io.github.batatinha.pestana.Images.artist(it) }.distinct()
+    when {
+        photos.size >= 4 -> {
+            val half = size / 2
+            val px = with(androidx.compose.ui.platform.LocalDensity.current) { half.roundToPx() }
+            Column(Modifier.size(size).clip(RoundedCornerShape(if (size > 60.dp) 16.dp else 10.dp)).background(t.surface2)) {
+                for (row in 0..1) Row {
+                    for (col in 0..1) {
+                        val url = photos[row * 2 + col]
+                        val req = remember(url, px) { coil.request.ImageRequest.Builder(ctx).data(url).size(px).build() }
+                        coil.compose.AsyncImage(req, null, Modifier.size(half), contentScale = androidx.compose.ui.layout.ContentScale.Crop)
+                    }
+                }
+            }
+        }
+        photos.isNotEmpty() -> Monogram(p.name, Ic.Playlist, round = false, url = photos[0], size = size)
+        else -> Monogram(p.name, Ic.Playlist, round = false, size = size)
+    }
+}
+
 /** Artist photo for a song row; looks it up once if the search never saw this artist. */
 @Composable
 fun SongThumb(s: SongRef, size: androidx.compose.ui.unit.Dp = 42.dp) {

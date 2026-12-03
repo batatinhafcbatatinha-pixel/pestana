@@ -53,6 +53,8 @@ private func monoCharWidth(_ size: CGFloat) -> CGFloat {
 struct SongView: View {
     let song: SongRef
     let queue: [SongRef]
+    /// The version to open on (one added by its own link), instead of the last one used.
+    var startSection: String? = nil
 
     @EnvironmentObject var model: AppModel
     @EnvironmentObject var settings: Settings
@@ -89,6 +91,8 @@ struct SongView: View {
     @State private var otherLooked = false
     @State private var otherNote: String?
     @State private var switching = false
+    /// Versions of this song added by their own link ("…/versao-2.html").
+    @State private var userVersions: [UserVersion] = []
 
     private var shown: SongRef { current ?? song }
 
@@ -160,6 +164,9 @@ struct SongView: View {
         }
         for v in m.versions where !v.label.lowercased().contains("simplif") && !v.url.contains("simplificada") && !v.label.lowercased().contains("principal") && !SongView.isBassVersion(v) && !Source.isOtherSite(v) {
             out.append(SheetSection(label: v.label.prefix(1).uppercased() + v.label.dropFirst(), url: v.url, view: 0))
+        }
+        for v in userVersions where !out.contains(where: { $0.url == v.url || $0.label == v.label }) {
+            out.append(SheetSection(label: v.label, url: v.url, view: 0))
         }
         return out
     }
@@ -644,6 +651,8 @@ struct SongView: View {
         error = nil
         if !loaded {
             prefs = model.store.prefs(shown.id)
+            if let s = startSection, current == nil { prefs.section = s }
+            userVersions = model.store.userVersions(shown.id)
             fav = model.store.isFav("song", shown.id)
             inLibrary = model.store.inLibrary(shown.id)
             loaded = true
@@ -821,6 +830,7 @@ struct SongView: View {
         otherURL = nil
         otherLooked = false
         otherNote = nil
+        userVersions = []
         current = s
     }
 

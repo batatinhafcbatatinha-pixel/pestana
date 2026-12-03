@@ -1,4 +1,21 @@
 import SwiftUI
+import UniformTypeIdentifiers
+
+/// A backup of the library, as a JSON file (the same one Android writes and reads).
+struct BackupFile: FileDocument {
+    static var readableContentTypes: [UTType] { [.json] }
+    var data: Data
+
+    init(data: Data) { self.data = data }
+
+    init(configuration: ReadConfiguration) throws {
+        data = configuration.file.regularFileContents ?? Data()
+    }
+
+    func fileWrapper(configuration: WriteConfiguration) throws -> FileWrapper {
+        FileWrapper(regularFileWithContents: data)
+    }
+}
 
 // MARK: - Tuner
 
@@ -345,6 +362,9 @@ struct SettingsView: View {
     @Environment(\.reading) private var t
     @Environment(\.colorScheme) private var scheme
     @State private var cached = 0
+    @State private var exporting = false
+    @State private var importing = false
+    @State private var backup = BackupFile(data: Data())
 
     var body: some View {
         Form {
@@ -387,6 +407,15 @@ struct SettingsView: View {
                 Stepper("Referência A4: \(Int(settings.a4)) Hz", value: $settings.a4, in: 415...466, step: 1)
             }
             Section("Seus dados (só neste aparelho)") {
+                Button {
+                    backup = BackupFile(data: model.store.exportJSON())
+                    exporting = true
+                } label: {
+                    Row(title: String(localized: "Fazer backup"), subtitle: String(localized: "Favoritos, playlists, ajustes por música e cifras próprias"))
+                }
+                Button { importing = true } label: {
+                    Row(title: String(localized: "Restaurar backup"), subtitle: String(localized: "Junta com o que já existe"))
+                }
                 Button("Apagar cifras salvas para offline (\(cached))") { model.store.clearCache(); cached = 0; model.say(String(localized: "Cache apagado")) }
                 Button("Limpar histórico") { model.store.clearRecents(); model.changed(); model.say(String(localized: "Histórico limpo")) }
             }
@@ -401,6 +430,27 @@ struct SettingsView: View {
         .background(t.bg)
         .navigationTitle("Ajustes")
         .onAppear { cached = model.store.cachedCount() }
+        .fileExporter(isPresented: $exporting, document: backup, contentType: .json, defaultFilename: "pestana-backup") { result in
+            switch result {
+            case .success: model.say(String(localized: "Backup salvo"))
+            case .failure: model.say(String(localized: "Não consegui salvar o backup"))
+            }
+        }
+        // On its own view: two file panels on the same one do not both open.
+        .background(Color.clear.fileImporter(isPresented: $importing, allowedContentTypes: [.json]) { result in
+            guard case .success(let url) = result else { return }
+            let access = url.startAccessingSecurityScopedResource()
+            defer { if access { url.stopAccessingSecurityScopedResource() } }
+            do {
+                let n = try model.store.importJSON(try Data(contentsOf: url))
+                model.changed()
+                model.say(String(localized: "Backup restaurado (\(n) itens)"))
+            } catch is Store.NotBackup {
+                model.say(String(localized: "Arquivo não é um backup do Pestana"))
+            } catch {
+                model.say(String(localized: "Arquivo inválido"))
+            }
+        })
     }
 
     private func themeCard(_ th: ReadingTheme?) -> some View {

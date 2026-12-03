@@ -130,5 +130,37 @@
 			<string>%lld sheets saved for offline</string>
 		</dict>
 	</dict>
+	<key>%lld músicas não encontradas nos sites de cifra</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%#@n@</string>
+		<key>n</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>lld</string>
+			<key>one</key>
+			<string>%lld song not found on the chord sites</string>
+			<key>other</key>
+			<string>%lld songs not found on the chord sites</string>
+		</dict>
+	</dict>
+	<key>Backup restaurado (%lld itens)</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%#@n@</string>
+		<key>n</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>lld</string>
+			<key>one</key>
+			<string>Backup restored (%lld item)</string>
+			<key>other</key>
+			<string>Backup restored (%lld items)</string>
+		</dict>
+	</dict>
 </dict>
 </plist>

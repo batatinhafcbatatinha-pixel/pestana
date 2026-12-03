@@ -128,14 +128,14 @@
     <string name="paste_http_link">Paste a link starting with http</string>
     <string name="error_read_link">Couldn\'t read that link.</string>
     <string name="import_from_link">From a link (Cifra Club, Ultimate Guitar…)</string>
-    <string name="import_cc_playlist">Import a Cifra Club playlist</string>
+    <string name="import_cc_playlist">Import a Cifra Club or Spotify playlist</string>
     <string name="or_paste_text">Or paste the text</string>
     <string name="key">Key</string>
     <string name="import_text_hint">"[Intro] C G Am F\n\nC          G\n  Lyrics with the chords above…"</string>
     <string name="save_and_open">Save and open</string>
     <string name="import_playlist">Import playlist</string>
-    <string name="import_playlist_subtitle">Cifra Club → your device</string>
-    <string name="import_playlist_help">Paste the link of a public playlist, or of your profile to pick several. No sign-in needed.</string>
+    <string name="import_playlist_subtitle">Cifra Club, Spotify → your device</string>
+    <string name="import_playlist_help">Paste the link of a public playlist (Cifra Club or Spotify), of a Spotify album, or of your Cifra Club profile to pick several. No sign-in needed. Spotify songs are looked for on Cifra Club and Ultimate Guitar, and the playlist keeps its cover.</string>
     <string name="paste_playlist_link">Paste the playlist or profile link</string>
     <string name="reading_page">Reading the page…</string>
     <string name="imported_playlist">Imported playlist</string>
@@ -373,4 +373,16 @@
     <string name="tuning_e_standard">E (standard)</string>
     <string name="shape_previous">Previous diagram</string>
     <string name="shape_next">Next diagram</string>
+    <string name="matching_tracks">Looking for the songs: %1$d of %2$d…</string>
+    <string name="my_version">My version</string>
+    <plurals name="tracks_not_found">
+        <item quantity="one">%d song not found on the chord sites</item>
+        <item quantity="other">%d songs not found on the chord sites</item>
+    </plurals>
+    <string name="reading_tracks">Reading the playlist: %1$d of %2$d…</string>
+    <string name="pin">Pin</string>
+    <string name="unpin">Unpin</string>
+    <string name="pinned">Pinned</string>
+    <string name="choose_cover">Choose cover</string>
+    <string name="remove_cover">Remove cover</string>
 </resources>

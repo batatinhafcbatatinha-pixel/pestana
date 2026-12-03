@@ -24,6 +24,9 @@ struct SongRef: Hashable, Identifiable {
         return parts.first ?? ""
     }
     var isLocal: Bool { id.hasPrefix("local/") }
+
+    /// The artist slug of a song id (its photo); "" for imports.
+    static func artistOf(_ id: String) -> String { SongRef(id: id, title: "", artist: "").artistSlug }
     var url: String {
         if isLocal { return "local:\(id)" }
         if id.hasPrefix("web/") { return "https://" + id.dropFirst(4) }
@@ -258,4 +261,19 @@ struct Playlist: Hashable, Identifiable {
     var id: Int64
     var name: String
     var count: Int
+    /// Its own picture (a Spotify playlist's cover); "" when it has none.
+    var image: String = ""
+    /// The artists of its first songs, each once (their photos make its picture).
+    var artists: [String] = []
+    var pinned = false
+}
+
+/// A version of a song added by its own link ("…/song/versao-2.html"): shown
+/// among the song's versions, kept offline and listed in "Minhas cifras".
+struct UserVersion: Hashable {
+    var songId: String
+    var url: String
+    var label: String
+    var title: String
+    var artist: String
 }

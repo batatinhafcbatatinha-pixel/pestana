@@ -12,6 +12,18 @@ object Native {
     /** Playlist/profile page -> {title, songs:[{id,label}], playlists:[{url,label}]} */
     @JvmStatic external fun playlistLinks(html: String, url: String): String
 
+    /** "playlist/<id>" or "album/<id>" out of a Spotify link; "" when it is not one. */
+    @JvmStatic external fun spotifyTarget(link: String): String
+
+    /** Spotify embed page -> {kind, title, image, tracks:[{title, artist, raw}]} */
+    @JvmStatic external fun spotifyEmbed(html: String): String
+
+    /** Spotify track metadata JSON -> {title, artist, raw} */
+    @JvmStatic external fun spotifyTrack(json: String): String
+
+    /** Spotify base-62 id -> 32-hex-digit gid ("" when not one). */
+    @JvmStatic external fun spotifyGid(id: String): String
+
     /** Artist, discography or album page -> {name, songs:[{id,label}], albums:[{slug,name,year,kind}]} */
     @JvmStatic external fun artistPage(html: String, url: String): String
 

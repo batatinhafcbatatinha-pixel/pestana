@@ -15,8 +15,8 @@ options:
     macOS: "13.0"
 settings:
   base:
-    MARKETING_VERSION: 0.5.0
-    CURRENT_PROJECT_VERSION: 7
+    MARKETING_VERSION: 0.6.0
+    CURRENT_PROJECT_VERSION: 8
     SWIFT_VERSION: "5.0"
     SWIFT_OBJC_BRIDGING_HEADER: Pestana/Bridging-Header.h
     OTHER_LDFLAGS: ["-lpestana"]

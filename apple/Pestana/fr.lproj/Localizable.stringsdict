@@ -130,5 +130,39 @@
 			<string>%lld grilles enregistrées hors ligne</string>
 		</dict>
 	</dict>
+	<key>%lld músicas não encontradas nos sites de cifra</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%#@n@</string>
+		<key>n</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>lld</string>
+			<key>one</key>
+			<string>%lld morceau introuvable sur les sites d'accords</string>
+			<key>other</key>
+			<string>%lld morceaux introuvables sur les sites d'accords</string>
+		</dict>
+	</dict>
+	<key>Backup restaurado (%lld itens)</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%#@n@</string>
+		<key>n</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>lld</string>
+			<key>one</key>
+			<string>Sauvegarde restaurée (%lld élément)</string>
+			<key>many</key>
+			<string>Sauvegarde restaurée (%lld éléments)</string>
+			<key>other</key>
+			<string>Sauvegarde restaurée (%lld éléments)</string>
+		</dict>
+	</dict>
 </dict>
 </plist>

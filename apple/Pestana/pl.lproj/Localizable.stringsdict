@@ -162,5 +162,45 @@
 			<string>%lld utworu zapisanego offline</string>
 		</dict>
 	</dict>
+	<key>%lld músicas não encontradas nos sites de cifra</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%#@n@</string>
+		<key>n</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>lld</string>
+			<key>one</key>
+			<string>Nie znaleziono %lld utworu na stronach z akordami</string>
+			<key>few</key>
+			<string>Nie znaleziono %lld utworów na stronach z akordami</string>
+			<key>many</key>
+			<string>Nie znaleziono %lld utworów na stronach z akordami</string>
+			<key>other</key>
+			<string>Nie znaleziono %lld utworu na stronach z akordami</string>
+		</dict>
+	</dict>
+	<key>Backup restaurado (%lld itens)</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%#@n@</string>
+		<key>n</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>lld</string>
+			<key>one</key>
+			<string>Przywrócono kopię (%lld element)</string>
+			<key>few</key>
+			<string>Przywrócono kopię (%lld elementy)</string>
+			<key>many</key>
+			<string>Przywrócono kopię (%lld elementów)</string>
+			<key>other</key>
+			<string>Przywrócono kopię (%lld elementu)</string>
+		</dict>
+	</dict>
 </dict>
 </plist>

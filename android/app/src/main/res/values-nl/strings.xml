@@ -118,14 +118,14 @@
     <string name="paste_http_link">Plak een link die begint met http</string>
     <string name="error_read_link">Kon deze link niet lezen.</string>
     <string name="import_from_link">Via een link (Cifra Club, Ultimate Guitar…)</string>
-    <string name="import_cc_playlist">Playlist van Cifra Club importeren</string>
+    <string name="import_cc_playlist">Playlist van Cifra Club of Spotify importeren</string>
     <string name="or_paste_text">Of plak de tekst</string>
     <string name="key">Toonsoort</string>
     <string name="import_text_hint">"[Intro] C G Am F\n\nC          G\n  Tekst met de akkoorden erboven…"</string>
     <string name="save_and_open">Opslaan en openen</string>
     <string name="import_playlist">Playlist importeren</string>
-    <string name="import_playlist_subtitle">Cifra Club → je apparaat</string>
-    <string name="import_playlist_help">Plak de link van een openbare playlist, of van je profiel om er meerdere te kiezen. Inloggen is niet nodig.</string>
+    <string name="import_playlist_subtitle">Cifra Club, Spotify → je apparaat</string>
+    <string name="import_playlist_help">Plak de link van een openbare playlist (Cifra Club of Spotify), van een Spotify-album, of van je Cifra Club-profiel om er meerdere te kiezen. Inloggen is niet nodig. Spotify-nummers worden gezocht op Cifra Club en Ultimate Guitar, en de playlist houdt haar hoes.</string>
     <string name="paste_playlist_link">Plak de link van de playlist of het profiel</string>
     <string name="reading_page">Pagina lezen…</string>
     <string name="imported_playlist">Geïmporteerde playlist</string>
@@ -362,4 +362,16 @@
     <string name="tuning_e_standard">E (standaard)</string>
     <string name="shape_previous">Vorig akkoorddiagram</string>
     <string name="shape_next">Volgend akkoorddiagram</string>
+    <string name="matching_tracks">Nummers zoeken: %1$d van %2$d…</string>
+    <string name="my_version">Mijn versie</string>
+    <plurals name="tracks_not_found">
+        <item quantity="one">%d nummer niet gevonden op de akkoordensites</item>
+        <item quantity="other">%d nummers niet gevonden op de akkoordensites</item>
+    </plurals>
+    <string name="reading_tracks">Playlist lezen: %1$d van %2$d…</string>
+    <string name="pin">Vastzetten</string>
+    <string name="unpin">Losmaken</string>
+    <string name="pinned">Vastgezet</string>
+    <string name="choose_cover">Hoes kiezen</string>
+    <string name="remove_cover">Hoes verwijderen</string>
 </resources>

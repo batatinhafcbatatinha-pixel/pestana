@@ -9,6 +9,7 @@ pub mod json;
 pub mod pitch;
 pub mod shapes;
 pub mod sheet;
+pub mod spotify;
 
 #[cfg(target_os = "android")]
 mod jni_api;

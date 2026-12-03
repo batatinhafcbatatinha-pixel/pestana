@@ -60,7 +60,6 @@
 "Nenhuma cifra própria" = "No sheets of your own";
 "Importe colando o texto de uma cifra ou um link." = "Import by pasting a sheet’s text or a link.";
 "Nova playlist" = "New playlist";
-"Importar playlist da Cifra Club" = "Import playlist from Cifra Club";
 "Nome" = "Name";
 "Criar" = "Create";
 "Cancelar" = "Cancel";
@@ -96,8 +95,6 @@
 "Salvar e abrir" = "Save and open";
 "Sem título" = "Untitled";
 "Cole um link começando com http" = "Paste a link starting with http";
-"Cole o link de uma playlist pública, ou do seu perfil para escolher várias. Não precisa entrar na conta." = "Paste the link of a public playlist, or of your profile to pick several. No need to sign in.";
-"https://www.cifraclub.com.br/…" = "https://www.cifraclub.com.br/…";
 "Ler" = "Read";
 "Baixar cifras para usar offline" = "Download sheets for offline use";
 "Nome da playlist" = "Playlist name";
@@ -270,3 +267,28 @@
 "E (padrão)" = "E (standard)";
 "Desenho anterior" = "Previous diagram";
 "Próximo desenho" = "Next diagram";
+
+/* Spotify, playlist covers, versions by link, pinning, backup */
+"Importar playlist da Cifra Club ou do Spotify" = "Import a Cifra Club or Spotify playlist";
+"Cole o link de uma playlist pública (Cifra Club ou Spotify), de um álbum do Spotify, ou do seu perfil da Cifra Club para escolher várias. Não precisa entrar na conta. As músicas do Spotify são procuradas na Cifra Club e no Ultimate Guitar, e a playlist fica com a capa dela." = "Paste the link of a public playlist (Cifra Club or Spotify), of a Spotify album, or of your Cifra Club profile to pick several. No sign-in needed. Spotify songs are looked for on Cifra Club and Ultimate Guitar, and the playlist keeps its cover.";
+"Lendo a playlist: %lld de %lld…" = "Reading the playlist: %lld of %lld…";
+"Procurando as músicas: %lld de %lld…" = "Looking for the songs: %lld of %lld…";
+"Minha versão" = "My version";
+"Fixar" = "Pin";
+"Desafixar" = "Unpin";
+"Fixada" = "Pinned";
+"Subir" = "Move up";
+"Descer" = "Move down";
+"Editar" = "Edit";
+"Fazer backup" = "Back up";
+"Favoritos, playlists, ajustes por música e cifras próprias" = "Favorites, playlists, per-song settings and your own sheets";
+"Restaurar backup" = "Restore backup";
+"Junta com o que já existe" = "Merges with what is already here";
+"Backup salvo" = "Backup saved";
+"Não consegui salvar o backup" = "Couldn't save the backup";
+"Arquivo não é um backup do Pestana" = "This file is not a Pestana backup";
+"Arquivo inválido" = "Invalid file";
+"Concluído" = "Done";
+"cifraclub.com.br/… · open.spotify.com/…" = "cifraclub.com.br/… · open.spotify.com/…";
+"Escolher capa" = "Choose cover";
+"Remover capa" = "Remove cover";

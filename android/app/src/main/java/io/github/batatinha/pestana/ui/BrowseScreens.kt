@@ -93,6 +93,12 @@ fun HomeScreen(state: AppState) {
         // Asked for more than shown, so songs and albums each reach 10 even when the other kind fills the answer.
         results = runCatching { Source.search(ctx, query, limit = 50).let { it.copy(songs = it.songs.take(10), albums = it.albums.take(10)) } }.getOrElse { error = ctx.getString(R.string.error_search_offline); SearchResults() }
         loading = false
+        // Up to 10 artists: the search seldom names more than one or two.
+        if (error == null) {
+            val shown = results
+            val more = runCatching { Source.moreArtists(ctx, query, shown) }.getOrNull()
+            if (more != null && results === shown && more.size > shown.artists.size) results = shown.copy(artists = more)
+        }
     }
     // Ultimate Guitar answers on its own, usually a little later; a failure there only leaves its songs out.
     var ugSongs by remember { mutableStateOf<List<SongRef>>(emptyList()) }
@@ -215,6 +221,7 @@ fun ArtistScreen(state: AppState, artist: ArtistRef) {
     var loading by remember { mutableStateOf(cached == null) }
     var fav by remember(state.dataVersion) { mutableStateOf(state.db.isFav("artist", artist.slug)) }
     val img = artist.img.ifEmpty { null } ?: io.github.batatinha.pestana.Images.artist(artist.slug)
+    if (img == null) LaunchedEffect(artist.slug) { io.github.batatinha.pestana.Images.ensureArtist(ctx, artist.slug) }
     // The artist's page on the site: the most played songs and the whole discography.
     var page by remember(artist.slug) { mutableStateOf(Source.cachedArtistPage(artist.slug)) }
     LaunchedEffect(artist) {

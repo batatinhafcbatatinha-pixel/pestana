@@ -52,6 +52,34 @@ pub extern "system" fn Java_io_github_batatinha_pestana_Native_playlistLinks(
 }
 
 #[no_mangle]
+pub extern "system" fn Java_io_github_batatinha_pestana_Native_spotifyTarget(mut env: JNIEnv, _: JClass, link: JString) -> jstring {
+    let l = get(&mut env, &link);
+    let r = crate::spotify::spotify_target(&l);
+    out(&mut env, &r)
+}
+
+#[no_mangle]
+pub extern "system" fn Java_io_github_batatinha_pestana_Native_spotifyEmbed(mut env: JNIEnv, _: JClass, html: JString) -> jstring {
+    let h = get(&mut env, &html);
+    let r = crate::spotify::spotify_embed(&h);
+    out(&mut env, &r)
+}
+
+#[no_mangle]
+pub extern "system" fn Java_io_github_batatinha_pestana_Native_spotifyTrack(mut env: JNIEnv, _: JClass, json: JString) -> jstring {
+    let j = get(&mut env, &json);
+    let r = crate::spotify::spotify_track(&j);
+    out(&mut env, &r)
+}
+
+#[no_mangle]
+pub extern "system" fn Java_io_github_batatinha_pestana_Native_spotifyGid(mut env: JNIEnv, _: JClass, id: JString) -> jstring {
+    let i = get(&mut env, &id);
+    let r = crate::spotify::spotify_gid(&i);
+    out(&mut env, &r)
+}
+
+#[no_mangle]
 pub extern "system" fn Java_io_github_batatinha_pestana_Native_artistPage(
     mut env: JNIEnv,
     _: JClass,
