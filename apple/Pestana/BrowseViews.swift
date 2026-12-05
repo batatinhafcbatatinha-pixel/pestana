@@ -14,6 +14,7 @@ struct SearchView: View {
     var body: some View {
         let recents = model.version >= 0 ? model.store.recents() : []
         List {
+            UpdateNotice().rowBackground(t)
             if query.trimmingCharacters(in: .whitespaces).isEmpty {
                 if recents.isEmpty {
                     EmptyStateView(title: String(localized: "Comece buscando uma música"),

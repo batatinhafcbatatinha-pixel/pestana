@@ -232,6 +232,23 @@ struct Row: View {
     }
 }
 
+/// A small line when a newer version is out, which the user can hide.
+struct UpdateNotice: View {
+    @EnvironmentObject var model: AppModel
+    @Environment(\.reading) private var t
+
+    var body: some View {
+        if let u = model.update, u.version != model.updateHidden {
+            HStack(spacing: 10) {
+                Text("Uma nova versão (\(u.version)) está disponível").font(.footnote).foregroundColor(t.muted)
+                Spacer()
+                Link("Atualizar", destination: u.page).font(.footnote.weight(.semibold)).foregroundColor(t.chord)
+                Button("Esconder") { model.hideUpdate() }.font(.footnote).foregroundColor(t.muted).buttonStyle(.borderless)
+            }
+        }
+    }
+}
+
 /// What is being imported or saved for offline use, with how far it got; nothing when idle.
 struct DownloadBanner: View {
     @EnvironmentObject var model: AppModel
@@ -248,6 +265,9 @@ struct DownloadBanner: View {
                 Text("Salvando cifras para usar offline: \(d.0) de \(d.1)").font(.footnote).foregroundColor(t.muted)
                 ProgressView(value: Double(d.0), total: Double(max(d.1, 1))).tint(t.chord)
             }
+        } else if let until = model.pausedUntil {
+            let at = until.formatted(date: .omitted, time: .shortened)
+            Text("O Cifra Club pausou os downloads até \(at); eles continuam sozinhos.").font(.footnote).foregroundColor(t.muted)
         }
     }
 }
@@ -257,13 +277,29 @@ struct SongRowLink: View {
     var queue: [SongRef] = []
     /// What goes under the title instead of the artist.
     var subtitle: String? = nil
+    /// Its sheet is still on its way: faded, with a download mark.
+    var waiting = false
+    @EnvironmentObject var model: AppModel
+    @Environment(\.reading) private var t
+
+    private var row: some View {
+        HStack(spacing: 14) {
+            SongThumb(song: song)
+            Row(title: song.title, subtitle: subtitle ?? song.artist)
+            if waiting {
+                Image(systemName: "arrow.down.circle").font(.subheadline).foregroundColor(t.muted)
+                    .accessibilityLabel(Text("Esta cifra ainda está sendo baixada"))
+            }
+        }
+        .opacity(waiting ? 0.45 : 1)
+    }
 
     var body: some View {
-        NavigationLink(value: Route.song(song, queue)) {
-            HStack(spacing: 14) {
-                SongThumb(song: song)
-                Row(title: song.title, subtitle: subtitle ?? song.artist)
-            }
+        // A sheet that cannot load now (Cifra Club holding back, nothing saved) says so instead of opening.
+        if waiting && model.unreachable(song) {
+            Button { _ = model.canOpen(song) } label: { row.contentShape(Rectangle()) }.buttonStyle(.plain)
+        } else {
+            NavigationLink(value: Route.song(song, queue)) { row }
         }
     }
 }
