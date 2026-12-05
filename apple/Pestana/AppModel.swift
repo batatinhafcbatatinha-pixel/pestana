@@ -139,6 +139,65 @@ final class AppModel: ObservableObject {
     @Published var toast: String?
     /// Offline download progress (done, total).
     @Published var download: (Int, Int)?
+    /// Bumped each time a download saves a sheet, so lists can show which songs are on the device.
+    @Published var savedVersion = 0
+    /// A profile's playlists being imported: what is being read now, or nil when idle.
+    @Published var importing: String?
+    private var importTask: Task<Void, Never>?
+
+    /// A new playlist with `songs`, each once.
+    @discardableResult
+    func savePlaylist(_ name: String, songs: [SongRef], image: String = "", source: String = "") -> Int64 {
+        let id = store.createPlaylist(name, image: image, source: source)
+        Source.distinctSongs(songs).forEach { store.addToPlaylist(id, $0) }
+        return id
+    }
+
+    /// Imports a profile's playlists one after another, away from the sheet that
+    /// started it: each shows up in the library as soon as it is read, and their
+    /// sheets are downloaded after, in the same order.
+    func importPlaylists(_ lists: [Source.ListRef], source: String, offline: Bool) {
+        guard importTask == nil else { say(String(localized: "Já estou baixando outras cifras")); return }
+        importTask = Task {
+            var all: [SongRef] = []
+            var done = 0
+            for pl in lists {
+                // Spaced out: many pages in a row get the connection refused by the site.
+                if done > 0 { try? await Task.sleep(nanoseconds: Source.bulkGap) }
+                if Source.ccBlocked && Source.isCc(pl.url) { break }
+                let head = String(localized: "Importando \(pl.label) (\(done + 1)/\(lists.count))…")
+                importing = head
+                // A Spotify list's tracks are looked for one by one: say how far it got.
+                let sub = try? await Source.readPlaylistPage(pl.url) { n, total, reading in
+                    self.importing = head + "\n" + (reading ? String(localized: "Lendo a playlist: \(n) de \(total)…")
+                                                             : String(localized: "Procurando as músicas: \(n) de \(total)…"))
+                }
+                if let sub, !sub.songs.isEmpty {
+                    // The profile names the owner; the list's own page may not.
+                    savePlaylist(pl.label, songs: sub.songs, image: sub.image, source: source.isEmpty ? sub.source : source)
+                    all += sub.songs
+                    version += 1
+                }
+                done += 1
+            }
+            importing = nil
+            importTask = nil
+            changed()
+            say(done < lists.count ? Source.siteBusy : String(localized: "Playlist importada"))
+            if offline && !all.isEmpty {
+                var seen = Set<String>()
+                downloadForOffline(all.filter { seen.insert($0.id).inserted })
+            }
+        }
+    }
+
+    /// Once the site lets this connection in again, the quiet download carries on.
+    private func resumeAfterBlock() {
+        Task {
+            try? await Task.sleep(nanoseconds: UInt64(Source.ccBlockedFor * 1_000_000_000) + 1_000_000_000)
+            syncSaved()
+        }
+    }
 
     init() {
         // Pictures in memory only.
@@ -165,16 +224,23 @@ final class AppModel: ObservableObject {
         for s in store.keptSongs() where !s.isLocal && !saveFailed.contains(s.id) && !saving.contains(where: { $0.id == s.id }) && !store.hasSheet(s.url) {
             saving.append(s)
         }
-        guard !saving.isEmpty, savingTask == nil, download == nil else { return }
+        guard !saving.isEmpty, savingTask == nil, download == nil, importTask == nil else { return }
         savingTask = Task {
+            var first = true
             while !saving.isEmpty {
                 let s = saving.removeFirst()
                 if store.hasSheet(s.url) { continue }
+                // One page at a time, spaced out: many in a row get the connection refused by the site.
+                if !first { try? await Task.sleep(nanoseconds: Source.bulkGap) }
+                first = false
+                // Refused for now: the rest waits for the next time the library changes or the app starts.
+                if Source.ccBlocked && Source.isCc(s.url) { saving.removeAll(); resumeAfterBlock(); break }
                 if let sheet = try? await Source.fetchSheet(s.url, songId: s.id, title: s.title, artist: s.artist) {
                     store.saveSheet(sheet)
                     store.updateSongMeta(s.id, title: sheet.title, artist: sheet.artist)
-                } else {
-                    // Not tried again until the app starts again (page gone, no connection).
+                    savedVersion += 1
+                } else if !(Source.ccBlocked && Source.isCc(s.url)) {
+                    // Not tried again until the app starts again (page gone, no connection), unless the site refused it.
                     saveFailed.insert(s.id)
                 }
             }
@@ -230,20 +296,27 @@ final class AppModel: ObservableObject {
         guard download == nil else { say(String(localized: "Já estou baixando outras cifras")); return }
         let todo = songs.filter { !$0.isLocal && !store.hasSheet($0.url) }
         guard !todo.isEmpty else { say(String(localized: "Tudo já está salvo para usar offline")); return }
+        // The visible download takes over from the quiet one: one page at a time.
+        saving.removeAll()
         download = (0, todo.count)
         Task {
             var ok = 0
             for (i, s) in todo.enumerated() {
+                if i > 0 { try? await Task.sleep(nanoseconds: Source.bulkGap) }
+                // The site refuses this connection for now: the rest waits for another time.
+                if Source.ccBlocked && Source.isCc(s.url) { break }
                 if let sheet = try? await Source.fetchSheet(s.url, songId: s.id, title: s.title, artist: s.artist) {
                     store.saveSheet(sheet)
                     store.updateSongMeta(s.id, title: sheet.title, artist: sheet.artist)
+                    savedVersion += 1
                     ok += 1
                 }
                 download = (i + 1, todo.count)
             }
             download = nil
             changed()
-            say(ok == todo.count ? String(localized: "\(ok) cifras salvas para offline") : String(localized: "\(ok) de \(todo.count) cifras salvas"))
+            if Source.ccBlocked { resumeAfterBlock() }
+            say(Source.ccBlocked && ok < todo.count ? Source.siteBusy : ok == todo.count ? String(localized: "\(ok) cifras salvas para offline") : String(localized: "\(ok) de \(todo.count) cifras salvas"))
         }
     }
 

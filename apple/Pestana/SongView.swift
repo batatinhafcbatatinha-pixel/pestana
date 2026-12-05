@@ -123,6 +123,13 @@ struct SongView: View {
     }
 
     private var ownUg: Bool { Source.isUg(shown.url) }
+    /// The artist's Cifra Club address, for the artist page: its own, or its counterpart's on an Ultimate Guitar song.
+    private var ccArtist: String {
+        if shown.isLocal { return "" }
+        if !ownUg { return shown.artistSlug }
+        guard let u = otherURL, let url = URL(string: u) else { return "" }
+        return url.pathComponents.first { $0 != "/" } ?? ""
+    }
 
     /// Only the sites that have the song.
     private var siteChoices: [(String, String)] {
@@ -347,9 +354,10 @@ struct SongView: View {
                 ScrollView {
                     LazyVStack(alignment: .leading, spacing: 0) {
                         // The artist's name opens the artist's page (imports have none).
-                        // Not for Ultimate Guitar songs: the artist page is Cifra Club's.
-                        if !shown.artistSlug.isEmpty && !Source.isUg(shown.url) {
-                            NavigationLink(value: Route.artist(ArtistRef(slug: shown.artistSlug, name: main?.artist.isEmpty == false ? main!.artist : shown.artist))) {
+                        // The artist page is Cifra Club's: an Ultimate Guitar song goes
+                        // there once its Cifra Club counterpart is found.
+                        if !ccArtist.isEmpty {
+                            NavigationLink(value: Route.artist(ArtistRef(slug: ccArtist, name: main?.artist.isEmpty == false ? main!.artist : shown.artist))) {
                                 Text(main?.artist.isEmpty == false ? main!.artist : shown.artist)
                                     .font(.subheadline.weight(.semibold)).foregroundColor(t.chord)
                             }

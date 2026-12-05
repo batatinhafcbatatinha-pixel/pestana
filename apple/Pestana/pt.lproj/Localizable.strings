@@ -260,6 +260,7 @@
 "Busca indisponível (%lld)" = "Busca indisponível (%lld)";
 "A música não tem essa versão." = "A música não tem essa versão.";
 "Não consegui abrir a cifra. Verifique a conexão." = "Não consegui abrir a cifra. Verifique a conexão.";
+"O Cifra Club está recusando pedidos por alguns minutos (muitas páginas seguidas). Tente de novo mais tarde." = "O Cifra Club está a recusar pedidos durante alguns minutos (muitas páginas seguidas). Tente novamente mais tarde.";
 "A página não tem cifra para violão/guitarra." = "A página não tem cifra para violão/guitarra.";
 "Não consegui abrir o link. Verifique a conexão." = "Não consegui abrir o link. Verifique a conexão.";
 "Não achei músicas nem playlists nessa página. A playlist é pública?" = "Não achei músicas nem playlists nessa página. A playlist é pública?";
@@ -296,3 +297,4 @@
 "Desmarcar todas" = "Desmarcar todas";
 "Esse perfil não tem playlists públicas." = "Esse perfil não tem playlists públicas.";
 "Não consegui ler essa playlist do Ultimate Guitar. O link de compartilhamento está ativado?" = "Não consegui ler essa playlist do Ultimate Guitar. O link de compartilhamento está ativado?";
+"Salvando cifras para usar offline: %lld de %lld" = "A guardar cifras para usar offline: %lld de %lld";

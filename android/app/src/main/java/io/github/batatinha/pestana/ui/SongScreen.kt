@@ -174,6 +174,12 @@ fun SongScreen(state: AppState, song: SongRef, queue: List<SongRef>) {
     var otherNote by remember(song.id) { mutableStateOf<String?>(null) }
     var switching by remember(song.id) { mutableStateOf(false) }
     val otherLabel = if (ownUg) Source.CC_LABEL else Source.UG_LABEL
+    // The artist's Cifra Club address, for the artist page: its own, or its counterpart's on an Ultimate Guitar song.
+    val ccArtist = when {
+        song.isLocal -> ""
+        !ownUg -> song.artistSlug
+        else -> otherUrl?.let { android.net.Uri.parse(it).pathSegments.firstOrNull() }.orEmpty()
+    }
 
     /** Looks for the song on the other site once, and keeps the answer with its own sheet when that is saved. */
     suspend fun lookOther(title: String, artist: String) {
@@ -492,9 +498,10 @@ fun SongScreen(state: AppState, song: SongRef, queue: List<SongRef>) {
                         m?.artist?.ifBlank { null } ?: song.artist,
                         onBack = { state.back() },
                         // The artist's name opens the artist's page (imports have none).
-                        // Not for Ultimate Guitar songs: the artist page is Cifra Club's.
-                        onSubtitle = if (song.isLocal || song.artistSlug.isBlank() || Source.isUg(song.url)) null else {
-                            { state.go(Screen.Artist(ArtistRef(song.artistSlug, m?.artist?.ifBlank { null } ?: song.artist))) }
+                        // The artist page is Cifra Club's: an Ultimate Guitar song goes
+                        // there once its Cifra Club counterpart is found.
+                        onSubtitle = ccArtist.takeIf { it.isNotBlank() }?.let { slug ->
+                            { state.go(Screen.Artist(ArtistRef(slug, m?.artist?.ifBlank { null } ?: song.artist))) }
                         },
                     ) {
                         FavButton(fav) {

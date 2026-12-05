@@ -94,6 +94,7 @@ fun LibraryScreen(state: AppState) {
         ) {
             LIB_TABS.forEachIndexed { i, s -> Pill(stringResource(s), tab == i) { tab = i; picked = emptySet(); editing = false } }
         }
+        DownloadBanner(state)
         Spacer(Modifier.height(4.dp))
         LazyColumn(Modifier.fillMaxSize(), contentPadding = ListPadding) {
             when (tab) {
@@ -310,6 +311,12 @@ fun PlaylistScreen(state: AppState, id: Long, initialName: String) {
         } else if (songs.isNotEmpty()) {
             order.bar()
         }
+        DownloadBanner(state)
+        // While sheets are being saved, the songs not on the phone yet are faded; they open all the same.
+        val downloading = state.download != null
+        val waiting = remember(downloading, state.savedVersion, songs) {
+            if (!downloading) emptySet() else songs.filter { !it.isLocal && !state.db.hasSheet(it.url) }.map { it.id }.toSet()
+        }
         LazyColumn(Modifier.fillMaxSize(), contentPadding = ListPadding) {
             if (!editing && picked.isEmpty()) item {
                 if (info != null && (info.image.isNotBlank() || info.artists.isNotEmpty())) {
@@ -349,6 +356,7 @@ fun PlaylistScreen(state: AppState, id: Long, initialName: String) {
                         leading = { if (on) Monogram(s.title, Ic.Check, round = false) else SongThumb(s) },
                         selected = on,
                         onLongClick = { togglePick(s.id) },
+                        dim = s.id in waiting,
                     ) {
                         // While picking, a tap picks too.
                         if (picked.isEmpty()) state.go(Screen.Song(s, shown)) else togglePick(s.id)

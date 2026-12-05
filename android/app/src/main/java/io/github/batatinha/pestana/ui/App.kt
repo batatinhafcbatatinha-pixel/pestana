@@ -168,7 +168,8 @@ fun TopBar(
             Text(title, style = MaterialTheme.typography.titleMedium, maxLines = 1, overflow = TextOverflow.Ellipsis, color = t.text)
             if (!subtitle.isNullOrBlank()) {
                 Text(
-                    subtitle, fontSize = 13.sp, color = t.muted, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                    // A link (the artist's page) reads in the chord colour, as on the iPhone.
+                    subtitle, fontSize = 13.sp, color = if (onSubtitle != null) t.chord else t.muted, maxLines = 1, overflow = TextOverflow.Ellipsis,
                     modifier = if (onSubtitle != null) Modifier.clickable(onClick = onSubtitle) else Modifier,
                 )
             }
@@ -268,11 +269,14 @@ fun ListRow(
     trailing: @Composable (() -> Unit)? = null,
     selected: Boolean = false,
     onLongClick: (() -> Unit)? = null,
+    /** Shown faded: a song whose sheet is still on its way (it opens all the same). */
+    dim: Boolean = false,
     onClick: () -> Unit,
 ) {
     val t = LocalReading.current
     Row(
         Modifier.fillMaxWidth().background(if (selected) t.surface else t.bg.copy(alpha = 0f))
+            .alpha(if (dim) 0.45f else 1f)
             .combinedClickable(onClick = onClick, onLongClick = onLongClick).padding(horizontal = 20.dp, vertical = 10.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
@@ -287,6 +291,53 @@ fun ListRow(
             }
         }
         if (trailing != null) trailing()
+    }
+}
+
+/** A small line when a newer version is out: update now, or close it for good (Settings still offers it). */
+@Composable
+fun UpdateNotice(state: AppState) {
+    val t = LocalReading.current
+    val u = state.update ?: return
+    if (u.version == state.updateHidden) return
+    Row(
+        Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 6.dp).clip(RoundedCornerShape(12.dp)).background(t.surface)
+            .padding(start = 14.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        val p = state.updateProgress
+        Text(
+            if (p != null) stringResource(R.string.update_downloading, (p * 100).toInt()) else stringResource(R.string.update_available, u.version),
+            color = t.text, fontSize = 13.sp, modifier = Modifier.weight(1f),
+        )
+        androidx.compose.material3.TextButton(onClick = { state.installUpdate() }, enabled = p == null) {
+            Text(stringResource(R.string.update_action), color = t.chord, fontSize = 13.sp)
+        }
+        IconButton(onClick = { state.hideUpdate() }) { Icon(Ic.Close, stringResource(R.string.update_hide), Modifier.size(18.dp), tint = t.muted) }
+    }
+}
+
+/** What is being imported or saved for offline use, with how far it got; nothing when idle. */
+@Composable
+fun DownloadBanner(state: AppState) {
+    val t = LocalReading.current
+    val importing = state.importing
+    val download = state.download
+    if (importing == null && download == null) return
+    Column(Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 6.dp)) {
+        Text(
+            importing ?: stringResource(R.string.downloading_sheets, download!!.first, download.second),
+            color = t.muted, fontSize = 13.sp,
+        )
+        Spacer(Modifier.height(4.dp))
+        if (importing == null && download != null && download.second > 0) {
+            androidx.compose.material3.LinearProgressIndicator(
+                progress = { download.first.toFloat() / download.second },
+                modifier = Modifier.fillMaxWidth(), color = t.chord, trackColor = t.surface,
+            )
+        } else {
+            androidx.compose.material3.LinearProgressIndicator(Modifier.fillMaxWidth(), color = t.chord, trackColor = t.surface)
+        }
     }
 }
 

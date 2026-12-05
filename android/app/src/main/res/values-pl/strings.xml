@@ -259,6 +259,7 @@
     <string name="toast_cache_cleared">Wyczyszczono pamięć podręczną</string>
     <string name="toast_history_cleared">Wyczyszczono historię</string>
     <string name="toast_already_downloading">Już pobieram inne akordy</string>
+    <string name="downloading_sheets">Zapisywanie akordów offline: %1$d z %2$d</string>
     <string name="toast_all_offline">Wszystko jest już zapisane offline</string>
 
     <!-- Reading themes and colours -->
@@ -286,6 +287,7 @@
     <string name="error_ug_search_unavailable">Wyszukiwanie Ultimate Guitar niedostępne (%1$d)</string>
     <string name="error_no_such_version">Ten utwór nie ma takiej wersji.</string>
     <string name="error_open_sheet">Nie udało się otworzyć akordów. Sprawdź połączenie.</string>
+    <string name="error_site_busy">Cifra Club odrzuca żądania przez kilka minut (zbyt wiele stron naraz). Spróbuj ponownie później.</string>
     <string name="error_no_sheet_on_page">Na stronie nie ma akordów na gitarę.</string>
     <string name="select_all">Zaznacz wszystkie</string>
     <string name="select_none">Odznacz wszystkie</string>
@@ -412,4 +414,15 @@
     <string name="pinned">Przypięta</string>
     <string name="choose_cover">Wybierz okładkę</string>
     <string name="remove_cover">Usuń okładkę</string>
+    <string name="updates">Aktualizacje</string>
+    <string name="check_updates">Sprawdź aktualizacje</string>
+    <string name="update_to">Zaktualizuj do %1$s</string>
+    <string name="update_available">Dostępna jest nowa wersja (%1$s)</string>
+    <string name="update_action">Aktualizuj</string>
+    <string name="update_hide">Ukryj</string>
+    <string name="update_none">Masz już najnowszą wersję (%1$s)</string>
+    <string name="installed_version">Zainstalowana wersja: %1$s</string>
+    <string name="update_downloading">Pobieranie aktualizacji… %1$d%%</string>
+    <string name="update_allow_install">Pozwól aplikacji Pestana instalować aktualizacje, a potem ponownie dotknij Aktualizuj</string>
+    <string name="update_failed">Nie udało się zaktualizować: %1$s</string>
 </resources>

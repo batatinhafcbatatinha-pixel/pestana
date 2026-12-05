@@ -25,6 +25,7 @@ struct LibraryView: View {
                     ForEach(tabs.indices, id: \.self) { i in Pill(text: tabs[i], selected: tab == i) { tab = i } }
                 }
             }.rowBackground(t)
+            DownloadBanner().rowBackground(t)
             switch tab {
             case 0:
                 let lists = model.store.playlists()
@@ -242,7 +243,11 @@ struct PlaylistView: View {
         let shown = order.shown(songs)
         // Songs are moved up and down on the list as it was put together.
         let untouched = order.untouched(songs)
+        // While sheets are being saved, the songs not on the device yet are faded; they open all the same.
+        let _ = model.savedVersion
+        let waiting: Set<String> = model.download == nil ? [] : Set(songs.filter { !$0.isLocal && !model.store.hasSheet($0.url) }.map(\.id))
         return List {
+            DownloadBanner().rowBackground(t)
             if let p = model.store.playlist(id), !p.image.isEmpty || !p.artists.isEmpty {
                 PlaylistCover(playlist: p, size: 180)
                     .frame(maxWidth: .infinity)
@@ -281,6 +286,7 @@ struct PlaylistView: View {
                     .rowBackground(t)
                 } else {
                     SongRowLink(song: s, queue: shown, subtitle: order.subtitle(s))
+                        .opacity(waiting.contains(s.id) ? 0.45 : 1)
                         .contextMenu {
                             Button { picked = [s.id]; selecting = true } label: { Label("Selecionar", systemImage: "checkmark.circle") }
                         }
@@ -679,36 +685,16 @@ struct ImportPlaylistView: View {
 
     private func importAll() {
         guard let p = page else { return }
-        busy = true
-        Task {
-            var all: [SongRef] = []
-            if !p.songs.isEmpty {
-                let id = model.store.createPlaylist(name.isEmpty ? String(localized: "Playlist importada") : name, image: p.image, source: p.source)
-                p.songs.forEach { model.store.addToPlaylist(id, $0) }
-                all = p.songs
-            } else {
-                let chosen = p.playlists.filter { picked.contains($0.url) }
-                for (i, pl) in chosen.enumerated() {
-                    let head = String(localized: "Importando \(pl.label) (\(i + 1)/\(chosen.count))…")
-                    status = head
-                    // A Spotify list's tracks are looked for one by one: say how far it got.
-                    let sub = try? await Source.readPlaylistPage(pl.url) { done, total, reading in
-                        status = head + "\n" + (reading ? String(localized: "Lendo a playlist: \(done) de \(total)…")
-                                                        : String(localized: "Procurando as músicas: \(done) de \(total)…"))
-                    }
-                    if let sub, !sub.songs.isEmpty {
-                        // The profile names the owner; the list's own page may not.
-                        let id = model.store.createPlaylist(pl.label, image: sub.image, source: p.source.isEmpty ? sub.source : p.source)
-                        sub.songs.forEach { model.store.addToPlaylist(id, $0) }
-                        all += sub.songs
-                    }
-                }
-            }
+        if !p.songs.isEmpty {
+            let all = Source.distinctSongs(p.songs)
+            model.savePlaylist(name.isEmpty ? String(localized: "Playlist importada") : name, songs: all, image: p.image, source: p.source)
             model.changed()
             model.say(String(localized: "Playlist importada"))
-            if offline && !all.isEmpty { model.downloadForOffline(all) }
-            busy = false
-            dismiss()
+            if offline { model.downloadForOffline(all) }
+        } else {
+            // Read in the background: each list shows up in the library as it is read.
+            model.importPlaylists(p.playlists.filter { picked.contains($0.url) }, source: p.source, offline: offline)
         }
+        dismiss()
     }
 }

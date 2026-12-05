@@ -259,6 +259,7 @@
     <string name="toast_cache_cleared">Cache apagado</string>
     <string name="toast_history_cleared">Histórico limpo</string>
     <string name="toast_already_downloading">Já estou baixando outras cifras</string>
+    <string name="downloading_sheets">Salvando cifras para usar offline: %1$d de %2$d</string>
     <string name="toast_all_offline">Tudo já está salvo para usar offline</string>
 
     <!-- Reading themes and colours -->
@@ -286,6 +287,7 @@
     <string name="error_ug_search_unavailable">Busca do Ultimate Guitar indisponível (%1$d)</string>
     <string name="error_no_such_version">A música não tem essa versão.</string>
     <string name="error_open_sheet">Não consegui abrir a cifra. Verifique a conexão.</string>
+    <string name="error_site_busy">O Cifra Club está recusando pedidos por alguns minutos (muitas páginas seguidas). Tente de novo mais tarde.</string>
     <string name="error_no_sheet_on_page">A página não tem cifra para violão/guitarra.</string>
     <string name="select_all">Selecionar todas</string>
     <string name="select_none">Desmarcar todas</string>
@@ -394,4 +396,15 @@
     <string name="pinned">Fixada</string>
     <string name="choose_cover">Escolher capa</string>
     <string name="remove_cover">Remover capa</string>
+    <string name="updates">Atualizações</string>
+    <string name="check_updates">Procurar atualizações</string>
+    <string name="update_to">Atualizar para %1$s</string>
+    <string name="update_available">Uma nova versão (%1$s) está disponível</string>
+    <string name="update_action">Atualizar</string>
+    <string name="update_hide">Esconder</string>
+    <string name="update_none">Você já tem a versão mais nova (%1$s)</string>
+    <string name="installed_version">Versão instalada: %1$s</string>
+    <string name="update_downloading">Baixando a atualização… %1$d%%</string>
+    <string name="update_allow_install">Permita que o Pestana instale atualizações e toque em Atualizar de novo</string>
+    <string name="update_failed">Não consegui atualizar: %1$s</string>
 </resources>

@@ -53,6 +53,13 @@ final class Store {
             exec("UPDATE sheets SET fetched = 0 WHERE url NOT LIKE 'local:%'")
             exec("PRAGMA user_version = 1")
         }
+        // Song names kept with the site's "(Cifra verificada)" badge, which is not part of them.
+        if (query("PRAGMA user_version") { $0.int(0) }.first ?? 0) < 2 {
+            for table in ["playlist_items", "recents", "favs", "sheets", "album_songs"] {
+                exec("UPDATE \(table) SET title = RTRIM(SUBSTR(title, 1, LENGTH(title) - 18)) WHERE title LIKE '% (Cifra verificada)'")
+            }
+            exec("PRAGMA user_version = 2")
+        }
     }
 
     deinit { sqlite3_close(db) }

@@ -459,8 +459,10 @@ pub fn extract(html: &str, page_url: &str) -> String {
         }
     }
 
+    // The heading carries the site's "(Cifra verificada)" badge on checked sheets.
+    let title = without_badge(&title);
     let mut j = Json::object();
-    j.key("title").string(&title);
+    j.key("title").string(title);
     j.key("artist").string(&artist);
     j.key("key").string(&key);
     j.key("capo").int(capo);
@@ -608,7 +610,7 @@ pub fn playlist_links(html: &str, page_url: &str) -> String {
         let (name, artist) = label.rsplit_once(" - ").unwrap_or((label, ""));
         j.begin_object();
         j.key("id").string(id);
-        j.key("label").string(name.trim());
+        j.key("label").string(without_badge(name));
         j.key("artist").string(artist.trim());
         j.end_object();
     }
@@ -623,6 +625,18 @@ pub fn playlist_links(html: &str, page_url: &str) -> String {
     }
     j.end_array();
     j.finish()
+}
+
+/// A song's name without the badge lists add to it: "Exagerado (Cifra verificada)"
+/// is the site's mark for a sheet its team checked, not part of the name.
+fn without_badge(name: &str) -> &str {
+    let name = name.trim();
+    // ASCII only: the same byte offsets as the name.
+    let low = name.to_ascii_lowercase();
+    match low.rfind("(cifra verificada)") {
+        Some(at) if low[at..].trim_end() == "(cifra verificada)" && at > 0 => name[..at].trim_end(),
+        _ => name,
+    }
 }
 
 /// What the site calls the version a page such as ".../song/sjgsmzp.html"
@@ -804,6 +818,17 @@ mod tests {
         assert!(!j.contains("estilos") && !j.contains("evil"), "{j}");
         assert!(j.contains(r#""url":"https://www.site.com/musico/123/playlists/456/""#), "{j}");
         assert!(j.contains(r#""title":"Ensaio""#), "{j}");
+    }
+
+    #[test]
+    fn verified_badge_is_not_part_of_the_name() {
+        assert_eq!(without_badge("Exagerado (Cifra verificada)"), "Exagerado");
+        assert_eq!(without_badge("Será (cifra verificada) "), "Será");
+        assert_eq!(without_badge("(Cifra verificada)"), "(Cifra verificada)");
+        assert_eq!(without_badge("Tempo Perdido"), "Tempo Perdido");
+        let html = r#"<a href="/cazuza/exagerado/">Exagerado (Cifra verificada) - Cazuza</a>"#;
+        let j = playlist_links(html, "https://www.site.com/@1/repertorio/2/");
+        assert!(j.contains(r#""label":"Exagerado","artist":"Cazuza""#), "{j}");
     }
 
     // A list page as the site draws it now, and the page it sends before

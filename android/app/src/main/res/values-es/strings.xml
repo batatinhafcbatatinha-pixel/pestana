@@ -259,6 +259,7 @@
     <string name="toast_cache_cleared">Caché borrada</string>
     <string name="toast_history_cleared">Historial borrado</string>
     <string name="toast_already_downloading">Ya estoy descargando otros acordes</string>
+    <string name="downloading_sheets">Guardando acordes para usar sin conexión: %1$d de %2$d</string>
     <string name="toast_all_offline">Todo ya está guardado para usar sin conexión</string>
 
     <!-- Reading themes and colours -->
@@ -286,6 +287,7 @@
     <string name="error_ug_search_unavailable">Búsqueda de Ultimate Guitar no disponible (%1$d)</string>
     <string name="error_no_such_version">La canción no tiene esa versión.</string>
     <string name="error_open_sheet">No pude abrir los acordes. Comprueba la conexión.</string>
+    <string name="error_site_busy">Cifra Club está rechazando pedidos durante unos minutos (demasiadas páginas seguidas). Inténtalo más tarde.</string>
     <string name="error_no_sheet_on_page">La página no tiene acordes para guitarra.</string>
     <string name="select_all">Seleccionar todas</string>
     <string name="select_none">Desmarcar todas</string>
@@ -394,4 +396,15 @@
     <string name="pinned">Fijada</string>
     <string name="choose_cover">Elegir portada</string>
     <string name="remove_cover">Quitar portada</string>
+    <string name="updates">Actualizaciones</string>
+    <string name="check_updates">Buscar actualizaciones</string>
+    <string name="update_to">Actualizar a %1$s</string>
+    <string name="update_available">Hay una nueva versión (%1$s) disponible</string>
+    <string name="update_action">Actualizar</string>
+    <string name="update_hide">Ocultar</string>
+    <string name="update_none">Ya tienes la versión más nueva (%1$s)</string>
+    <string name="installed_version">Versión instalada: %1$s</string>
+    <string name="update_downloading">Descargando la actualización… %1$d%%</string>
+    <string name="update_allow_install">Permite que Pestana instale actualizaciones y toca Actualizar otra vez</string>
+    <string name="update_failed">No pude actualizar: %1$s</string>
 </resources>

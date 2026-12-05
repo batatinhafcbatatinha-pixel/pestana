@@ -270,6 +270,7 @@
     <string name="toast_cache_cleared">Cache cleared</string>
     <string name="toast_history_cleared">History cleared</string>
     <string name="toast_already_downloading">Already downloading other sheets</string>
+    <string name="downloading_sheets">Saving sheets for offline use: %1$d of %2$d</string>
     <string name="toast_all_offline">Everything is already saved for offline use</string>
 
     <!-- Reading themes and colours -->
@@ -297,6 +298,7 @@
     <string name="error_ug_search_unavailable">Ultimate Guitar search unavailable (%1$d)</string>
     <string name="error_no_such_version">The song doesn\'t have this version.</string>
     <string name="error_open_sheet">Couldn\'t open the sheet. Check your connection.</string>
+    <string name="error_site_busy">Cifra Club is refusing requests for a few minutes (too many pages in a row). Try again later.</string>
     <string name="error_no_sheet_on_page">The page has no guitar chord sheet.</string>
     <string name="select_all">Select all</string>
     <string name="select_none">Select none</string>
@@ -389,4 +391,15 @@
     <string name="pinned">Pinned</string>
     <string name="choose_cover">Choose cover</string>
     <string name="remove_cover">Remove cover</string>
+    <string name="updates">Updates</string>
+    <string name="check_updates">Check for updates</string>
+    <string name="update_to">Update to %1$s</string>
+    <string name="update_available">A new version (%1$s) is available</string>
+    <string name="update_action">Update</string>
+    <string name="update_hide">Hide</string>
+    <string name="update_none">You have the latest version (%1$s)</string>
+    <string name="installed_version">Installed version: %1$s</string>
+    <string name="update_downloading">Downloading the update… %1$d%%</string>
+    <string name="update_allow_install">Allow Pestana to install updates, then tap Update again</string>
+    <string name="update_failed">Couldn\'t update: %1$s</string>
 </resources>

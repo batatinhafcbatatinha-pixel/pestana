@@ -260,6 +260,7 @@
 "Busca indisponível (%lld)" = "Ricerca non disponibile (%lld)";
 "A música não tem essa versão." = "Il brano non ha questa versione.";
 "Não consegui abrir a cifra. Verifique a conexão." = "Impossibile aprire gli accordi. Controlla la connessione.";
+"O Cifra Club está recusando pedidos por alguns minutos (muitas páginas seguidas). Tente de novo mais tarde." = "Cifra Club rifiuta le richieste per qualche minuto (troppe pagine di fila). Riprova più tardi.";
 "A página não tem cifra para violão/guitarra." = "La pagina non ha accordi per chitarra.";
 "Não consegui abrir o link. Verifique a conexão." = "Impossibile aprire il link. Controlla la connessione.";
 "Não achei músicas nem playlists nessa página. A playlist é pública?" = "Nessun brano o playlist in quella pagina. La playlist è pubblica?";
@@ -296,3 +297,4 @@
 "Desmarcar todas" = "Deseleziona tutte";
 "Esse perfil não tem playlists públicas." = "Questo profilo non ha playlist pubbliche.";
 "Não consegui ler essa playlist do Ultimate Guitar. O link de compartilhamento está ativado?" = "Non riesco a leggere questa playlist di Ultimate Guitar. Il link di condivisione è attivo?";
+"Salvando cifras para usar offline: %lld de %lld" = "Salvataggio degli accordi offline: %lld di %lld";

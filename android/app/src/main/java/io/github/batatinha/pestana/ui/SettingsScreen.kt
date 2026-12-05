@@ -114,6 +114,18 @@ fun SettingsScreen(state: AppState) {
                 state.db.clearCache(); cached = 0; state.toast = ctx.getString(R.string.toast_cache_cleared)
             }
             ListRow(stringResource(R.string.clear_history), stringResource(R.string.clear_history_sub)) { state.db.clearRecents(); state.changed(); state.toast = ctx.getString(R.string.toast_history_cleared) }
+            SectionTitle(stringResource(R.string.updates))
+            val u = state.update
+            val p = state.updateProgress
+            ListRow(
+                if (u != null) stringResource(R.string.update_to, u.version) else stringResource(R.string.check_updates),
+                when {
+                    p != null -> stringResource(R.string.update_downloading, (p * 100).toInt())
+                    // The small line under the button: there is a new version.
+                    u != null -> stringResource(R.string.update_available, u.version)
+                    else -> stringResource(R.string.installed_version, io.github.batatinha.pestana.Updates.installedVersion(ctx))
+                },
+            ) { if (u != null) state.installUpdate() else state.checkUpdate(manual = true) }
             SectionTitle(stringResource(R.string.about))
             Text(
                 stringResource(R.string.about_body),

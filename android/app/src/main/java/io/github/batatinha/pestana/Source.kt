@@ -39,7 +39,47 @@ object Source {
     private fun userAgent(ctx: Context): String =
         ua ?: runCatching { WebSettings.getDefaultUserAgent(ctx) }.getOrDefault("Mozilla/5.0 (Linux; Android)").also { ua = it }
 
+    // Cifra Club sits behind a bot wall that refuses a plain HTTP client (403)
+    // and, after many pages in a short time, refuses every page from the
+    // connection for a while, even in a browser ("Access Denied").
+    /** A plain request to Cifra Club was refused: its pages go straight to the WebView from then on. */
+    @Volatile private var ccPlainRefused = false
+    /** Until when (wall clock, kept across launches) Cifra Club refuses every page: it is not asked for any until then. */
+    @Volatile private var ccBlockedUntil = 0L
+    private const val CC_BLOCK_PAUSE = 10 * 60_000L
+
+    /** Pause between the pages of a download of many (a playlist offline, a profile's playlists). */
+    const val BULK_GAP_MS = 6_000L
+
+    /** Cifra Club refuses this connection for now. */
+    val ccBlocked get() = System.currentTimeMillis() < ccBlockedUntil
+    /** How long Cifra Club still refuses this connection, in ms. */
+    val ccBlockedMs get() = (ccBlockedUntil - System.currentTimeMillis()).coerceAtLeast(0)
+    private var blockPrefs: android.content.SharedPreferences? = null
+
+    /** The refusal noted on an earlier launch still holds: a relaunch does not ask again before it ends. */
+    fun restoreBlock(ctx: Context) {
+        blockPrefs = ctx.getSharedPreferences("net", Context.MODE_PRIVATE).also { ccBlockedUntil = it.getLong("ccBlockedUntil", 0L) }
+    }
+    private var ccTimeouts = 0
+
+    /** A page of the site that never finished: two in a row are taken for the site holding the connection back. */
+    internal fun noteCcTimeout(timedOut: Boolean) {
+        ccTimeouts = if (timedOut) ccTimeouts + 1 else 0
+        if (ccTimeouts >= 2) { ccTimeouts = 0; noteCcBlocked() }
+    }
+
+    internal fun noteCcBlocked() {
+        ccBlockedUntil = System.currentTimeMillis() + CC_BLOCK_PAUSE
+        blockPrefs?.edit()?.putLong("ccBlockedUntil", ccBlockedUntil)?.apply()
+        android.util.Log.d("PestanaNet", "Cifra Club refused: paused for ${CC_BLOCK_PAUSE / 60_000} min")
+    }
+    fun isCc(url: String) = runCatching { URL(url).host.endsWith("cifraclub.com.br") }.getOrDefault(false)
+
     private fun get(ctx: Context, url: String, timeout: Int = 12000, agent: String? = null): Pair<Int, String> {
+        // Not asked again what it refused: no request at all.
+        if ((ccPlainRefused || ccBlocked) && isCc(url)) return 403 to ""
+        android.util.Log.d("PestanaNet", "GET $url")
         val c = URL(url).openConnection() as HttpURLConnection
         try {
             c.connectTimeout = timeout
@@ -49,6 +89,8 @@ object Source {
             c.setRequestProperty("Accept-Language", "pt-BR,pt;q=0.9,en;q=0.6")
             c.setRequestProperty("Accept-Encoding", "gzip")
             val code = c.responseCode
+            android.util.Log.d("PestanaNet", "  -> $code")
+            if (code == 403 && isCc(url)) ccPlainRefused = true
             val stream = (if (code >= 400) c.errorStream else c.inputStream) ?: return code to ""
             val input = if (c.contentEncoding == "gzip") GZIPInputStream(stream) else stream
             return code to input.bufferedReader(Charsets.UTF_8).use { it.readText() }
@@ -303,6 +345,7 @@ object Source {
      */
     suspend fun fetchSheet(ctx: Context, url: String, songId: String, title: String, artist: String, version: Boolean = false): Sheet {
         if (version && url in missingVersions) error(ctx.getString(R.string.error_no_such_version))
+        if (ccBlocked && isCc(url)) error(ctx.getString(R.string.error_site_busy))
         val html = withContext(Dispatchers.IO) {
             withTimeoutOrNull(15_000) { runCatching { kotlinx.coroutines.runInterruptible { get(ctx, url) } }.getOrNull() }?.takeIf { (code, body) -> code == 200 && hasSheet(body) }?.second
         } ?: WebFetcher.fetch(ctx, url, WebFetcher.Wait.CHORDS) ?: error(ctx.getString(R.string.error_open_sheet))
@@ -458,6 +501,7 @@ object Source {
     private suspend fun spotifyJson(ctx: Context, url: String, token: String): JSONObject = withContext(Dispatchers.IO) {
         val (code, body) = kotlinx.coroutines.withTimeout(30_000) {
             kotlinx.coroutines.runInterruptible {
+                android.util.Log.d("PestanaNet", "SPOT $url")
                 val c = URL(url).openConnection() as HttpURLConnection
                 try {
                     c.connectTimeout = 15000; c.readTimeout = 30000
@@ -545,6 +589,7 @@ object Source {
         if (spotify.startsWith("user/")) return readSpotifyProfile(ctx, spotify.removePrefix("user/"))
         if (spotify.isNotEmpty()) return readSpotify(ctx, url, onProgress)
         if (isUgPlaylist(url)) return readUgPlaylist(ctx, url)
+        if (ccBlocked && isCc(url)) error(ctx.getString(R.string.error_site_busy))
         fun parse(html: String): PlaylistPage {
             val o = JSONObject(Native.playlistLinks(html, url))
             val ss = o.getJSONArray("songs")
@@ -639,6 +684,13 @@ object Source {
     /** A name compared loosely: no accents, case, punctuation or spaces ("Legião Urbana" = "legiaourbana"). */
     fun loose(s: String): String =
         java.text.Normalizer.normalize(s.lowercase(), java.text.Normalizer.Form.NFD).filter { it.isLetterOrDigit() }
+
+    /**
+     * Each song once: the same address, or the same name by the same artist
+     * (a list can hold one song twice, under two addresses).
+     */
+    fun distinctSongs(songs: List<SongRef>): List<SongRef> =
+        songs.distinctBy { it.id }.distinctBy { loose(it.title) + "\u0000" + loose(it.artist).ifEmpty { it.id } }
 
     /** Songs looked for on the other site and not found there, on this run. */
     private val notOnOther = HashSet<String>()
@@ -761,12 +813,19 @@ object Source {
 internal object WebFetcher {
     enum class Wait { CHORDS, LINKS }
 
+    /** Answers "denied" on the bot wall's refusal page, else what follows it does. */
+    private const val DENIED = "document.title.indexOf('Access Denied')==0?'denied':"
+
     private val allowedHosts = listOf("cifraclub", "sscdn", "cloudflare", "akamai", "gstatic", "googleapis", "ultimate-guitar", "ugstatic")
 
     @SuppressLint("SetJavaScriptEnabled")
     suspend fun fetch(ctx: Context, url: String, wait: Wait, timeoutMs: Long = 25_000): String? = withContext(Dispatchers.Main) {
-        withTimeoutOrNull(timeoutMs) {
-            suspendCancellableCoroutine { cont ->
+        val cc = Source.isCc(url)
+        if (cc && Source.ccBlocked) return@withContext null
+        android.util.Log.d("PestanaNet", "WEBVIEW $url")
+        // A list around the answer: null from here is the page never settling.
+        val got = withTimeoutOrNull(timeoutMs) {
+            listOf(suspendCancellableCoroutine<String?> { cont ->
                 val handler = Handler(Looper.getMainLooper())
                 val wv = WebView(ctx.applicationContext)
                 var done = false
@@ -798,15 +857,24 @@ internal object WebFetcher {
                 val poll = object : Runnable {
                     override fun run() {
                         if (done) return
-                        val js = when (wait) {
-                            Wait.CHORDS -> "(function(){var h=document.documentElement.outerHTML;return (document.querySelector('pre')||h.indexOf('wiki_tab')>=0)?h:null})()"
+                        // The bot wall's refusal ("Access Denied") never turns into the page: stop
+                        // now, and leave the site alone for a while.
+                        val js = DENIED + when (wait) {
+                            // "done" once the page has finished loading without chords (a song taken down by the site).
+                            Wait.CHORDS -> "(function(){var h=document.documentElement.outerHTML;return (document.querySelector('pre')||h.indexOf('wiki_tab')>=0)?h:(document.readyState=='complete'?'done':null)})()"
                             // Lists render late, after the page says it is complete: wait
                             // until the number of links has stopped changing for a while.
                             Wait.LINKS -> "(function(){return document.readyState=='complete'?String(document.querySelectorAll('a[href]').length):null})()"
                         }
                         wv.evaluateJavascript(js) { v ->
-                            if (v == null || v == "null") {
+                            if (v == "\"denied\"") {
+                                if (cc) Source.noteCcBlocked()
+                                finish(null)
+                            } else if (v == null || v == "null") {
                                 handler.postDelayed(this, 600)
+                            } else if (v == "\"done\"") {
+                                // Loaded, and still no chords a few seconds later: there are none.
+                                if (++steady >= 5) finish(null) else handler.postDelayed(this, 600)
                             } else if (wait == Wait.CHORDS) {
                                 finish(runCatching { JSONArray("[$v]").getString(0) }.getOrNull())
                             } else {
@@ -824,10 +892,15 @@ internal object WebFetcher {
                         }
                     }
                 }
-                cont.invokeOnCancellation { handler.post { finish(null) } }
+                cont.invokeOnCancellation { handler.post {
+                    if (!done) wv.evaluateJavascript("document.title+' | '+location.href+' | '+(document.body?document.body.innerText.slice(0,300):'')") { v -> android.util.Log.d("PestanaNet", "TIMEOUT $v") }
+                    handler.postDelayed({ finish(null) }, 300)
+                } }
                 wv.loadUrl(url)
                 handler.postDelayed(poll, 800)
-            }
+            })
         }
+        if (cc && wait == Wait.CHORDS) Source.noteCcTimeout(got == null)
+        got?.first()
     }
 }

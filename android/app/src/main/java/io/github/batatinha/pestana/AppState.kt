@@ -10,7 +10,9 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 sealed interface Screen {
     data object Home : Screen
@@ -34,6 +36,57 @@ class AppState(context: Context) {
 
     init {
         Images.init(db)
+        Source.restoreBlock(app)
+    }
+
+    /** A newer release on GitHub, once looked up; null when there is none (or not known yet). */
+    var update by mutableStateOf<Updates.Release?>(null)
+        private set
+    /** How far the update's download got (0..1), while it downloads. */
+    var updateProgress by mutableStateOf<Float?>(null)
+        private set
+    private val updatePrefs = app.getSharedPreferences("updates", Context.MODE_PRIVATE)
+    /** The version whose notice the user closed: it is not shown again (Settings still offers it). */
+    var updateHidden by mutableStateOf(updatePrefs.getString("hidden", "") ?: "")
+        private set
+
+    /** Asks GitHub for a newer release: quietly at launch, with an answer when asked from Settings. */
+    fun checkUpdate(manual: Boolean) {
+        scope.launch {
+            val r = withContext(Dispatchers.IO) { runCatching { Updates.latest(app) } }
+            r.onSuccess { update = it }
+            if (manual) toast = r.fold(
+                { if (it == null) app.getString(R.string.update_none, Updates.installedVersion(app)) else null },
+                { app.getString(R.string.update_failed, it.message ?: "") },
+            )
+        }
+    }
+
+    fun hideUpdate() {
+        val v = update?.version ?: return
+        updatePrefs.edit().putString("hidden", v).apply()
+        updateHidden = v
+    }
+
+    /** Downloads the newer release's APK, checks it and hands it to Android, which asks the user. */
+    fun installUpdate() {
+        val r = update ?: return
+        if (updateProgress != null) return
+        if (!Updates.canInstall(app)) {
+            toast = app.getString(R.string.update_allow_install)
+            app.startActivity(Updates.installPermissionIntent(app))
+            return
+        }
+        scope.launch {
+            updateProgress = 0f
+            runCatching {
+                withContext(Dispatchers.IO) {
+                    val apk = Updates.download(app, r) { p -> updateProgress = p }
+                    Updates.install(app, apk)
+                }
+            }.onFailure { toast = app.getString(R.string.update_failed, it.message ?: "") }
+            updateProgress = null
+        }
     }
 
     val stack = mutableStateListOf<Screen>(Screen.Home)
@@ -48,10 +101,81 @@ class AppState(context: Context) {
     /** App-wide scope for work that outlives a screen (offline downloads). */
     val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
 
+    // The update lookup needs `scope`, so it starts here, once that exists.
+    init {
+        checkUpdate(manual = false)
+    }
+
     /** Offline download progress: done / total, or null when idle. */
     var download by mutableStateOf<Pair<Int, Int>?>(null)
         private set
     private var downloadJob: Job? = null
+
+    /** Bumped each time a download saves a sheet, so lists can show which songs are on the phone. */
+    var savedVersion by mutableIntStateOf(0)
+        private set
+
+    /** A profile's playlists being imported: what is being read now, or null when idle. */
+    var importing by mutableStateOf<String?>(null)
+        private set
+    private var importJob: Job? = null
+
+    /** A new playlist with `songs`, each once. */
+    fun savePlaylist(name: String, songs: List<SongRef>, image: String = "", source: String = ""): Long {
+        val id = db.createPlaylist(name, image, source)
+        Source.distinctSongs(songs).forEach { db.addToPlaylist(id, it) }
+        return id
+    }
+
+    /**
+     * Imports a profile's playlists one after another, away from the screen
+     * that started it: each shows up in the library as soon as it is read, and
+     * their sheets are downloaded after, in the same order.
+     */
+    fun importPlaylists(lists: List<Source.ListRef>, source: String, offline: Boolean) {
+        if (importJob?.isActive == true) {
+            toast = app.getString(R.string.toast_already_downloading)
+            return
+        }
+        importJob = scope.launch {
+            val all = ArrayList<SongRef>()
+            var done = 0
+            for (pl in lists) {
+                // Spaced out: many pages in a row get the connection refused by the site.
+                if (done > 0) delay(Source.BULK_GAP_MS)
+                if (Source.ccBlocked && Source.isCc(pl.url)) break
+                val head = app.getString(R.string.importing_playlist, pl.label, done + 1, lists.size)
+                importing = head
+                runCatching {
+                    // A Spotify list's tracks are looked for one by one: say how far it got.
+                    Source.readPlaylistPage(app, pl.url) { n, total, reading ->
+                        importing = head + "\n" + app.getString(if (reading) R.string.reading_tracks else R.string.matching_tracks, n, total)
+                    }
+                }.onSuccess { sub ->
+                    if (sub.songs.isNotEmpty()) {
+                        // The profile names the owner; the list's own page may not.
+                        savePlaylist(pl.label, sub.songs, sub.image, source.ifBlank { sub.source })
+                        all += sub.songs
+                        dataVersion++
+                    }
+                }
+                done++
+            }
+            importing = null
+            toast = if (done < lists.size) app.getString(R.string.error_site_busy)
+            else app.resources.getQuantityString(R.plurals.playlists_imported, lists.size, lists.size)
+            changed()
+            if (offline && all.isNotEmpty()) downloadForOffline(all.distinctBy { it.id })
+        }
+    }
+
+    /** Once the site lets this connection in again, the quiet download carries on. */
+    private fun resumeAfterBlock() {
+        scope.launch {
+            delay(Source.ccBlockedMs + 1_000)
+            syncSaved()
+        }
+    }
 
     /** Saves every sheet of `songs` that is not on the phone yet. */
     fun downloadForOffline(songs: List<SongRef>) {
@@ -70,17 +194,23 @@ class AppState(context: Context) {
         downloadJob = scope.launch {
             var ok = 0
             download = 0 to todo.size
-            todo.forEachIndexed { i, s ->
+            for ((i, s) in todo.withIndex()) {
+                if (i > 0) delay(Source.BULK_GAP_MS)
+                // The site refuses this connection for now: the rest waits for another time.
+                if (Source.ccBlocked && Source.isCc(s.url)) break
                 runCatching { Source.fetchSheet(app, s.url, s.id, s.title, s.artist) }.onSuccess { sheet ->
                     db.saveSheet(sheet)
                     db.updateSongMeta(s.id, sheet.title, sheet.artist)
+                    savedVersion++
                     ok++
                 }
                 download = (i + 1) to todo.size
             }
             download = null
             changed()
-            toast = if (ok == todo.size) app.resources.getQuantityString(R.plurals.toast_saved_offline, ok, ok)
+            if (Source.ccBlocked) resumeAfterBlock()
+            toast = if (Source.ccBlocked && ok < todo.size) app.getString(R.string.error_site_busy)
+            else if (ok == todo.size) app.resources.getQuantityString(R.plurals.toast_saved_offline, ok, ok)
             else app.resources.getQuantityString(R.plurals.toast_saved_offline_partial, todo.size, ok, todo.size)
         }
     }
@@ -104,18 +234,25 @@ class AppState(context: Context) {
         db.keptSongs()
             .filter { s -> !s.isLocal && s.id !in saveFailed && saving.none { it.id == s.id } && !db.hasSheet(s.url) }
             .forEach { saving.addLast(it) }
-        if (saving.isEmpty() || saveJob?.isActive == true || downloadJob?.isActive == true) return
+        if (saving.isEmpty() || saveJob?.isActive == true || downloadJob?.isActive == true || importJob?.isActive == true) return
         saveJob = scope.launch {
+            var first = true
             while (true) {
                 val s = saving.removeFirstOrNull() ?: break
                 if (db.hasSheet(s.url)) continue
+                // One page at a time, spaced out: many in a row get the connection refused by the site.
+                if (!first) delay(Source.BULK_GAP_MS)
+                first = false
+                // Refused for now: the rest waits for the next time the library changes or the app starts.
+                if (Source.ccBlocked && Source.isCc(s.url)) { saving.clear(); resumeAfterBlock(); break }
                 runCatching { Source.fetchSheet(app, s.url, s.id, s.title, s.artist) }
                     .onSuccess { sheet ->
                         db.saveSheet(sheet)
                         db.updateSongMeta(s.id, sheet.title, sheet.artist)
+                        savedVersion++
                     }
-                    // Not retried until the app starts again (page gone, no connection).
-                    .onFailure { saveFailed += s.id }
+                    // Not retried until the app starts again (page gone, no connection), unless the site refused it.
+                    .onFailure { if (!(Source.ccBlocked && Source.isCc(s.url))) saveFailed += s.id }
             }
             // Whatever stopped being wanted while this ran goes away.
             db.pruneCache()

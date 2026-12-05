@@ -259,6 +259,7 @@
     <string name="toast_cache_cleared">Cache geleert</string>
     <string name="toast_history_cleared">Verlauf gelöscht</string>
     <string name="toast_already_downloading">Es werden schon andere Akkorde heruntergeladen</string>
+    <string name="downloading_sheets">Akkorde werden offline gespeichert: %1$d von %2$d</string>
     <string name="toast_all_offline">Alles ist schon offline gespeichert</string>
 
     <!-- Reading themes and colours -->
@@ -286,6 +287,7 @@
     <string name="error_ug_search_unavailable">Ultimate-Guitar-Suche nicht verfügbar (%1$d)</string>
     <string name="error_no_such_version">Diese Version gibt es für den Song nicht.</string>
     <string name="error_open_sheet">Akkorde konnten nicht geöffnet werden. Prüfe die Verbindung.</string>
+    <string name="error_site_busy">Cifra Club lehnt Anfragen für ein paar Minuten ab (zu viele Seiten hintereinander). Versuche es später erneut.</string>
     <string name="error_no_sheet_on_page">Die Seite enthält keine Gitarrenakkorde.</string>
     <string name="select_all">Alle auswählen</string>
     <string name="select_none">Keine auswählen</string>
@@ -378,4 +380,15 @@
     <string name="pinned">Angeheftet</string>
     <string name="choose_cover">Cover wählen</string>
     <string name="remove_cover">Cover entfernen</string>
+    <string name="updates">Updates</string>
+    <string name="check_updates">Nach Updates suchen</string>
+    <string name="update_to">Auf %1$s aktualisieren</string>
+    <string name="update_available">Eine neue Version (%1$s) ist verfügbar</string>
+    <string name="update_action">Aktualisieren</string>
+    <string name="update_hide">Ausblenden</string>
+    <string name="update_none">Du hast schon die neueste Version (%1$s)</string>
+    <string name="installed_version">Installierte Version: %1$s</string>
+    <string name="update_downloading">Update wird heruntergeladen… %1$d%%</string>
+    <string name="update_allow_install">Erlaube Pestana, Updates zu installieren, und tippe dann erneut auf Aktualisieren</string>
+    <string name="update_failed">Aktualisierung fehlgeschlagen: %1$s</string>
 </resources>

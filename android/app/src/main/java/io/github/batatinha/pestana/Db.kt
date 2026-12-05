@@ -12,7 +12,7 @@ import org.json.JSONObject
  * downloaded sheets (offline cache), favorites, playlists, per-song settings
  * and history. No account, no server.
  */
-class Db(context: Context) : SQLiteOpenHelper(context, "pestana.db", null, 10) {
+class Db(context: Context) : SQLiteOpenHelper(context, "pestana.db", null, 11) {
 
     override fun onCreate(db: SQLiteDatabase) {
         db.execSQL(
@@ -89,6 +89,14 @@ class Db(context: Context) : SQLiteOpenHelper(context, "pestana.db", null, 10) {
         }
         // Where an imported playlist came from ("Spotify · Fulano").
         if (oldVersion < 10) db.execSQL("ALTER TABLE playlists ADD COLUMN source TEXT")
+        // Song names kept with the site's "(Cifra verificada)" badge, which is not part of them.
+        if (oldVersion < 11) dropBadges(db)
+    }
+
+    private fun dropBadges(db: SQLiteDatabase) {
+        for ((table, column) in listOf("playlist_items" to "title", "recents" to "title", "favs" to "title", "sheets" to "title", "album_songs" to "title")) {
+            db.execSQL("UPDATE $table SET $column = RTRIM(SUBSTR($column, 1, LENGTH($column) - 18)) WHERE $column LIKE '% (Cifra verificada)'")
+        }
     }
 
     fun allImages(): Map<String, String> = readableDatabase.rawQuery("SELECT key, url FROM images", null).use { c ->

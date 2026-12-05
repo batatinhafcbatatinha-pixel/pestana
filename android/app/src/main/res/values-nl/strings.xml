@@ -259,6 +259,7 @@
     <string name="toast_cache_cleared">Cache gewist</string>
     <string name="toast_history_cleared">Geschiedenis gewist</string>
     <string name="toast_already_downloading">Er worden al andere akkoorden gedownload</string>
+    <string name="downloading_sheets">Akkoorden offline opslaan: %1$d van %2$d</string>
     <string name="toast_all_offline">Alles is al offline bewaard</string>
 
     <!-- Reading themes and colours -->
@@ -286,6 +287,7 @@
     <string name="error_ug_search_unavailable">Zoeken op Ultimate Guitar niet beschikbaar (%1$d)</string>
     <string name="error_no_such_version">Het nummer heeft deze versie niet.</string>
     <string name="error_open_sheet">Kon de akkoorden niet openen. Controleer de verbinding.</string>
+    <string name="error_site_busy">Cifra Club weigert een paar minuten verzoeken (te veel pagina\'s achter elkaar). Probeer het later opnieuw.</string>
     <string name="error_no_sheet_on_page">De pagina heeft geen gitaarakkoorden.</string>
     <string name="select_all">Alles selecteren</string>
     <string name="select_none">Niets selecteren</string>
@@ -378,4 +380,15 @@
     <string name="pinned">Vastgezet</string>
     <string name="choose_cover">Hoes kiezen</string>
     <string name="remove_cover">Hoes verwijderen</string>
+    <string name="updates">Updates</string>
+    <string name="check_updates">Zoeken naar updates</string>
+    <string name="update_to">Bijwerken naar %1$s</string>
+    <string name="update_available">Er is een nieuwe versie (%1$s) beschikbaar</string>
+    <string name="update_action">Bijwerken</string>
+    <string name="update_hide">Verbergen</string>
+    <string name="update_none">Je hebt al de nieuwste versie (%1$s)</string>
+    <string name="installed_version">Geïnstalleerde versie: %1$s</string>
+    <string name="update_downloading">Update downloaden… %1$d%%</string>
+    <string name="update_allow_install">Sta Pestana toe updates te installeren en tik daarna opnieuw op Bijwerken</string>
+    <string name="update_failed">Bijwerken mislukt: %1$s</string>
 </resources>

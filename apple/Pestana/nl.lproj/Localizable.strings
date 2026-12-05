@@ -260,6 +260,7 @@
 "Busca indisponível (%lld)" = "Zoeken niet beschikbaar (%lld)";
 "A música não tem essa versão." = "Het nummer heeft die versie niet.";
 "Não consegui abrir a cifra. Verifique a conexão." = "Kon de akkoorden niet openen. Controleer de verbinding.";
+"O Cifra Club está recusando pedidos por alguns minutos (muitas páginas seguidas). Tente de novo mais tarde." = "Cifra Club weigert een paar minuten verzoeken (te veel pagina’s achter elkaar). Probeer het later opnieuw.";
 "A página não tem cifra para violão/guitarra." = "De pagina heeft geen gitaarakkoorden.";
 "Não consegui abrir o link. Verifique a conexão." = "Kon de link niet openen. Controleer de verbinding.";
 "Não achei músicas nem playlists nessa página. A playlist é pública?" = "Geen nummers of playlists op die pagina gevonden. Is de playlist openbaar?";
@@ -296,3 +297,4 @@
 "Desmarcar todas" = "Niets selecteren";
 "Esse perfil não tem playlists públicas." = "Dit profiel heeft geen openbare playlists.";
 "Não consegui ler essa playlist do Ultimate Guitar. O link de compartilhamento está ativado?" = "Kan deze Ultimate Guitar-playlist niet lezen. Staat de deellink aan?";
+"Salvando cifras para usar offline: %lld de %lld" = "Akkoorden offline opslaan: %lld van %lld";

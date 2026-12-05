@@ -232,6 +232,26 @@ struct Row: View {
     }
 }
 
+/// What is being imported or saved for offline use, with how far it got; nothing when idle.
+struct DownloadBanner: View {
+    @EnvironmentObject var model: AppModel
+    @Environment(\.reading) private var t
+
+    var body: some View {
+        if let importing = model.importing {
+            VStack(alignment: .leading, spacing: 4) {
+                Text(importing).font(.footnote).foregroundColor(t.muted)
+                ProgressView().progressViewStyle(.linear).tint(t.chord)
+            }
+        } else if let d = model.download {
+            VStack(alignment: .leading, spacing: 4) {
+                Text("Salvando cifras para usar offline: \(d.0) de \(d.1)").font(.footnote).foregroundColor(t.muted)
+                ProgressView(value: Double(d.0), total: Double(max(d.1, 1))).tint(t.chord)
+            }
+        }
+    }
+}
+
 struct SongRowLink: View {
     var song: SongRef
     var queue: [SongRef] = []

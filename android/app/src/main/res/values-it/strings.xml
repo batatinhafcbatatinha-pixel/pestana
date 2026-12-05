@@ -259,6 +259,7 @@
     <string name="toast_cache_cleared">Cache svuotata</string>
     <string name="toast_history_cleared">Cronologia cancellata</string>
     <string name="toast_already_downloading">Sto già scaricando altri accordi</string>
+    <string name="downloading_sheets">Salvataggio degli accordi offline: %1$d di %2$d</string>
     <string name="toast_all_offline">È già tutto salvato per l\'uso offline</string>
 
     <!-- Reading themes and colours -->
@@ -286,6 +287,7 @@
     <string name="error_ug_search_unavailable">Ricerca di Ultimate Guitar non disponibile (%1$d)</string>
     <string name="error_no_such_version">Il brano non ha questa versione.</string>
     <string name="error_open_sheet">Non riesco ad aprire gli accordi. Controlla la connessione.</string>
+    <string name="error_site_busy">Cifra Club rifiuta le richieste per qualche minuto (troppe pagine di fila). Riprova più tardi.</string>
     <string name="error_no_sheet_on_page">La pagina non ha accordi per chitarra.</string>
     <string name="select_all">Seleziona tutte</string>
     <string name="select_none">Deseleziona tutte</string>
@@ -394,4 +396,15 @@
     <string name="pinned">Fissata</string>
     <string name="choose_cover">Scegli copertina</string>
     <string name="remove_cover">Rimuovi copertina</string>
+    <string name="updates">Aggiornamenti</string>
+    <string name="check_updates">Cerca aggiornamenti</string>
+    <string name="update_to">Aggiorna a %1$s</string>
+    <string name="update_available">È disponibile una nuova versione (%1$s)</string>
+    <string name="update_action">Aggiorna</string>
+    <string name="update_hide">Nascondi</string>
+    <string name="update_none">Hai già la versione più recente (%1$s)</string>
+    <string name="installed_version">Versione installata: %1$s</string>
+    <string name="update_downloading">Download dell\'aggiornamento… %1$d%%</string>
+    <string name="update_allow_install">Consenti a Pestana di installare aggiornamenti, poi tocca di nuovo Aggiorna</string>
+    <string name="update_failed">Aggiornamento non riuscito: %1$s</string>
 </resources>

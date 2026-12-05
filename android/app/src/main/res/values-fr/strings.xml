@@ -259,6 +259,7 @@
     <string name="toast_cache_cleared">Cache vidé</string>
     <string name="toast_history_cleared">Historique effacé</string>
     <string name="toast_already_downloading">Téléchargement d\'autres partitions déjà en cours</string>
+    <string name="downloading_sheets">Enregistrement des partitions hors ligne : %1$d sur %2$d</string>
     <string name="toast_all_offline">Tout est déjà enregistré pour le hors ligne</string>
 
     <!-- Reading themes and colours -->
@@ -286,6 +287,7 @@
     <string name="error_ug_search_unavailable">Recherche Ultimate Guitar indisponible (%1$d)</string>
     <string name="error_no_such_version">La chanson n\'a pas cette version.</string>
     <string name="error_open_sheet">Impossible d\'ouvrir la partition. Vérifiez la connexion.</string>
+    <string name="error_site_busy">Cifra Club refuse les demandes pendant quelques minutes (trop de pages d\'affilée). Réessayez plus tard.</string>
     <string name="error_no_sheet_on_page">La page n\'a pas de partition pour guitare.</string>
     <string name="select_all">Tout sélectionner</string>
     <string name="select_none">Tout désélectionner</string>
@@ -394,4 +396,15 @@
     <string name="pinned">Épinglée</string>
     <string name="choose_cover">Choisir une pochette</string>
     <string name="remove_cover">Retirer la pochette</string>
+    <string name="updates">Mises à jour</string>
+    <string name="check_updates">Rechercher des mises à jour</string>
+    <string name="update_to">Mettre à jour vers %1$s</string>
+    <string name="update_available">Une nouvelle version (%1$s) est disponible</string>
+    <string name="update_action">Mettre à jour</string>
+    <string name="update_hide">Masquer</string>
+    <string name="update_none">Vous avez déjà la dernière version (%1$s)</string>
+    <string name="installed_version">Version installée : %1$s</string>
+    <string name="update_downloading">Téléchargement de la mise à jour… %1$d%%</string>
+    <string name="update_allow_install">Autorisez Pestana à installer des mises à jour, puis touchez à nouveau Mettre à jour</string>
+    <string name="update_failed">Impossible de mettre à jour : %1$s</string>
 </resources>

@@ -88,49 +88,17 @@ fun ImportPlaylistScreen(state: AppState, initialLink: String) {
         }
     }
 
-    fun save(listName: String, songs: List<SongRef>, image: String = "", source: String = ""): Long {
-        val id = state.db.createPlaylist(listName, image, source)
-        songs.forEach { state.db.addToPlaylist(id, it) }
-        return id
-    }
-
     fun importAll() {
         val p = page ?: return
-        busy = true
-        scope.launch {
-            val all = ArrayList<SongRef>()
-            if (p.songs.isNotEmpty()) {
-                val id = save(name.trim().ifBlank { ctx.getString(R.string.imported_playlist) }, p.songs, p.image, p.source)
-                all += p.songs
-                state.changed()
-                if (offline) state.downloadForOffline(all)
-                state.replace(Screen.PlaylistDetail(id, name.trim()))
-            } else {
-                val chosen = p.playlists.filter { it.url in picked }
-                var done = 0
-                for (pl in chosen) {
-                    val head = ctx.getString(R.string.importing_playlist, pl.label, done + 1, chosen.size)
-                    status = head
-                    runCatching {
-                        // A Spotify list's tracks are looked for one by one: say how far it got.
-                        Source.readPlaylistPage(ctx, pl.url) { n, total, reading ->
-                            status = head + "\n" + ctx.getString(if (reading) R.string.reading_tracks else R.string.matching_tracks, n, total)
-                        }
-                    }.onSuccess { sub ->
-                        if (sub.songs.isNotEmpty()) {
-                            // The profile names the owner; the list's own page may not.
-                            save(pl.label, sub.songs, sub.image, p.source.ifBlank { sub.source })
-                            all += sub.songs
-                        }
-                    }
-                    done++
-                }
-                state.changed()
-                state.toast = ctx.resources.getQuantityString(R.plurals.playlists_imported, chosen.size, chosen.size)
-                if (offline && all.isNotEmpty()) state.downloadForOffline(all.distinctBy { it.id })
-                state.tab(Screen.Library)
-            }
-            busy = false
+        if (p.songs.isNotEmpty()) {
+            val id = state.savePlaylist(name.trim().ifBlank { ctx.getString(R.string.imported_playlist) }, p.songs, p.image, p.source)
+            state.changed()
+            if (offline) state.downloadForOffline(p.songs)
+            state.replace(Screen.PlaylistDetail(id, name.trim()))
+        } else {
+            // Read in the background: each list shows up in the library as it is read.
+            state.importPlaylists(p.playlists.filter { it.url in picked }, p.source, offline)
+            state.tab(Screen.Library)
         }
     }
 

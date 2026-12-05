@@ -23,12 +23,52 @@ enum Source {
         return URLSession(configuration: c)
     }()
 
+    // Cifra Club sits behind a bot wall that refuses a plain HTTP client (403)
+    // and, after many pages in a short time, refuses every page from the
+    // connection for a while, even in a browser ("Access Denied").
+    /// A plain request to Cifra Club was refused: its pages go straight to WebKit from then on.
+    private static var ccPlainRefused = false
+    /// Until when Cifra Club refuses every page (kept across launches): it is not asked for any until then.
+    private static var ccBlockedUntil = Date(timeIntervalSince1970: UserDefaults.standard.double(forKey: "ccBlockedUntil"))
+    private static var ccTimeouts = 0
+    /// Pause between the pages of a download of many (a playlist offline, a profile's playlists).
+    static let bulkGap: UInt64 = 6_000_000_000
+
+    /// Cifra Club refuses this connection for now.
+    static var ccBlocked: Bool { Date() < ccBlockedUntil }
+    /// How long Cifra Club still refuses this connection, in seconds.
+    static var ccBlockedFor: Double { max(0, ccBlockedUntil.timeIntervalSinceNow) }
+    static func noteCcBlocked() {
+        ccBlockedUntil = Date().addingTimeInterval(10 * 60)
+        UserDefaults.standard.set(ccBlockedUntil.timeIntervalSince1970, forKey: "ccBlockedUntil")
+    }
+    /// A page of the site that never finished: two in a row are taken for the site holding the connection back.
+    static func noteCcTimeout(_ timedOut: Bool) {
+        ccTimeouts = timedOut ? ccTimeouts + 1 : 0
+        if ccTimeouts >= 2 { ccTimeouts = 0; noteCcBlocked() }
+    }
+
+    /// Each song once: the same address, or the same name by the same artist
+    /// (a list can hold one song twice, under two addresses).
+    static func distinctSongs(_ songs: [SongRef]) -> [SongRef] {
+        var ids = Set<String>(), names = Set<String>()
+        return songs.filter { s in
+            let a = loose(s.artist)
+            return ids.insert(s.id).inserted && names.insert(loose(s.title) + "\u{0}" + (a.isEmpty ? s.id : a)).inserted
+        }
+    }
+    static func isCc(_ url: String) -> Bool { URL(string: url)?.host?.hasSuffix("cifraclub.com.br") ?? false }
+    static var siteBusy: String { String(localized: "O Cifra Club está recusando pedidos por alguns minutos (muitas páginas seguidas). Tente de novo mais tarde.") }
+
     private static func get(_ url: String, agent: String? = nil) async throws -> (Int, String) {
         guard let u = URL(string: url) else { throw SourceError.message(String(localized: "Link inválido")) }
+        // Not asked again what it refused: no request at all.
+        if (ccPlainRefused || ccBlocked) && isCc(url) { return (403, "") }
         var req = URLRequest(url: u)
         if let agent { req.setValue(agent, forHTTPHeaderField: "User-Agent") }
         let (data, resp) = try await session.data(for: req)
         let code = (resp as? HTTPURLResponse)?.statusCode ?? 0
+        if code == 403 && isCc(url) { ccPlainRefused = true }
         return (code, String(decoding: data, as: UTF8.self))
     }
 
@@ -229,6 +269,7 @@ enum Source {
     /// that is a failure here, not the main sheet under another name.
     static func fetchSheet(_ url: String, songId: String, title: String, artist: String, version: Bool = false) async throws -> Sheet {
         if version && missingVersions.contains(url) { throw SourceError.message(String(localized: "A música não tem essa versão.")) }
+        if ccBlocked && isCc(url) { throw SourceError.message(siteBusy) }
         var html: String?
         if let r = try? await get(url), r.0 == 200, r.1.range(of: "<pre", options: .caseInsensitive) != nil || r.1.contains("wiki_tab") {
             html = r.1
@@ -348,6 +389,7 @@ enum Source {
         if spotify.hasPrefix("user/") { return try await readSpotifyProfile(String(spotify.dropFirst(5))) }
         if !spotify.isEmpty { return try await readSpotify(url, onProgress: onProgress) }
         if isUgPlaylist(url) { return try await readUgPlaylist(url) }
+        if ccBlocked && isCc(url) { throw SourceError.message(siteBusy) }
         func parse(_ html: String) -> PlaylistPage {
             let o = (try? JSONSerialization.jsonObject(with: Data(Core.playlistLinks(html, url: url).utf8))) as? [String: Any] ?? [:]
             let songs = (o["songs"] as? [[String: String]] ?? []).compactMap { s -> SongRef? in
@@ -852,6 +894,8 @@ enum WebFetcher {
 
     static func fetch(_ url: String, wait: Wait, timeout: TimeInterval = 25) async -> String? {
         guard let u = URL(string: url) else { return nil }
+        let cc = Source.isCc(url)
+        if cc && Source.ccBlocked { return nil }
         let cfg = WKWebViewConfiguration()
         if let r = await ruleList() { cfg.userContentController.add(r) }
         let web = WKWebView(frame: CGRect(x: 0, y: 0, width: 400, height: 800), configuration: cfg)
@@ -860,12 +904,23 @@ enum WebFetcher {
         let deadline = Date().addingTimeInterval(timeout)
         var lastCount = -1
         var steady = 0
+        var bare = 0
         while Date() < deadline {
             try? await Task.sleep(nanoseconds: 700_000_000)
+            // The bot wall's refusal ("Access Denied") never turns into the page: stop
+            // now, and leave the site alone for a while.
+            if let title = await eval(web, "document.title") as? String, title.hasPrefix("Access Denied") {
+                if cc { Source.noteCcBlocked() }
+                return nil
+            }
             switch wait {
             case .chords:
-                if let html = await eval(web, "(function(){var h=document.documentElement.outerHTML;return (document.querySelector('pre')||h.indexOf('wiki_tab')>=0)?h:null})()") as? String {
-                    return html
+                // "done": the page finished loading without chords (a song taken down by the site).
+                if let html = await eval(web, "(function(){var h=document.documentElement.outerHTML;return (document.querySelector('pre')||h.indexOf('wiki_tab')>=0)?h:(document.readyState=='complete'?'done':null)})()") as? String {
+                    if html != "done" { if cc { Source.noteCcTimeout(false) }; return html }
+                    // Loaded, and still no chords a few seconds later: there are none.
+                    bare += 1
+                    if bare >= 5 { return nil }
                 }
             case .links:
                 // Lists render late, after the page says it is complete: wait
@@ -879,6 +934,7 @@ enum WebFetcher {
                 }
             }
         }
+        if cc && wait == .chords { Source.noteCcTimeout(true) }
         return nil
     }
 }

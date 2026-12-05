@@ -149,6 +149,7 @@ fun HomeScreen(state: AppState) {
         Box(Modifier.height(3.dp).fillMaxWidth().padding(horizontal = 32.dp)) {
             if (loading || ugLoading) LinearProgressIndicator(Modifier.fillMaxWidth(), color = t.chord, trackColor = t.bg)
         }
+        UpdateNotice(state)
         LazyColumn(Modifier.fillMaxSize(), contentPadding = ListPadding) {
             if (query.isBlank()) {
                 if (recents.isEmpty()) {
