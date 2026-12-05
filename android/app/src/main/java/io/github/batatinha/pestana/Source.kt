@@ -46,10 +46,83 @@ object Source {
     @Volatile private var ccPlainRefused = false
     /** Until when (wall clock, kept across launches) Cifra Club refuses every page: it is not asked for any until then. */
     @Volatile private var ccBlockedUntil = 0L
+    /** The first pause; each refusal in a row doubles it, up to [CC_BLOCK_MAX]. */
     private const val CC_BLOCK_PAUSE = 10 * 60_000L
+    private const val CC_BLOCK_MAX = 2 * 60 * 60_000L
+    /** Refusals in a row, kept across launches: the site let nothing through since the first of them. */
+    @Volatile private var ccStrikes = 0
 
-    /** Pause between the pages of a download of many (a playlist offline, a profile's playlists). */
-    const val BULK_GAP_MS = 6_000L
+    /**
+     * How hard each site may be asked, so that none has a reason to start
+     * refusing: downloads of many pages wait at least [bulkGap] (give or take a
+     * random part, as a person reading would) between two pages, and never ask
+     * more than [perWindow] pages in [WINDOW]. Any request waits [minGap] after
+     * the one before it on the same site, which a person never notices.
+     */
+    enum class Site(val bulkGap: Long, val perWindow: Int, val minGap: Long) {
+        CC(15_000, 20, 1_000),
+        UG(8_000, 40, 500),
+        SPOTIFY(3_000, 30, 500),
+        /** Cifra Club's search (another host, which has never refused). */
+        SEARCH(0, Int.MAX_VALUE, 150),
+    }
+    private const val WINDOW = 10 * 60_000L
+    /** After a refusal, for this long, the site is asked at half the pace. */
+    private const val CAUTION = 24 * 60 * 60_000L
+    private val asked = Site.entries.associateWith { ArrayDeque<Long>() }
+
+    fun siteOf(url: String): Site? {
+        val host = runCatching { URL(url).host }.getOrNull() ?: return null
+        return when {
+            host.endsWith("cifraclub.com.br") -> Site.CC
+            host.endsWith("ultimate-guitar.com") -> Site.UG
+            host.endsWith("spotify.com") -> Site.SPOTIFY
+            host.endsWith("sscdn.co") -> Site.SEARCH
+            else -> null
+        }
+    }
+
+    private fun careful(site: Site) = site == Site.CC && ccStrikes > 0 ||
+        site == Site.CC && System.currentTimeMillis() - (blockPrefs?.getLong("ccLastBlock", 0L) ?: 0L) < CAUTION
+
+    /** How long a request to `site` should still wait (0: go). */
+    private fun waitFor(site: Site, gap: Long): Long {
+        val now = android.os.SystemClock.elapsedRealtime()
+        val times = asked.getValue(site)
+        synchronized(times) {
+            while (times.isNotEmpty() && now - times.first() > WINDOW) times.removeFirst()
+            val cap = if (careful(site)) site.perWindow / 2 else site.perWindow
+            val byGap = (times.lastOrNull() ?: Long.MIN_VALUE / 2) + gap - now
+            val byWindow = if (times.size >= cap) times.first() + WINDOW - now else 0L
+            return maxOf(0L, byGap, byWindow)
+        }
+    }
+
+    /** Every request to a known site is counted. */
+    internal fun noteAsked(url: String) {
+        val times = asked[siteOf(url) ?: return] ?: return
+        synchronized(times) { times.addLast(android.os.SystemClock.elapsedRealtime()) }
+    }
+
+    /** Waits until `site` may be asked for the next page of a download of many. */
+    suspend fun pace(site: Site) {
+        val slow = if (careful(site)) 2.0 else 1.0
+        val gap = (site.bulkGap * slow * (0.8 + kotlin.random.Random.nextDouble() * 0.6)).toLong()
+        while (true) {
+            val w = waitFor(site, gap)
+            if (w <= 0) return
+            kotlinx.coroutines.delay(w)
+        }
+    }
+    suspend fun pace(url: String) { pace(siteOf(url) ?: return) }
+
+    /** Until when (wall clock) Ultimate Guitar or Spotify refuse this connection: not asked before then. */
+    private val refusedUntil = java.util.concurrent.ConcurrentHashMap<Site, Long>()
+    fun refused(site: Site) = (refusedUntil[site] ?: 0L) > System.currentTimeMillis()
+    private fun noteRefused(site: Site) {
+        refusedUntil[site] = System.currentTimeMillis() + 15 * 60_000L
+        blockPrefs?.edit()?.putLong("refused.$site", refusedUntil.getValue(site))?.apply()
+    }
 
     /** Cifra Club refuses this connection for now. */
     val ccBlocked get() = System.currentTimeMillis() < ccBlockedUntil
@@ -59,7 +132,11 @@ object Source {
 
     /** The refusal noted on an earlier launch still holds: a relaunch does not ask again before it ends. */
     fun restoreBlock(ctx: Context) {
-        blockPrefs = ctx.getSharedPreferences("net", Context.MODE_PRIVATE).also { ccBlockedUntil = it.getLong("ccBlockedUntil", 0L) }
+        blockPrefs = ctx.getSharedPreferences("net", Context.MODE_PRIVATE).also {
+            ccBlockedUntil = it.getLong("ccBlockedUntil", 0L)
+            ccStrikes = it.getInt("ccStrikes", 0)
+            Site.entries.forEach { s -> refusedUntil[s] = it.getLong("refused.$s", 0L) }
+        }
     }
     private var ccTimeouts = 0
 
@@ -69,17 +146,35 @@ object Source {
         if (ccTimeouts >= 2) { ccTimeouts = 0; noteCcBlocked() }
     }
 
+    /** A page of the site came through: the next refusal starts again from the first pause. */
+    internal fun noteCcAnswered() {
+        ccTimeouts = 0
+        // A few pages getting through right after a pause prove little: the site still
+        // remembers the connection and refuses again soon. Only a long run of answered
+        // pages brings the pause back down to the first one.
+        ccAnsweredRun++
+        if (ccStrikes != 0 && ccAnsweredRun >= 10) { ccStrikes = 0; blockPrefs?.edit()?.putInt("ccStrikes", 0)?.apply() }
+    }
+    private var ccAnsweredRun = 0
+
     internal fun noteCcBlocked() {
-        ccBlockedUntil = System.currentTimeMillis() + CC_BLOCK_PAUSE
-        blockPrefs?.edit()?.putLong("ccBlockedUntil", ccBlockedUntil)?.apply()
-        android.util.Log.d("PestanaNet", "Cifra Club refused: paused for ${CC_BLOCK_PAUSE / 60_000} min")
+        val pause = (CC_BLOCK_PAUSE shl ccStrikes.coerceAtMost(4)).coerceAtMost(CC_BLOCK_MAX)
+        ccStrikes++
+        ccAnsweredRun = 0
+        ccBlockedUntil = System.currentTimeMillis() + pause
+        blockPrefs?.edit()?.putLong("ccBlockedUntil", ccBlockedUntil)?.putInt("ccStrikes", ccStrikes)
+            ?.putLong("ccLastBlock", System.currentTimeMillis())?.apply()
     }
     fun isCc(url: String) = runCatching { URL(url).host.endsWith("cifraclub.com.br") }.getOrDefault(false)
 
     private fun get(ctx: Context, url: String, timeout: Int = 12000, agent: String? = null): Pair<Int, String> {
         // Not asked again what it refused: no request at all.
         if ((ccPlainRefused || ccBlocked) && isCc(url)) return 403 to ""
-        android.util.Log.d("PestanaNet", "GET $url")
+        val site = siteOf(url)
+        if (site != null && refused(site)) return 429 to ""
+        // Never two requests to the same site at once or right after each other.
+        if (site != null) waitFor(site, site.minGap).let { if (it > 0) Thread.sleep(it) }
+        noteAsked(url)
         val c = URL(url).openConnection() as HttpURLConnection
         try {
             c.connectTimeout = timeout
@@ -89,8 +184,9 @@ object Source {
             c.setRequestProperty("Accept-Language", "pt-BR,pt;q=0.9,en;q=0.6")
             c.setRequestProperty("Accept-Encoding", "gzip")
             val code = c.responseCode
-            android.util.Log.d("PestanaNet", "  -> $code")
             if (code == 403 && isCc(url)) ccPlainRefused = true
+            // Too many requests (or, there, refused outright): the site is left alone for a while.
+            if (site != null && site != Site.CC && (code == 429 || (code == 403 && site != Site.SEARCH))) noteRefused(site)
             val stream = (if (code >= 400) c.errorStream else c.inputStream) ?: return code to ""
             val input = if (c.contentEncoding == "gzip") GZIPInputStream(stream) else stream
             return code to input.bufferedReader(Charsets.UTF_8).use { it.readText() }
@@ -501,7 +597,6 @@ object Source {
     private suspend fun spotifyJson(ctx: Context, url: String, token: String): JSONObject = withContext(Dispatchers.IO) {
         val (code, body) = kotlinx.coroutines.withTimeout(30_000) {
             kotlinx.coroutines.runInterruptible {
-                android.util.Log.d("PestanaNet", "SPOT $url")
                 val c = URL(url).openConnection() as HttpURLConnection
                 try {
                     c.connectTimeout = 15000; c.readTimeout = 30000
@@ -700,6 +795,16 @@ object Source {
      * (a tab when it has no chords) when `ug`, Cifra Club's song page otherwise.
      * Matched by artist and title. Null when the site does not have it.
      */
+    private val guests = Regex("\\s*[(\\[][^)\\]]*[)\\]]")
+    private val pair = Regex("(?i)\\s+(e|&|and|y)\\s+")
+    private fun withoutGuests(title: String) = title.replace(guests, "").trim().ifEmpty { title }
+    /** The same artist, written either way ("Zezé Di Camargo E Luciano", "Zeze Di Camargo & Luciano"). */
+    private fun sameArtist(a: String, b: String): Boolean {
+        val x = loose(a.replace(pair, " "))
+        val y = loose(b.replace(pair, " "))
+        return x == y || (minOf(x.length, y.length) >= 5 && (x.contains(y) || y.contains(x)))
+    }
+
     suspend fun counterpart(ctx: Context, artist: String, title: String, ug: Boolean): String? {
         val name = title.replace(Regex("\\s*\\((Tab|Baixo)\\)$"), "")
         val key = "$ug|${loose(artist)}|${loose(name)}"
@@ -707,8 +812,11 @@ object Source {
         val query = "$artist $name"
         val url = if (ug) {
             val order = listOf("chords", "tab")
-            ugSearch(ctx, query)
-                .filter { it.kind in order && loose(it.title) == loose(name) && loose(it.artist) == loose(artist) }
+            // Ultimate Guitar names a song without its guests ("(part. ...)") and a
+            // pair of artists with "&" where Cifra Club writes "E".
+            val bare = withoutGuests(name)
+            ugSearch(ctx, "$artist $bare")
+                .filter { it.kind in order && loose(withoutGuests(it.title)) == loose(bare) && sameArtist(it.artist, artist) }
                 .minWithOrNull(compareBy<UgTab> { order.indexOf(it.kind) }.thenByDescending { it.votes })?.url
         } else {
             search(ctx, query, limit = 30).songs
@@ -822,7 +930,7 @@ internal object WebFetcher {
     suspend fun fetch(ctx: Context, url: String, wait: Wait, timeoutMs: Long = 25_000): String? = withContext(Dispatchers.Main) {
         val cc = Source.isCc(url)
         if (cc && Source.ccBlocked) return@withContext null
-        android.util.Log.d("PestanaNet", "WEBVIEW $url")
+        Source.noteAsked(url)
         // A list around the answer: null from here is the page never settling.
         val got = withTimeoutOrNull(timeoutMs) {
             listOf(suspendCancellableCoroutine<String?> { cont ->
@@ -834,7 +942,8 @@ internal object WebFetcher {
                     done = true
                     handler.removeCallbacksAndMessages(null)
                     wv.stopLoading()
-                    wv.destroy()
+                    // Destroyed once it has stopped reporting the page's loading, which it still does for a moment.
+                    handler.postDelayed({ wv.destroy() }, 1_000)
                     cont.resume(result)
                 }
                 wv.settings.apply {
@@ -848,7 +957,8 @@ internal object WebFetcher {
                     // Skip ads and trackers: only the site, its CDN and challenge pages load.
                     override fun shouldInterceptRequest(view: WebView, request: WebResourceRequest): WebResourceResponse? {
                         val host = request.url.host ?: return null
-                        if (allowedHosts.any { host.contains(it) }) return null
+                        val ok = allowedHosts.any { host.contains(it) }
+                        if (ok) return null
                         return WebResourceResponse("text/plain", "utf-8", ByteArrayInputStream(ByteArray(0)))
                     }
                 }
@@ -893,14 +1003,14 @@ internal object WebFetcher {
                     }
                 }
                 cont.invokeOnCancellation { handler.post {
-                    if (!done) wv.evaluateJavascript("document.title+' | '+location.href+' | '+(document.body?document.body.innerText.slice(0,300):'')") { v -> android.util.Log.d("PestanaNet", "TIMEOUT $v") }
-                    handler.postDelayed({ finish(null) }, 300)
+                    finish(null)
                 } }
                 wv.loadUrl(url)
                 handler.postDelayed(poll, 800)
             })
         }
         if (cc && wait == Wait.CHORDS) Source.noteCcTimeout(got == null)
+        if (cc && got?.first() != null) Source.noteCcAnswered()
         got?.first()
     }
 }

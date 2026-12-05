@@ -73,7 +73,14 @@ fun LibraryScreen(state: AppState) {
     BackHandler(enabled = editing) { editing = false }
     val favSongs = remember(v, tab) { if (tab == 1) state.db.favs("song").map { SongRef(it.id, it.title, it.sub) } else emptyList() }
     val pinnedSongs = remember(v, tab) { if (tab == 1) state.db.pinnedFavSongs() else emptySet() }
-    val favOrder = rememberSongOrder(state, "favs", favSongs, stringResource(R.string.order_default), active = !editing, pinned = pinnedSongs)
+    val favAdded = remember(v, tab) { if (tab == 1) state.db.favSongsAdded() else emptyMap() }
+    val favOrder = rememberSongOrder(
+        state, "favs", favSongs, stringResource(R.string.order_custom), sorts = Sort.entries,
+        active = !editing, pinned = pinnedSongs, added = favAdded,
+    )
+    val listOrder = rememberPlaylistOrder(state)
+    val allLists = remember(v, tab) { if (tab == 0) state.db.playlists() else emptyList() }
+    val waitingFavs = rememberWaiting(state, favSongs)
     Column(Modifier.fillMaxSize()) {
         if (picked.isNotEmpty()) {
             TopBar(pluralStringResource(R.plurals.playlists_selected, picked.size, picked.size), null, onBack = { picked = emptySet() }) {
@@ -95,19 +102,29 @@ fun LibraryScreen(state: AppState) {
             LIB_TABS.forEachIndexed { i, s -> Pill(stringResource(s), tab == i) { tab = i; picked = emptySet(); editing = false } }
         }
         DownloadBanner(state)
+        // Above the list, so it stays in sight when the list scrolls or leaves editing.
+        if (tab == 0 && !editing && allLists.size > 1) listOrder.Bar()
+        if (tab == 1 && !editing && favSongs.isNotEmpty()) favOrder.bar()
         Spacer(Modifier.height(4.dp))
-        LazyColumn(Modifier.fillMaxSize(), contentPadding = ListPadding) {
+        // A new order starts from the top.
+        val listState = androidx.compose.foundation.lazy.rememberLazyListState()
+        val orderKey = "$tab ${listOrder.sort} ${listOrder.reversed} ${favOrder.sort} ${favOrder.reversed}"
+        var lastOrder by rememberSaveable { mutableStateOf(orderKey) }
+        LaunchedEffect(orderKey) { if (orderKey != lastOrder) { lastOrder = orderKey; listState.scrollToItem(0) } }
+        LazyColumn(Modifier.fillMaxSize(), state = listState, contentPadding = ListPadding) {
             when (tab) {
                 0 -> {
-                    val lists = state.db.playlists()
+                    val lists = listOrder.arrange(allLists)
                     if (lists.isEmpty()) item { EmptyState(stringResource(R.string.no_playlists), stringResource(R.string.no_playlists_body)) }
                     if (editing) {
-                        // Pinned ones stay on top; each moves among its own group.
+                        // Pinned ones stay on top; each moves among its own group. Moving one keeps
+                        // the order seen as the custom one.
                         itemsIndexed(lists, key = { _, p -> p.id }) { i, p ->
                             fun move(d: Int) {
                                 val j = i + d
                                 if (j !in lists.indices || lists[j].pinned != p.pinned) return
                                 state.db.reorderPlaylists(lists.map { it.id }.toMutableList().apply { add(j, removeAt(i)) })
+                                listOrder.custom()
                                 state.changed()
                             }
                             ListRow(p.name, null, leading = { PlaylistCover(p) }, trailing = {
@@ -115,7 +132,11 @@ fun LibraryScreen(state: AppState) {
                                     pinned = p.pinned,
                                     canUp = i > 0 && lists[i - 1].pinned == p.pinned,
                                     canDown = i < lists.lastIndex && lists[i + 1].pinned == p.pinned,
-                                    onPin = { state.db.pinPlaylist(p.id, !p.pinned); state.changed() },
+                                    onPin = {
+                                        // Keep the order seen: what was sorted stays where it was.
+                                        if (listOrder.sort == ListSort.CUSTOM) state.db.reorderPlaylists(lists.map { it.id })
+                                        state.db.pinPlaylist(p.id, !p.pinned); state.changed()
+                                    },
                                     onUp = { move(-1) }, onDown = { move(1) },
                                 )
                             }) {}
@@ -137,25 +158,25 @@ fun LibraryScreen(state: AppState) {
                 1 -> {
                     val songs = favOrder.shown
                     if (favSongs.isEmpty()) item { EmptyState(stringResource(R.string.no_fav_songs), stringResource(R.string.no_fav_songs_body)) }
-                    if (favSongs.isNotEmpty() && !editing) item { favOrder.bar() }
                     if (favSongs.isNotEmpty() && songs.isEmpty()) item { EmptyState(stringResource(R.string.no_filter_match), stringResource(R.string.no_filter_match_body)) }
                     if (editing) {
-                        // The list as the user put it, pinned ones first.
-                        val list = favSongs.filter { it.id in pinnedSongs } + favSongs.filter { it.id !in pinnedSongs }
+                        // The list as it was shown, pinned ones first; moving a song keeps it as the custom order.
+                        val list = favOrder.arranged
                         itemsIndexed(list, key = { _, s -> s.id }) { i, s ->
                             val on = s.id in pinnedSongs
                             fun same(j: Int) = j in list.indices && (list[j].id in pinnedSongs) == on
                             fun move(d: Int) {
                                 if (!same(i + d)) return
                                 state.db.reorderFavSongs(list.map { it.id }.toMutableList().apply { add(i + d, removeAt(i)) })
+                                favOrder.custom()
                                 state.changed()
                             }
                             ListRow(s.title, s.artist, leading = { SongThumb(s) }, trailing = {
                                 ReorderButtons(
                                     pinned = on, canUp = same(i - 1), canDown = same(i + 1),
                                     onPin = {
-                                        // Keep the order seen: pinning puts it last among the pinned.
-                                        state.db.reorderFavSongs(list.map { it.id })
+                                        // The custom order stays as the user left it, to come back to.
+                                        if (favOrder.sort == Sort.MANUAL) state.db.reorderFavSongs(list.map { it.id })
                                         state.db.pinFavSong(s.id, !on); state.changed()
                                     },
                                     onUp = { move(-1) }, onDown = { move(1) },
@@ -165,8 +186,13 @@ fun LibraryScreen(state: AppState) {
                     } else items(songs, key = { it.id }) { s ->
                         ListRow(
                             s.title, favOrder.subtitle(s), leading = { SongThumb(s) },
-                            trailing = if (s.id in pinnedSongs) ({ Icon(Ic.Pin, stringResource(R.string.pinned), Modifier.size(18.dp), tint = t.chord) }) else null,
-                        ) { state.go(Screen.Song(s, songs)) }
+                            trailing = when {
+                                s.id in pinnedSongs -> ({ Icon(Ic.Pin, stringResource(R.string.pinned), Modifier.size(18.dp), tint = t.chord) })
+                                s.id in waitingFavs -> ({ PendingMark() })
+                                else -> null
+                            },
+                            dim = s.id in waitingFavs,
+                        ) { state.openSong(s, songs) }
                     }
                 }
                 2 -> {
@@ -278,7 +304,7 @@ fun PlaylistScreen(state: AppState, id: Long, initialName: String) {
     }
     fun togglePick(songId: String) { picked = if (songId in picked) picked - songId else picked + songId }
 
-    // Moving songs up and down is done on the list as it was put together.
+    // Moving songs up and down starts from the order shown, which then becomes the custom one.
     val order = rememberSongOrder(state, "playlist$id", songs, stringResource(R.string.order_playlist), active = !editing)
     val shown = order.shown
     val filtering = order.filtering
@@ -313,11 +339,12 @@ fun PlaylistScreen(state: AppState, id: Long, initialName: String) {
         }
         DownloadBanner(state)
         // While sheets are being saved, the songs not on the phone yet are faded; they open all the same.
-        val downloading = state.download != null
-        val waiting = remember(downloading, state.savedVersion, songs) {
-            if (!downloading) emptySet() else songs.filter { !it.isLocal && !state.db.hasSheet(it.url) }.map { it.id }.toSet()
-        }
-        LazyColumn(Modifier.fillMaxSize(), contentPadding = ListPadding) {
+        val waiting = rememberWaiting(state, songs)
+        val listState = androidx.compose.foundation.lazy.rememberLazyListState()
+        val orderKey = "${order.sort} ${order.reversed}"
+        var lastOrder by rememberSaveable { mutableStateOf(orderKey) }
+        LaunchedEffect(orderKey) { if (orderKey != lastOrder) { lastOrder = orderKey; listState.scrollToItem(0) } }
+        LazyColumn(Modifier.fillMaxSize(), state = listState, contentPadding = ListPadding) {
             if (!editing && picked.isEmpty()) item {
                 if (info != null && (info.image.isNotBlank() || info.artists.isNotEmpty())) {
                     Box(Modifier.fillMaxWidth().padding(vertical = 8.dp), contentAlignment = Alignment.Center) { PlaylistCover(info, size = 180.dp) }
@@ -334,18 +361,17 @@ fun PlaylistScreen(state: AppState, id: Long, initialName: String) {
             }
             if (songs.isEmpty()) item { EmptyState(stringResource(R.string.empty_playlist), stringResource(R.string.empty_playlist_body)) }
             if (songs.isNotEmpty() && shown.isEmpty()) item { EmptyState(stringResource(R.string.no_filter_match), stringResource(R.string.no_filter_match_body)) }
-            itemsIndexed(shown, key = { _, s -> s.id }) { i, s ->
+            itemsIndexed(if (editing) order.arranged else shown, key = { _, s -> s.id }) { i, s ->
                 if (editing) {
+                    fun move(d: Int) {
+                        songs = order.arranged.toMutableList().apply { add(i + d, removeAt(i)) }
+                        state.db.reorderPlaylist(id, songs)
+                        order.custom()
+                    }
                     ListRow(s.title, s.artist, leading = { SongThumb(s) }, trailing = {
                         Row {
-                            IconButton(enabled = i > 0, onClick = {
-                                songs = songs.toMutableList().apply { add(i - 1, removeAt(i)) }
-                                state.db.reorderPlaylist(id, songs)
-                            }) { Icon(Ic.Up, stringResource(R.string.move_up), tint = t.muted) }
-                            IconButton(enabled = i < songs.lastIndex, onClick = {
-                                songs = songs.toMutableList().apply { add(i + 1, removeAt(i)) }
-                                state.db.reorderPlaylist(id, songs)
-                            }) { Icon(Ic.Down, stringResource(R.string.move_down), tint = t.muted) }
+                            IconButton(enabled = i > 0, onClick = { move(-1) }) { Icon(Ic.Up, stringResource(R.string.move_up), tint = t.muted) }
+                            IconButton(enabled = i < songs.lastIndex, onClick = { move(1) }) { Icon(Ic.Down, stringResource(R.string.move_down), tint = t.muted) }
                             IconButton(onClick = { state.db.removeFromPlaylist(id, s.id); state.changed() }) { Icon(Ic.Trash, stringResource(R.string.remove), tint = t.muted) }
                         }
                     }) {}
@@ -357,9 +383,10 @@ fun PlaylistScreen(state: AppState, id: Long, initialName: String) {
                         selected = on,
                         onLongClick = { togglePick(s.id) },
                         dim = s.id in waiting,
+                        trailing = if (s.id in waiting && !on) ({ PendingMark() }) else null,
                     ) {
                         // While picking, a tap picks too.
-                        if (picked.isEmpty()) state.go(Screen.Song(s, shown)) else togglePick(s.id)
+                        if (picked.isEmpty()) state.openSong(s, shown) else togglePick(s.id)
                     }
                 }
             }

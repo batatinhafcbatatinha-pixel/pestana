@@ -12,7 +12,7 @@ import org.json.JSONObject
  * downloaded sheets (offline cache), favorites, playlists, per-song settings
  * and history. No account, no server.
  */
-class Db(context: Context) : SQLiteOpenHelper(context, "pestana.db", null, 11) {
+class Db(context: Context) : SQLiteOpenHelper(context, "pestana.db", null, 12) {
 
     override fun onCreate(db: SQLiteDatabase) {
         db.execSQL(
@@ -24,7 +24,7 @@ class Db(context: Context) : SQLiteOpenHelper(context, "pestana.db", null, 11) {
             """CREATE TABLE favs(kind TEXT NOT NULL, id TEXT NOT NULL, title TEXT, sub TEXT, extra TEXT,
                ts INTEGER, pos INTEGER, pinned INTEGER, PRIMARY KEY(kind, id))""",
         )
-        db.execSQL("CREATE TABLE playlists(id INTEGER PRIMARY KEY AUTOINCREMENT, name TEXT NOT NULL, created INTEGER, image TEXT, pos INTEGER, pinned INTEGER, source TEXT)")
+        db.execSQL("CREATE TABLE playlists(id INTEGER PRIMARY KEY AUTOINCREMENT, name TEXT NOT NULL, created INTEGER, image TEXT, pos INTEGER, pinned INTEGER, source TEXT, modified INTEGER)")
         db.execSQL(
             """CREATE TABLE playlist_items(playlist INTEGER NOT NULL, pos INTEGER, song_id TEXT NOT NULL,
                title TEXT, artist TEXT, PRIMARY KEY(playlist, song_id))""",
@@ -91,6 +91,11 @@ class Db(context: Context) : SQLiteOpenHelper(context, "pestana.db", null, 11) {
         if (oldVersion < 10) db.execSQL("ALTER TABLE playlists ADD COLUMN source TEXT")
         // Song names kept with the site's "(Cifra verificada)" badge, which is not part of them.
         if (oldVersion < 11) dropBadges(db)
+        // When each playlist last changed, to order them by it.
+        if (oldVersion < 12) {
+            db.execSQL("ALTER TABLE playlists ADD COLUMN modified INTEGER")
+            db.execSQL("UPDATE playlists SET modified = created")
+        }
     }
 
     private fun dropBadges(db: SQLiteDatabase) {
@@ -167,6 +172,19 @@ class Db(context: Context) : SQLiteOpenHelper(context, "pestana.db", null, 11) {
     fun isStale(url: String): Boolean =
         readableDatabase.rawQuery("SELECT 1 FROM sheets WHERE url = ? AND fetched = 0", arrayOf(url)).use { it.moveToFirst() }
 
+    /** Another sheet kept for the song than the one at `except` (its Ultimate Guitar one, while Cifra Club's is missing). */
+    fun otherSheetFor(songId: String, except: String): Sheet? = readableDatabase.rawQuery(
+        "SELECT url FROM sheets WHERE song_id = ? AND url != ? ORDER BY fetched DESC LIMIT 1", arrayOf(songId, except),
+    ).use { if (it.moveToFirst()) it.getString(0) else null }?.let { sheet(it) }
+
+    /** Songs with a sheet on the phone (their own, or the Ultimate Guitar one kept while it waits). */
+    fun songsWithSheet(): Set<String> = readableDatabase.rawQuery("SELECT DISTINCT song_id FROM sheets", null)
+        .use { c -> buildSet { while (c.moveToNext()) add(c.getString(0)) } }
+
+    /** The address of every sheet on the phone. */
+    fun sheetUrls(): Set<String> = readableDatabase.rawQuery("SELECT url FROM sheets", null)
+        .use { c -> buildSet { while (c.moveToNext()) add(c.getString(0)) } }
+
     fun hasSheet(songUrl: String): Boolean =
         readableDatabase.rawQuery("SELECT 1 FROM sheets WHERE url = ?", arrayOf(songUrl)).use { it.moveToFirst() }
 
@@ -210,12 +228,18 @@ class Db(context: Context) : SQLiteOpenHelper(context, "pestana.db", null, 11) {
     fun inLibrary(songId: String): Boolean =
         readableDatabase.rawQuery("SELECT 1 FROM ($keptIds) WHERE id = ?", arrayOf(songId)).use { it.moveToFirst() }
 
-    /** Songs that should always be on the phone: favorites, playlists, favorite albums. */
+    /**
+     * Songs that should always be on the phone: favorites, playlists, favorite
+     * albums. In the order they are shown (favorites, then each playlist from
+     * the top of the library), so the first lists are complete first.
+     */
     fun keptSongs(): List<SongRef> = readableDatabase.rawQuery(
-        """SELECT id, title, sub FROM favs WHERE kind = 'song'
-           UNION SELECT song_id, title, artist FROM playlist_items
-           UNION SELECT song_id, title, artist FROM album_songs WHERE album IN (SELECT id FROM favs WHERE kind = 'album')
-           UNION SELECT song_id, title, artist FROM user_versions""",
+        """SELECT id, title, sub, 0, 0, 0, '', 0, 0 FROM favs WHERE kind = 'song'
+           UNION ALL SELECT i.song_id, i.title, i.artist, 1, -COALESCE(p.pinned, 0), COALESCE(p.pos, 1e9), p.name, p.id, i.pos
+             FROM playlist_items i JOIN playlists p ON p.id = i.playlist
+           UNION ALL SELECT song_id, title, artist, 2, 0, 0, '', 0, 0 FROM album_songs WHERE album IN (SELECT id FROM favs WHERE kind = 'album')
+           UNION ALL SELECT song_id, title, artist, 3, 0, 0, '', 0, 0 FROM user_versions
+           ORDER BY 4, 5, 6, 7 COLLATE NOCASE, 8, 9""",
         null,
     ).use { c -> buildList { while (c.moveToNext()) add(SongRef(c.getString(0), c.getString(1) ?: "", c.getString(2) ?: "")) } }
         .distinctBy { it.id }
@@ -266,12 +290,12 @@ class Db(context: Context) : SQLiteOpenHelper(context, "pestana.db", null, 11) {
     fun playlists(): List<Playlist> = readableDatabase.rawQuery(
         """SELECT p.id, p.name, (SELECT COUNT(*) FROM playlist_items i WHERE i.playlist = p.id), p.image,
               (SELECT group_concat(song_id, char(10)) FROM (SELECT song_id FROM playlist_items i WHERE i.playlist = p.id ORDER BY pos LIMIT 24))
-              , COALESCE(p.pinned, 0), COALESCE(p.source, '')
+              , COALESCE(p.pinned, 0), COALESCE(p.source, ''), COALESCE(p.modified, p.created, 0)
            FROM playlists p
            ORDER BY COALESCE(p.pinned, 0) DESC, p.pos IS NULL, p.pos, p.name COLLATE NOCASE""", null,
     ).use { c ->
         buildList {
-            while (c.moveToNext()) add(Playlist(c.getLong(0), c.getString(1), c.getInt(2), c.getString(3) ?: "", firstArtists(c.getString(4)), c.getInt(5) == 1, c.getString(6)))
+            while (c.moveToNext()) add(Playlist(c.getLong(0), c.getString(1), c.getInt(2), c.getString(3) ?: "", firstArtists(c.getString(4)), c.getInt(5) == 1, c.getString(6), c.getLong(7)))
         }
     }
 
@@ -292,6 +316,10 @@ class Db(context: Context) : SQLiteOpenHelper(context, "pestana.db", null, 11) {
     fun pinFavSong(id: String, on: Boolean) {
         writableDatabase.update("favs", ContentValues().apply { put("pinned", if (on) 1 else 0) }, "kind = 'song' AND id = ?", arrayOf(id))
     }
+
+    /** When each favorite song was added. */
+    fun favSongsAdded(): Map<String, Long> = readableDatabase.rawQuery("SELECT id, COALESCE(ts, 0) FROM favs WHERE kind = 'song'", null)
+        .use { c -> buildMap { while (c.moveToNext()) put(c.getString(0), c.getLong(1)) } }
 
     fun pinnedFavSongs(): Set<String> = readableDatabase.rawQuery("SELECT id FROM favs WHERE kind = 'song' AND pinned = 1", null)
         .use { c -> buildSet { while (c.moveToNext()) add(c.getString(0)) } }
@@ -314,13 +342,19 @@ class Db(context: Context) : SQLiteOpenHelper(context, "pestana.db", null, 11) {
         ids.orEmpty().split('\n').map { SongRef.artistOf(it) }.filter { it.isNotEmpty() && it != "local" && it != "web" }.distinct()
 
     fun createPlaylist(name: String, image: String = "", source: String = ""): Long = writableDatabase.insert("playlists", null, ContentValues().apply {
-        put("name", name); put("created", System.currentTimeMillis())
+        put("name", name); put("created", System.currentTimeMillis()); put("modified", System.currentTimeMillis())
         if (image.isNotBlank()) put("image", image)
         if (source.isNotBlank()) put("source", source)
     })
 
     fun setPlaylistImage(id: Long, image: String) {
         writableDatabase.update("playlists", ContentValues().apply { put("image", image) }, "id = ?", arrayOf(id.toString()))
+        touchPlaylist(id)
+    }
+
+    /** The playlist changed now (its songs, their order, its name or picture). */
+    private fun touchPlaylist(id: Long) {
+        writableDatabase.update("playlists", ContentValues().apply { put("modified", System.currentTimeMillis()) }, "id = ?", arrayOf(id.toString()))
     }
 
     // ---- versions added by link ----
@@ -349,6 +383,7 @@ class Db(context: Context) : SQLiteOpenHelper(context, "pestana.db", null, 11) {
 
     fun renamePlaylist(id: Long, name: String) {
         writableDatabase.update("playlists", ContentValues().apply { put("name", name) }, "id = ?", arrayOf(id.toString()))
+        touchPlaylist(id)
     }
 
     fun deletePlaylist(id: Long) {
@@ -367,6 +402,7 @@ class Db(context: Context) : SQLiteOpenHelper(context, "pestana.db", null, 11) {
         writableDatabase.insertWithOnConflict("playlist_items", null, ContentValues().apply {
             put("playlist", id); put("pos", pos); put("song_id", s.id); put("title", s.title); put("artist", s.artist)
         }, SQLiteDatabase.CONFLICT_IGNORE)
+        touchPlaylist(id)
     }
 
     /** Which of `songIds` each playlist already has (playlists with none are left out). */
@@ -384,6 +420,7 @@ class Db(context: Context) : SQLiteOpenHelper(context, "pestana.db", null, 11) {
 
     fun removeFromPlaylist(id: Long, songId: String) {
         writableDatabase.delete("playlist_items", "playlist = ? AND song_id = ?", arrayOf(id.toString(), songId))
+        touchPlaylist(id)
     }
 
     fun reorderPlaylist(id: Long, songs: List<SongRef>) {
@@ -397,6 +434,7 @@ class Db(context: Context) : SQLiteOpenHelper(context, "pestana.db", null, 11) {
         } finally {
             db.endTransaction()
         }
+        touchPlaylist(id)
     }
 
     // ---- per-song settings ----

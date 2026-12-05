@@ -52,6 +52,89 @@ enum class Sort(@StringRes val label: Int) {
     TITLE(R.string.sort_title),
     ARTIST(R.string.artist),
     ALBUM(R.string.album),
+    /** Newest first; only where the list knows when each song was added. */
+    ADDED(R.string.sort_added),
+}
+
+/** How the playlists are ordered. */
+enum class ListSort(@StringRes val label: Int) {
+    CUSTOM(R.string.order_custom),
+    NAME(R.string.sort_title),
+    MODIFIED(R.string.sort_modified),
+    COUNT(R.string.sort_count),
+    ARTIST(R.string.artist),
+}
+
+/** The order pill (with its menu) and the arrow that turns the order around. */
+@Composable
+fun OrderPills(names: List<String>, chosen: Int, reversed: Boolean, onChoose: (Int) -> Unit) {
+    val t = LocalReading.current
+    var menu by remember { mutableStateOf(false) }
+    Box {
+        Pill(names[chosen], false) { menu = true }
+        DropdownMenu(menu, { menu = false }, containerColor = t.surface) {
+            names.forEachIndexed { i, n ->
+                DropdownMenuItem(
+                    text = { Text(n, color = t.text, fontWeight = if (i == chosen) FontWeight.SemiBold else FontWeight.Normal) },
+                    trailingIcon = { if (i == chosen) Icon(Ic.Check, null, Modifier.size(18.dp), tint = t.chord) },
+                    // Picking the order already chosen turns it around.
+                    onClick = { onChoose(i); menu = false },
+                )
+            }
+        }
+    }
+    // The arrow shows which way the order runs; tapping it turns the order around.
+    Box(
+        Modifier.size(34.dp).clip(CircleShape).background(t.surface).clickable { onChoose(chosen) },
+        contentAlignment = Alignment.Center,
+    ) { Icon(if (reversed) Ic.Up else Ic.Down, stringResource(if (reversed) R.string.order_reversed else R.string.reverse_order), Modifier.size(18.dp), tint = t.text) }
+}
+
+/** Playlists as ordered, pinned ones first (ordered the same way among themselves). */
+class PlaylistOrder(
+    val sort: ListSort,
+    val reversed: Boolean,
+    /** Moving one by hand: the order seen becomes the custom one. */
+    val custom: () -> Unit,
+    val choose: (ListSort) -> Unit,
+) {
+    fun arrange(lists: List<io.github.batatinha.pestana.Playlist>): List<io.github.batatinha.pestana.Playlist> {
+        val byName = compareBy<io.github.batatinha.pestana.Playlist, String>(String.CASE_INSENSITIVE_ORDER) { it.name }
+        val sorted = when (sort) {
+            ListSort.CUSTOM -> lists
+            ListSort.NAME -> lists.sortedWith(byName)
+            ListSort.MODIFIED -> lists.sortedByDescending { it.modified }
+            ListSort.COUNT -> lists.sortedByDescending { it.count }
+            ListSort.ARTIST -> lists.sortedWith(compareBy<io.github.batatinha.pestana.Playlist, String>(String.CASE_INSENSITIVE_ORDER) { it.artists.firstOrNull() ?: "\uFFFF" }.then(byName))
+        }
+        val ordered = if (reversed) sorted.reversed() else sorted
+        return ordered.filter { it.pinned } + ordered.filter { !it.pinned }
+    }
+
+    @Composable
+    fun Bar() {
+        Row(
+            Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            val names = ListSort.entries.map { stringResource(it.label) }
+            OrderPills(names, sort.ordinal, reversed) { choose(ListSort.entries[it]) }
+        }
+    }
+}
+
+@Composable
+fun rememberPlaylistOrder(state: AppState): PlaylistOrder {
+    val saved = remember { state.app.getSharedPreferences("settings", Context.MODE_PRIVATE) }
+    var sort by remember { mutableStateOf(ListSort.entries.getOrElse(saved.getInt("sort.playlists", 0)) { ListSort.CUSTOM }) }
+    var reversed by remember { mutableStateOf(saved.getBoolean("reversed.playlists", false)) }
+    fun store() = saved.edit().putInt("sort.playlists", sort.ordinal).putBoolean("reversed.playlists", reversed).apply()
+    return PlaylistOrder(
+        sort, reversed,
+        custom = { sort = ListSort.CUSTOM; reversed = false; store() },
+        choose = { s -> if (s == sort) reversed = !reversed else { sort = s; reversed = false }; store() },
+    )
 }
 
 /** What a downloaded sheet tells about its song, for the filters. */
@@ -77,7 +160,12 @@ class SongOrder(
     val shown: List<SongRef>,
     /** Whether a filter is hiding some of the songs. */
     val filtering: Boolean,
-    private val sort: Sort,
+    /** Every song in the order shown, filters left aside: what moving songs by hand starts from. */
+    val arranged: List<SongRef>,
+    /** Moving songs by hand: the order becomes the custom one. */
+    val custom: () -> Unit,
+    val sort: Sort,
+    val reversed: Boolean,
     private val info: Map<String, Db.SongInfo>,
     /** The rows of pills: orders, then filters. */
     val bar: @Composable () -> Unit,
@@ -99,10 +187,12 @@ fun rememberSongOrder(
     key: String,
     songs: List<SongRef>,
     firstLabel: String,
-    sorts: List<Sort> = Sort.entries,
+    sorts: List<Sort> = Sort.entries - Sort.ADDED,
     active: Boolean = true,
-    /** Songs pinned to the top, whatever the order; among themselves they keep the list's order. */
+    /** Songs pinned to the top, ordered the same way among themselves. */
     pinned: Set<String> = emptySet(),
+    /** When each song was added, for [Sort.ADDED]. */
+    added: Map<String, Long> = emptyMap(),
 ): SongOrder {
     val t = LocalReading.current
     val ctx = LocalContext.current
@@ -111,6 +201,8 @@ fun rememberSongOrder(
         mutableStateOf(Sort.entries.getOrElse(saved.getInt("sort.$key", 0)) { Sort.MANUAL }.takeIf { it in sorts } ?: Sort.MANUAL)
     }
     var reversed by remember(key) { mutableStateOf(saved.getBoolean("reversed.$key", false)) }
+    // Once songs were moved by hand, the list's own order is the user's.
+    var moved by remember(key) { mutableStateOf(saved.getBoolean("custom.$key", false)) }
     var onlySolo by rememberSaveable(key) { mutableStateOf(false) }
     var onlyRiff by rememberSaveable(key) { mutableStateOf(false) }
     var onlyCapo by rememberSaveable(key) { mutableStateOf(false) }
@@ -155,13 +247,7 @@ fun rememberSongOrder(
     val wanted = tuning?.takeIf { it.isEmpty() || it in tunings }
     val filtering = active && (onlySolo || onlyRiff || onlyCapo || wanted != null)
 
-    val shown = remember(songs, sort, reversed, onlySolo, onlyRiff, onlyCapo, wanted, facts, info, played, active, pinned) {
-        if (!active) return@remember songs
-        val kept = songs.filter { s ->
-            val f = facts[s.id]
-            (!onlySolo || f?.solo == true) && (!onlyRiff || f?.riff == true) && (!onlyCapo || f?.capo == true) &&
-                (wanted == null || (f != null && f.tuning == wanted))
-        }
+    fun arrange(kept: List<SongRef>): List<SongRef> {
         val byTitle = compareBy<SongRef, String>(String.CASE_INSENSITIVE_ORDER) { it.title }
         // Songs the order knows nothing about (no album found, never played) stay at the end either way.
         val (known, unknown) = when (sort) {
@@ -173,16 +259,24 @@ fun rememberSongOrder(
             Sort.ALBUM -> kept.partition { !info[it.id]?.album.isNullOrBlank() }.let { (a, b) ->
                 a.sortedWith(compareBy<SongRef, String>(String.CASE_INSENSITIVE_ORDER) { info[it.id]?.album ?: "" }) to b
             }
+            Sort.ADDED -> kept.sortedByDescending { added[it.id] ?: 0L } to emptyList()
         }
         val ordered = (if (reversed) known.reversed() else known) + unknown
-        if (pinned.isEmpty()) ordered
-        else songs.filter { it.id in pinned && it in ordered } + ordered.filter { it.id !in pinned }
+        return if (pinned.isEmpty()) ordered else ordered.filter { it.id in pinned } + ordered.filter { it.id !in pinned }
+    }
+    val arranged = remember(songs, sort, reversed, info, played, pinned, added) { arrange(songs) }
+    val shown = remember(arranged, onlySolo, onlyRiff, onlyCapo, wanted, facts, active) {
+        if (!active) return@remember songs
+        arranged.filter { s ->
+            val f = facts[s.id]
+            (!onlySolo || f?.solo == true) && (!onlyRiff || f?.riff == true) && (!onlyCapo || f?.capo == true) &&
+                (wanted == null || (f != null && f.tuning == wanted))
+        }
     }
 
     val bar: @Composable () -> Unit = {
-        var sortMenu by remember { mutableStateOf(false) }
         var filterMenu by remember { mutableStateOf(false) }
-        @Composable fun name(s: Sort) = if (s == Sort.MANUAL) firstLabel else stringResource(s.label)
+        @Composable fun name(s: Sort) = if (s != Sort.MANUAL) stringResource(s.label) else if (moved) stringResource(R.string.order_custom) else firstLabel
         val filters = listOf(onlySolo, onlyRiff, onlyCapo, wanted != null).count { it }
         Column {
             Row(
@@ -190,24 +284,8 @@ fun rememberSongOrder(
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                Box {
-                    Pill(name(sort), false) { sortMenu = true }
-                    DropdownMenu(sortMenu, { sortMenu = false }, containerColor = t.surface) {
-                        sorts.forEach { s ->
-                            DropdownMenuItem(
-                                text = { Text(name(s), color = t.text, fontWeight = if (s == sort) FontWeight.SemiBold else FontWeight.Normal) },
-                                trailingIcon = { if (s == sort) Icon(Ic.Check, null, Modifier.size(18.dp), tint = t.chord) },
-                                // Picking the order already chosen turns it around.
-                                onClick = { choose(s); sortMenu = false },
-                            )
-                        }
-                    }
-                }
-                // The arrow shows which way the order runs; tapping it turns the order around.
-                Box(
-                    Modifier.size(34.dp).clip(CircleShape).background(t.surface).clickable { choose(sort) },
-                    contentAlignment = Alignment.Center,
-                ) { Icon(if (reversed) Ic.Up else Ic.Down, stringResource(if (reversed) R.string.order_reversed else R.string.reverse_order), Modifier.size(18.dp), tint = t.text) }
+                val names = sorts.map { name(it) }
+                OrderPills(names, sorts.indexOf(sort).coerceAtLeast(0), reversed) { choose(sorts[it]) }
                 Spacer(Modifier.weight(1f))
                 if (facts.isNotEmpty()) Box {
                     Pill(if (filters == 0) stringResource(R.string.filters) else stringResource(R.string.filters_n, filters), filters > 0) { filterMenu = true }
@@ -239,5 +317,9 @@ fun rememberSongOrder(
             if (lookingUp) LinearProgressIndicator(Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 4.dp), color = t.chord, trackColor = t.bg)
         }
     }
-    return SongOrder(shown, filtering, sort, info, bar)
+    val custom = {
+        sort = Sort.MANUAL; reversed = false; moved = true
+        saved.edit().putInt("sort.$key", sort.ordinal).putBoolean("reversed.$key", false).putBoolean("custom.$key", true).apply()
+    }
+    return SongOrder(shown, filtering, arranged, custom, sort, reversed, info, bar)
 }

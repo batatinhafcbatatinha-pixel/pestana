@@ -294,6 +294,20 @@ fun ListRow(
     }
 }
 
+/** The songs of `songs` with no sheet on the phone yet: shown faded, with [PendingMark]. */
+@Composable
+fun rememberWaiting(state: AppState, songs: List<SongRef>): Set<String> =
+    remember(state.savedVersion, state.dataVersion, songs) {
+        val have = state.db.songsWithSheet()
+        songs.filter { !it.isLocal && it.id !in have }.mapTo(HashSet()) { it.id }
+    }
+
+/** A song whose sheet is still being downloaded. */
+@Composable
+fun PendingMark() {
+    Icon(Ic.Import, stringResource(R.string.song_still_downloading), Modifier.size(18.dp), tint = LocalReading.current.muted)
+}
+
 /** A small line when a newer version is out: update now, or close it for good (Settings still offers it). */
 @Composable
 fun UpdateNotice(state: AppState) {
@@ -323,6 +337,12 @@ fun DownloadBanner(state: AppState) {
     val t = LocalReading.current
     val importing = state.importing
     val download = state.download
+    val paused = state.pausedUntil
+    if (importing == null && download == null && paused != null) {
+        val at = java.text.DateFormat.getTimeInstance(java.text.DateFormat.SHORT).format(java.util.Date(paused))
+        Text(stringResource(R.string.downloads_paused, at), color = t.muted, fontSize = 13.sp, modifier = Modifier.padding(horizontal = 20.dp, vertical = 6.dp))
+        return
+    }
     if (importing == null && download == null) return
     Column(Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 6.dp)) {
         Text(

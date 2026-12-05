@@ -218,15 +218,34 @@ fun SongScreen(state: AppState, song: SongRef, queue: List<SongRef>) {
         }
         if (sheet == null) {
             if (song.isLocal && known == null) { error = ctx.getString(R.string.error_sheet_not_found); return }
-            var own = sheetAt(song.url, force && !song.isLocal, song.title, song.artist).getOrElse { error = it.message ?: ctx.getString(R.string.error_opening_sheet); return }
-            otherUrl?.let { u ->
-                if (own.versions.none { it.label == otherLabel }) {
-                    own = own.copy(versions = own.versions + io.github.batatinha.pestana.Version(otherLabel, u))
-                    state.db.saveSheet(own)
+            val ownResult = sheetAt(song.url, force && !song.isLocal, song.title, song.artist)
+            // Cifra Club's page did not open (timed out, no connection, or the site holding this
+            // one back for a while): the song's Ultimate Guitar sheet instead of an error, the one
+            // saved meanwhile or looked up now. Cifra Club's is still downloaded later.
+            if (ownResult.isFailure && !ownUg && !song.isLocal) {
+                val ug = state.db.otherSheetFor(song.id, song.url) ?: run {
+                    lookOther(known?.title ?: song.title, known?.artist ?: song.artist)
+                    val u = otherUrl
+                    if (u != null) sheetAt(u, false, song.title, song.artist).getOrNull() else null
+                }
+                if (ug != null) {
+                    otherNote = if (Source.ccBlocked) ctx.getString(R.string.cc_busy_showing_ug)
+                    else ctx.getString(R.string.other_site_failed, Source.CC_LABEL)
+                    sheet = ug
                 }
             }
-            sheet = own
+            if (sheet == null) {
+                var own = ownResult.getOrElse { error = it.message ?: ctx.getString(R.string.error_opening_sheet); return }
+                otherUrl?.let { u ->
+                    if (own.versions.none { it.label == otherLabel }) {
+                        own = own.copy(versions = own.versions + io.github.batatinha.pestana.Version(otherLabel, u))
+                        state.db.saveSheet(own)
+                    }
+                }
+                sheet = own
+            }
         }
+        if (sheet == null) return
         if (force || main?.url != sheet.url) {
             extra.clear(); failed.clear(); bassSheet = null; bassMissing = false; ugChecked = false
             if (!picked) selected = 0
