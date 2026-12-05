@@ -162,8 +162,8 @@ final class AppModel: ObservableObject {
             var all: [SongRef] = []
             var done = 0
             for pl in lists {
-                // Spaced out: many pages in a row get the connection refused by the site.
-                if done > 0 { try? await Task.sleep(nanoseconds: Source.bulkGap) }
+                // Spaced out at the site's pace: many pages in a row get the connection refused.
+                await Source.pace(pl.url)
                 if Source.ccBlocked && Source.isCc(pl.url) { break }
                 let head = String(localized: "Importando \(pl.label) (\(done + 1)/\(lists.count))…")
                 importing = head
@@ -191,12 +191,91 @@ final class AppModel: ObservableObject {
         }
     }
 
+    /// Until when Cifra Club holds the downloads back, while there are songs waiting.
+    @Published var pausedUntil: Date?
+    private var resumeTask: Task<Void, Never>?
+
     /// Once the site lets this connection in again, the quiet download carries on.
     private func resumeAfterBlock() {
-        Task {
+        resumeTask?.cancel()
+        pausedUntil = Date().addingTimeInterval(Source.ccBlockedFor)
+        resumeTask = Task {
             try? await Task.sleep(nanoseconds: UInt64(Source.ccBlockedFor * 1_000_000_000) + 1_000_000_000)
+            if Task.isCancelled { return }
+            pausedUntil = nil
             syncSaved()
         }
+    }
+
+    /// Whether a song can open from a list: one whose sheet is still on its way, while
+    /// Cifra Club holds this connection back, says so instead of opening a page that cannot load.
+    func canOpen(_ s: SongRef) -> Bool {
+        if unreachable(s) {
+            say(String(localized: "Esta cifra ainda está sendo baixada: o Cifra Club pausou por alguns minutos."))
+            return false
+        }
+        return true
+    }
+
+    // MARK: - updates
+
+    /// The newest release when it is newer than this install (its version and page), or nil.
+    @Published var update: (version: String, page: URL)?
+    /// The version the user hid the notice of (the notice comes back for a newer one).
+    @Published var updateHidden = UserDefaults.standard.string(forKey: "updates.hidden") ?? ""
+    @Published var checkingUpdate = false
+    static let releasesPage = URL(string: "https://github.com/batatinhafcbatatinha-pixel/pestana/releases/latest")!
+    static var installedVersion: String { Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "0" }
+
+    private static func parts(_ v: String) -> [Int]? {
+        let p = v.trimmingCharacters(in: .whitespaces).drop { $0 == "v" }.split(separator: ".").map { Int($0) }
+        return p.isEmpty || p.contains(nil) ? nil : p.compactMap { $0 }
+    }
+    private static func newer(_ a: [Int], _ b: [Int]) -> Bool {
+        for i in 0..<max(a.count, b.count) {
+            let (x, y) = (i < a.count ? a[i] : 0, i < b.count ? b[i] : 0)
+            if x != y { return x > y }
+        }
+        return false
+    }
+
+    /// Asks GitHub for the app's releases (at most once a day unless `manual`).
+    func checkUpdate(manual: Bool) {
+        let d = UserDefaults.standard
+        if !manual && Date().timeIntervalSince1970 - d.double(forKey: "updates.checked") < 24 * 3600 {
+            if let v = d.string(forKey: "updates.version"), let p = URL(string: d.string(forKey: "updates.page") ?? ""),
+               let a = Self.parts(v), let b = Self.parts(Self.installedVersion), Self.newer(a, b) { update = (v, p) }
+            return
+        }
+        checkingUpdate = true
+        Task {
+            defer { checkingUpdate = false }
+            var req = URLRequest(url: URL(string: "https://api.github.com/repos/batatinhafcbatatinha-pixel/pestana/releases?per_page=20")!)
+            req.setValue("application/vnd.github+json", forHTTPHeaderField: "Accept")
+            guard let (data, resp) = try? await URLSession.shared.data(for: req), (resp as? HTTPURLResponse)?.statusCode == 200,
+                  let list = (try? JSONSerialization.jsonObject(with: data)) as? [[String: Any]],
+                  let installed = Self.parts(Self.installedVersion) else {
+                if manual { say(String(localized: "Não consegui procurar atualizações agora")) }
+                return
+            }
+            var best: ([Int], String, URL)?
+            for r in list where (r["draft"] as? Bool) != true && (r["prerelease"] as? Bool) != true {
+                guard let tag = r["tag_name"] as? String, let v = Self.parts(tag), Self.newer(v, installed),
+                      best == nil || Self.newer(v, best!.0) else { continue }
+                best = (v, v.map(String.init).joined(separator: "."), URL(string: r["html_url"] as? String ?? "") ?? Self.releasesPage)
+            }
+            d.set(Date().timeIntervalSince1970, forKey: "updates.checked")
+            d.set(best?.1, forKey: "updates.version")
+            d.set(best?.2.absoluteString, forKey: "updates.page")
+            update = best.map { ($0.1, $0.2) }
+            if manual && best == nil { say(String(localized: "Você já tem a versão mais nova (\(Self.installedVersion))")) }
+        }
+    }
+
+    func hideUpdate() {
+        guard let v = update?.version else { return }
+        updateHidden = v
+        UserDefaults.standard.set(v, forKey: "updates.hidden")
     }
 
     init() {
@@ -205,6 +284,7 @@ final class AppModel: ObservableObject {
         Images.shared.load(store)
         seedIfEmpty()
         syncSaved()
+        checkUpdate(manual: false)
     }
 
     func changed() {
@@ -212,38 +292,83 @@ final class AppModel: ObservableObject {
         syncSaved()
     }
 
+    /// A song whose sheet cannot open now: not on the device, and Cifra Club holding this connection back.
+    func unreachable(_ s: SongRef) -> Bool {
+        !s.isLocal && Source.ccBlocked && Source.isCc(s.url) && !store.hasSheet(s.url) && store.otherSheetFor(s.id, except: s.url) == nil
+    }
+
+    /// The songs of `songs` with no sheet on the device yet: shown faded, with a download mark.
+    func waiting(_ songs: [SongRef]) -> Set<String> {
+        let have = store.songsWithSheet()
+        return Set(songs.filter { !$0.isLocal && !have.contains($0.id) }.map(\.id))
+    }
+
     private var saving: [SongRef] = []
     private var savingTask: Task<Void, Never>?
     private var saveFailed = Set<String>()
+    /// Songs Ultimate Guitar does not have, not looked for there again for a week (kept across launches).
+    private lazy var ugMissing: Set<String> = {
+        let d = UserDefaults.standard
+        if Date().timeIntervalSince1970 - d.double(forKey: "ugMissing.since") > 7 * 24 * 3600 {
+            d.set(Date().timeIntervalSince1970, forKey: "ugMissing.since")
+            d.removeObject(forKey: "ugMissing.ids")
+            return []
+        }
+        return Set(d.stringArray(forKey: "ugMissing.ids") ?? [])
+    }()
+    private func noteUgMissing(_ id: String) {
+        ugMissing.insert(id)
+        UserDefaults.standard.set(Array(ugMissing), forKey: "ugMissing.ids")
+    }
 
     /// Keeps the device's copy of the sheets in line with the library: drops the
     /// ones nothing refers to any more and quietly downloads the ones missing
     /// for favorites, playlists, favorite albums and versions added by link.
     func syncSaved() {
         store.pruneCache()
-        for s in store.keptSongs() where !s.isLocal && !saveFailed.contains(s.id) && !saving.contains(where: { $0.id == s.id }) && !store.hasSheet(s.url) {
+        // One read of what is saved and what is queued, not a query per song.
+        let saved = store.sheetUrls()
+        let queued = Set(saving.map(\.id))
+        for s in store.keptSongs() where !s.isLocal && !saveFailed.contains(s.id) && !queued.contains(s.id) && !saved.contains(s.url) {
             saving.append(s)
         }
         guard !saving.isEmpty, savingTask == nil, download == nil, importTask == nil else { return }
         savingTask = Task {
-            var first = true
+            var waiting = false
             while !saving.isEmpty {
                 let s = saving.removeFirst()
                 if store.hasSheet(s.url) { continue }
-                // One page at a time, spaced out: many in a row get the connection refused by the site.
-                if !first { try? await Task.sleep(nanoseconds: Source.bulkGap) }
-                first = false
-                // Refused for now: the rest waits for the next time the library changes or the app starts.
-                if Source.ccBlocked && Source.isCc(s.url) { saving.removeAll(); resumeAfterBlock(); break }
+                // Cifra Club refuses this connection for now: its sheet is fetched once the
+                // pause is over; meanwhile the song gets its Ultimate Guitar one, once.
+                let blocked = Source.ccBlocked && Source.isCc(s.url)
+                if blocked {
+                    waiting = true
+                    if pausedUntil == nil { pausedUntil = Date().addingTimeInterval(Source.ccBlockedFor) }
+                    if ugMissing.contains(s.id) || store.otherSheetFor(s.id, except: s.url) != nil || Source.refused(.ug) { continue }
+                    // One page at a time, at each site's pace, so no site has a reason to refuse.
+                    await Source.pace(.ug)
+                    let u = try? await Source.counterpart(artist: s.artist, title: s.title, ug: true)
+                    var ug: Sheet?
+                    if let u { ug = try? await Source.fetchSheet(u, songId: s.id, title: s.title, artist: s.artist) }
+                    // Not found (rather than refused): not looked for there again for a while.
+                    if let ug { store.saveSheet(ug); savedVersion += 1 } else if !Source.refused(.ug) { noteUgMissing(s.id) }
+                    continue
+                }
+                await Source.pace(s.url)
                 if let sheet = try? await Source.fetchSheet(s.url, songId: s.id, title: s.title, artist: s.artist) {
                     store.saveSheet(sheet)
                     store.updateSongMeta(s.id, title: sheet.title, artist: sheet.artist)
                     savedVersion += 1
-                } else if !(Source.ccBlocked && Source.isCc(s.url)) {
-                    // Not tried again until the app starts again (page gone, no connection), unless the site refused it.
+                } else if Source.ccBlocked && Source.isCc(s.url) {
+                    // Refused: asked again after the pause, Ultimate Guitar's meanwhile.
+                    waiting = true
+                    saving.append(s)
+                } else {
+                    // Not tried again until the app starts again (page gone, no connection).
                     saveFailed.insert(s.id)
                 }
             }
+            if waiting { resumeAfterBlock() }
             // Whatever stopped being wanted while this ran goes away.
             store.pruneCache()
             savingTask = nil
@@ -302,7 +427,7 @@ final class AppModel: ObservableObject {
         Task {
             var ok = 0
             for (i, s) in todo.enumerated() {
-                if i > 0 { try? await Task.sleep(nanoseconds: Source.bulkGap) }
+                await Source.pace(s.url)
                 // The site refuses this connection for now: the rest waits for another time.
                 if Source.ccBlocked && Source.isCc(s.url) { break }
                 if let sheet = try? await Source.fetchSheet(s.url, songId: s.id, title: s.title, artist: s.artist) {
@@ -314,8 +439,8 @@ final class AppModel: ObservableObject {
                 download = (i + 1, todo.count)
             }
             download = nil
+            // The quiet download takes the rest: Ultimate Guitar meanwhile, Cifra Club after the pause.
             changed()
-            if Source.ccBlocked { resumeAfterBlock() }
             say(Source.ccBlocked && ok < todo.count ? Source.siteBusy : ok == todo.count ? String(localized: "\(ok) cifras salvas para offline") : String(localized: "\(ok) de \(todo.count) cifras salvas"))
         }
     }

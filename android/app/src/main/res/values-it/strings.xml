@@ -407,4 +407,11 @@
     <string name="update_downloading">Download dell\'aggiornamento… %1$d%%</string>
     <string name="update_allow_install">Consenti a Pestana di installare aggiornamenti, poi tocca di nuovo Aggiorna</string>
     <string name="update_failed">Aggiornamento non riuscito: %1$s</string>
+    <string name="cc_busy_showing_ug">Cifra Club rifiuta le richieste per qualche minuto: mostro gli accordi di Ultimate Guitar. Quelli di Cifra Club vengono salvati dopo.</string>
+    <string name="downloads_paused">Cifra Club ha messo in pausa i download fino alle %1$s; riprendono da soli.</string>
+    <string name="song_still_downloading">Questi accordi si stanno ancora scaricando: Cifra Club è in pausa per qualche minuto.</string>
+    <string name="order_custom">Ordine personalizzato</string>
+    <string name="sort_modified">Modificate di recente</string>
+    <string name="sort_count">Più brani</string>
+    <string name="sort_added">Aggiunti di recente</string>
 </resources>

@@ -4,6 +4,11 @@ import SwiftUI
 enum SongSort: Int, CaseIterable {
     /// The order the list came in; each screen names it.
     case manual = 0, played, release, title, artist, album
+    /// Newest first; only where the list knows when each song was added.
+    case added
+
+    /// Every order but `.added`, which only some lists know.
+    static var usual: [SongSort] { allCases.filter { $0 != .added } }
 
     var label: String {
         switch self {
@@ -13,6 +18,7 @@ enum SongSort: Int, CaseIterable {
         case .title: return String(localized: "A–Z")
         case .artist: return String(localized: "Artista")
         case .album: return String(localized: "Álbum")
+        case .added: return String(localized: "Adicionadas recentemente")
         }
     }
 }
@@ -42,8 +48,12 @@ final class SongOrder: ObservableObject {
     @Published var info: [String: Store.SongInfo] = [:]
     @Published var played: [String: Int] = [:]
     @Published var lookingUp = false
+    /// When each song was added, for `.added`.
+    var added: [String: Int64] = [:]
+    /// Once songs were moved by hand, the list's own order is the user's.
+    @Published var moved: Bool
 
-    init(key: String, firstLabel: String, sorts: [SongSort] = SongSort.allCases) {
+    init(key: String, firstLabel: String, sorts: [SongSort] = SongSort.usual) {
         self.key = key
         self.firstLabel = firstLabel
         self.sorts = sorts
@@ -51,9 +61,21 @@ final class SongOrder: ObservableObject {
         let saved = SongSort(rawValue: d.integer(forKey: "sort.\(key)")) ?? .manual
         sort = sorts.contains(saved) ? saved : .manual
         reversed = d.bool(forKey: "reversed.\(key)")
+        moved = d.bool(forKey: "custom.\(key)")
     }
 
-    func name(_ s: SongSort) -> String { s == .manual ? firstLabel : s.label }
+    func name(_ s: SongSort) -> String { s != .manual ? s.label : moved ? String(localized: "Ordem personalizada") : firstLabel }
+
+    /// Songs moved by hand: the order shown becomes the custom one, which stays to come back to.
+    func custom() {
+        sort = .manual
+        reversed = false
+        moved = true
+        let d = UserDefaults.standard
+        d.set(sort.rawValue, forKey: "sort.\(key)")
+        d.set(false, forKey: "reversed.\(key)")
+        d.set(true, forKey: "custom.\(key)")
+    }
 
     func choose(_ s: SongSort) {
         if s == sort {
@@ -102,15 +124,13 @@ final class SongOrder: ObservableObject {
         tuning = nil
     }
 
-    /// Whether the list shows exactly as it was put together (so it can be rearranged by hand).
-    func untouched(_ songs: [SongRef]) -> Bool {
-        sort == .manual && !reversed && filters(songs) == 0
-    }
+    /// Whether every song shows (no filter), so the list can be rearranged by hand from the order shown.
+    func untouched(_ songs: [SongRef]) -> Bool { filters(songs) == 0 }
 
-    /// `pinned`: songs kept at the top whatever the order; among themselves they keep the list's order.
+    /// The songs as shown, with the filters.
     func shown(_ songs: [SongRef], pinned: Set<String> = []) -> [SongRef] {
         let tn = wanted(songs)
-        let kept = songs.filter { s in
+        return arranged(songs, pinned: pinned).filter { s in
             let f = facts[s.id]
             if onlySolo && f?.solo != true { return false }
             if onlyRiff && f?.riff != true { return false }
@@ -118,6 +138,12 @@ final class SongOrder: ObservableObject {
             if let tn, f?.tuning != tn { return false }
             return true
         }
+    }
+
+    /// Every song in the order shown, filters left aside: what moving songs by hand starts from.
+    /// `pinned`: songs kept at the top, ordered the same way among themselves.
+    func arranged(_ songs: [SongRef], pinned: Set<String> = []) -> [SongRef] {
+        let kept = songs
         func before(_ a: String, _ b: String) -> Bool { a.localizedCaseInsensitiveCompare(b) == .orderedAscending }
         func year(_ s: SongRef) -> Int { info[s.id]?.year ?? 0 }
         func albumName(_ s: SongRef) -> String { info[s.id]?.album ?? "" }
@@ -142,12 +168,13 @@ final class SongOrder: ObservableObject {
         case .album:
             known = kept.filter { !albumName($0).isEmpty }.sorted { before(albumName($0), albumName($1)) }
             unknown = kept.filter { albumName($0).isEmpty }
+        case .added:
+            known = kept.sorted { (added[$0.id] ?? 0) > (added[$1.id] ?? 0) }
         }
         if reversed { known = Array(known.reversed()) }
         let ordered = known + unknown
         if pinned.isEmpty { return ordered }
-        let showing = Set(ordered.map(\.id))
-        return songs.filter { pinned.contains($0.id) && showing.contains($0.id) } + ordered.filter { !pinned.contains($0.id) }
+        return ordered.filter { pinned.contains($0.id) } + ordered.filter { !pinned.contains($0.id) }
     }
 
     /// Ordered by album or release, each row says which album and year put it there.
@@ -283,5 +310,101 @@ struct SongOrderBar: View {
         }
         .task(id: "\(ids)#\(model.version)") { await order.load(songs, store: model.store) }
         .task(id: "\(ids)#\(order.sort.rawValue)") { await order.lookUp(songs, store: model.store) }
+    }
+}
+
+/// How the playlists are ordered.
+enum ListSort: Int, CaseIterable {
+    case custom = 0, name, modified, count, artist
+
+    var label: String {
+        switch self {
+        case .custom: return String(localized: "Ordem personalizada")
+        case .name: return String(localized: "A–Z")
+        case .modified: return String(localized: "Alteradas recentemente")
+        case .count: return String(localized: "Mais músicas")
+        case .artist: return String(localized: "Artista")
+        }
+    }
+}
+
+/// The playlists' order, remembered; pinned ones first, ordered the same way among themselves.
+final class PlaylistOrder: ObservableObject {
+    @Published var sort: ListSort
+    @Published var reversed: Bool
+
+    init() {
+        let d = UserDefaults.standard
+        sort = ListSort(rawValue: d.integer(forKey: "sort.playlists")) ?? .custom
+        reversed = d.bool(forKey: "reversed.playlists")
+    }
+
+    private func store() {
+        UserDefaults.standard.set(sort.rawValue, forKey: "sort.playlists")
+        UserDefaults.standard.set(reversed, forKey: "reversed.playlists")
+    }
+
+    /// Picking the order already chosen turns it around.
+    func choose(_ s: ListSort) {
+        if s == sort { reversed.toggle() } else { sort = s; reversed = false }
+        store()
+    }
+
+    /// Moving one by hand: the order seen becomes the custom one.
+    func custom() { sort = .custom; reversed = false; store() }
+
+    func arrange(_ lists: [Playlist]) -> [Playlist] {
+        func before(_ a: String, _ b: String) -> Bool { a.localizedCaseInsensitiveCompare(b) == .orderedAscending }
+        var sorted: [Playlist]
+        switch sort {
+        case .custom: sorted = lists
+        case .name: sorted = lists.sorted { before($0.name, $1.name) }
+        case .modified: sorted = lists.sorted { $0.modified > $1.modified }
+        case .count: sorted = lists.sorted { $0.count > $1.count }
+        case .artist:
+            sorted = lists.sorted { a, b in
+                let (x, y) = (a.artists.first ?? "\u{FFFF}", b.artists.first ?? "\u{FFFF}")
+                return x == y ? before(a.name, b.name) : before(x, y)
+            }
+        }
+        if reversed { sorted.reverse() }
+        return sorted.filter(\.pinned) + sorted.filter { !$0.pinned }
+    }
+}
+
+/// The playlists' order (a menu) and the arrow that turns it around.
+struct PlaylistOrderBar: View {
+    @ObservedObject var order: PlaylistOrder
+    @Environment(\.reading) private var t
+
+    var body: some View {
+        HStack(spacing: 8) {
+            Menu {
+                ForEach(ListSort.allCases, id: \.self) { s in
+                    Button { order.choose(s) } label: {
+                        if s == order.sort { Label(s.label, systemImage: "checkmark") } else { Text(s.label) }
+                    }
+                }
+            } label: {
+                Text(order.sort.label)
+                    .font(.subheadline).foregroundColor(t.text)
+                    .padding(.horizontal, 14).padding(.vertical, 7)
+                    .background(Capsule().fill(t.surface))
+            }
+            .buttonStyle(.plain)
+            #if os(macOS)
+            .menuStyle(.borderlessButton)
+            .fixedSize()
+            #endif
+            Button { order.choose(order.sort) } label: {
+                Image(systemName: order.reversed ? "arrow.up" : "arrow.down")
+                    .font(.subheadline).foregroundColor(t.text)
+                    .frame(width: 32, height: 32)
+                    .background(Circle().fill(t.surface))
+            }
+            .buttonStyle(.plain)
+            .help("Inverter a ordem")
+            Spacer()
+        }
     }
 }

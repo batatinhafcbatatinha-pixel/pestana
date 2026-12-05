@@ -407,4 +407,11 @@
     <string name="update_downloading">Téléchargement de la mise à jour… %1$d%%</string>
     <string name="update_allow_install">Autorisez Pestana à installer des mises à jour, puis touchez à nouveau Mettre à jour</string>
     <string name="update_failed">Impossible de mettre à jour : %1$s</string>
+    <string name="cc_busy_showing_ug">Cifra Club refuse les demandes pendant quelques minutes : partition d\'Ultimate Guitar affichée. Celle de Cifra Club sera enregistrée plus tard.</string>
+    <string name="downloads_paused">Cifra Club a mis les téléchargements en pause jusqu\'à %1$s ; ils reprendront seuls.</string>
+    <string name="song_still_downloading">Cette partition est encore en téléchargement : Cifra Club fait une pause de quelques minutes.</string>
+    <string name="order_custom">Ordre personnalisé</string>
+    <string name="sort_modified">Modifiées récemment</string>
+    <string name="sort_count">Le plus de titres</string>
+    <string name="sort_added">Ajoutés récemment</string>
 </resources>

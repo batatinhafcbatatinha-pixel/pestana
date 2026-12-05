@@ -12,13 +12,15 @@ struct LibraryView: View {
     @State private var deletingList: Playlist?
     /// Putting playlists or favorite songs in order, and pinning them.
     @State private var editing = false
-    @StateObject private var favOrder = SongOrder(key: "favs", firstLabel: String(localized: "Ordem padrão"))
+    @StateObject private var favOrder = SongOrder(key: "favs", firstLabel: String(localized: "Ordem personalizada"), sorts: SongSort.allCases)
+    @StateObject private var listOrder = PlaylistOrder()
 
     private let tabs = [String(localized: "Playlists"), String(localized: "Músicas"), String(localized: "Artistas"),
                         String(localized: "Álbuns"), String(localized: "Minhas cifras")]
 
     var body: some View {
         let _ = model.version
+        let _ = model.savedVersion
         List {
             ScrollView(.horizontal, showsIndicators: false) {
                 HStack(spacing: 8) {
@@ -28,11 +30,13 @@ struct LibraryView: View {
             DownloadBanner().rowBackground(t)
             switch tab {
             case 0:
-                let lists = model.store.playlists()
+                let lists = listOrder.arrange(model.store.playlists())
                 if lists.isEmpty { EmptyStateView(title: String(localized: "Nenhuma playlist"), message: String(localized: "Crie listas para ensaios, shows ou estudo.")).rowBackground(t) }
+                if lists.count > 1 && !editing { PlaylistOrderBar(order: listOrder).rowBackground(t) }
                 ForEach(Array(lists.enumerated()), id: \.element.id) { i, p in
                     if editing {
-                        // Pinned ones stay on top; each moves among its own group.
+                        // Pinned ones stay on top; each moves among its own group. Moving one keeps
+                        // the order seen as the custom one.
                         HStack(spacing: 14) {
                             PlaylistCover(playlist: p)
                             Row(title: p.name)
@@ -40,7 +44,11 @@ struct LibraryView: View {
                                 pinned: p.pinned,
                                 canUp: i > 0 && lists[i - 1].pinned == p.pinned,
                                 canDown: i < lists.count - 1 && lists[i + 1].pinned == p.pinned,
-                                onPin: { model.store.pinPlaylist(p.id, !p.pinned); model.changed() },
+                                onPin: {
+                                    // The custom order stays as the user left it, to come back to.
+                                    if listOrder.sort == .custom { model.store.reorderPlaylists(lists.map(\.id)) }
+                                    model.store.pinPlaylist(p.id, !p.pinned); model.changed()
+                                },
                                 onUp: { movePlaylist(lists, i, -1) },
                                 onDown: { movePlaylist(lists, i, 1) }
                             )
@@ -68,9 +76,11 @@ struct LibraryView: View {
             case 1:
                 let all = model.store.favs("song").map { SongRef(id: $0.id, title: $0.title, artist: $0.sub) }
                 let pinned = model.store.pinnedFavSongs()
+                let _ = { favOrder.added = model.store.favSongsAdded() }()
                 if editing {
-                    // The list as it is kept: pinned songs first, each moving among its own group.
-                    let list = all.filter { pinned.contains($0.id) } + all.filter { !pinned.contains($0.id) }
+                    // The list as it was shown, pinned songs first, each moving among its own group;
+                    // moving a song keeps it as the custom order.
+                    let list = favOrder.arranged(all, pinned: pinned)
                     ForEach(Array(list.enumerated()), id: \.element.id) { i, s in
                         let on = pinned.contains(s.id)
                         HStack(spacing: 14) {
@@ -80,7 +90,10 @@ struct LibraryView: View {
                                 pinned: on,
                                 canUp: i > 0 && pinned.contains(list[i - 1].id) == on,
                                 canDown: i < list.count - 1 && pinned.contains(list[i + 1].id) == on,
-                                onPin: { model.store.pinFavSong(s.id, !on); model.changed() },
+                                onPin: {
+                                    if favOrder.sort == .manual { model.store.reorderFavSongs(list.map(\.id)) }
+                                    model.store.pinFavSong(s.id, !on); model.changed()
+                                },
                                 onUp: { moveFav(list, i, -1) },
                                 onDown: { moveFav(list, i, 1) }
                             )
@@ -97,9 +110,10 @@ struct LibraryView: View {
                             EmptyStateView(title: String(localized: "Nenhuma música com esses filtros"), message: String(localized: "Os filtros olham as cifras salvas no aparelho.")).rowBackground(t)
                         }
                     }
+                    let waiting = model.waiting(all)
                     ForEach(songs) { s in
                         HStack {
-                            SongRowLink(song: s, queue: songs, subtitle: favOrder.subtitle(s))
+                            SongRowLink(song: s, queue: songs, subtitle: favOrder.subtitle(s), waiting: waiting.contains(s.id))
                             if pinned.contains(s.id) { PinnedMark() }
                         }
                         .contextMenu {
@@ -201,6 +215,7 @@ struct LibraryView: View {
         guard ids.indices.contains(i + by) else { return }
         ids.swapAt(i, i + by)
         model.store.reorderPlaylists(ids)
+        listOrder.custom()
         model.changed()
     }
 
@@ -209,6 +224,7 @@ struct LibraryView: View {
         guard ids.indices.contains(i + by) else { return }
         ids.swapAt(i, i + by)
         model.store.reorderFavSongs(ids)
+        favOrder.custom()
         model.changed()
     }
 }
@@ -241,11 +257,11 @@ struct PlaylistView: View {
 
     var body: some View {
         let shown = order.shown(songs)
-        // Songs are moved up and down on the list as it was put together.
+        // Songs are moved by hand from the order shown (with no filter on), which becomes the custom one.
         let untouched = order.untouched(songs)
-        // While sheets are being saved, the songs not on the device yet are faded; they open all the same.
+        // The songs not on the device yet are faded, with a download mark.
         let _ = model.savedVersion
-        let waiting: Set<String> = model.download == nil ? [] : Set(songs.filter { !$0.isLocal && !model.store.hasSheet($0.url) }.map(\.id))
+        let waiting = model.waiting(songs)
         return List {
             DownloadBanner().rowBackground(t)
             if let p = model.store.playlist(id), !p.image.isEmpty || !p.artists.isEmpty {
@@ -285,8 +301,7 @@ struct PlaylistView: View {
                     .buttonStyle(.plain)
                     .rowBackground(t)
                 } else {
-                    SongRowLink(song: s, queue: shown, subtitle: order.subtitle(s))
-                        .opacity(waiting.contains(s.id) ? 0.45 : 1)
+                    SongRowLink(song: s, queue: shown, subtitle: order.subtitle(s), waiting: waiting.contains(s.id))
                         .contextMenu {
                             Button { picked = [s.id]; selecting = true } label: { Label("Selecionar", systemImage: "checkmark.circle") }
                         }
@@ -300,8 +315,11 @@ struct PlaylistView: View {
                 model.changed()
             }
             .onMove(perform: untouched ? { from, to in
-                songs.move(fromOffsets: from, toOffset: to)
+                var list = order.arranged(songs)
+                list.move(fromOffsets: from, toOffset: to)
+                songs = list
                 model.store.reorderPlaylist(id, songs)
+                order.custom()
             } : nil)
         }
         .themedList(t)

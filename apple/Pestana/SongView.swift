@@ -691,8 +691,25 @@ struct SongView: View {
                 }
                 sheet = own
             } catch {
-                self.error = error.localizedDescription
-                return
+                // Cifra Club's page did not open (timed out, no connection, or the site holding
+                // this one back for a while): the song's Ultimate Guitar sheet instead of an error,
+                // the one saved meanwhile or looked up now. Cifra Club's is still downloaded later.
+                var ug: Sheet? = nil
+                if !ownUg && !shown.isLocal {
+                    ug = model.store.otherSheetFor(shown.id, except: shown.url)
+                    if ug == nil {
+                        await lookOther(title: known?.title ?? shown.title, artist: known?.artist ?? shown.artist)
+                        if let u = otherURL { ug = try? await sheetAt(u, force: false, title: shown.title, artist: shown.artist) }
+                    }
+                }
+                guard let ug else {
+                    self.error = error.localizedDescription
+                    return
+                }
+                otherNote = Source.ccBlocked
+                    ? String(localized: "O Cifra Club está recusando pedidos por alguns minutos: mostrando a cifra do Ultimate Guitar. A do Cifra Club é salva depois.")
+                    : { let site = "Cifra Club"; return String(localized: "Não consegui abrir no \(site). Mostrando a outra fonte.") }()
+                sheet = ug
             }
         }
         guard let s = sheet, settings.source == (wantUg ? "ug" : "cifraclub") else { return }

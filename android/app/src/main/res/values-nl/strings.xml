@@ -391,4 +391,11 @@
     <string name="update_downloading">Update downloaden… %1$d%%</string>
     <string name="update_allow_install">Sta Pestana toe updates te installeren en tik daarna opnieuw op Bijwerken</string>
     <string name="update_failed">Bijwerken mislukt: %1$s</string>
+    <string name="cc_busy_showing_ug">Cifra Club weigert een paar minuten verzoeken: de akkoorden van Ultimate Guitar worden getoond. Die van Cifra Club worden later opgeslagen.</string>
+    <string name="downloads_paused">Cifra Club heeft de downloads gepauzeerd tot %1$s; ze gaan vanzelf verder.</string>
+    <string name="song_still_downloading">Deze akkoorden worden nog gedownload: Cifra Club pauzeert een paar minuten.</string>
+    <string name="order_custom">Eigen volgorde</string>
+    <string name="sort_modified">Laatst gewijzigd</string>
+    <string name="sort_count">Meeste nummers</string>
+    <string name="sort_added">Recent toegevoegd</string>
 </resources>

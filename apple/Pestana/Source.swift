@@ -31,21 +31,95 @@ enum Source {
     /// Until when Cifra Club refuses every page (kept across launches): it is not asked for any until then.
     private static var ccBlockedUntil = Date(timeIntervalSince1970: UserDefaults.standard.double(forKey: "ccBlockedUntil"))
     private static var ccTimeouts = 0
-    /// Pause between the pages of a download of many (a playlist offline, a profile's playlists).
-    static let bulkGap: UInt64 = 6_000_000_000
+    /// Refusals in a row, kept across launches: each doubles the pause (10 min up to 2 h).
+    private static var ccStrikes = UserDefaults.standard.integer(forKey: "ccStrikes")
+    private static var ccAnsweredRun = 0
 
     /// Cifra Club refuses this connection for now.
     static var ccBlocked: Bool { Date() < ccBlockedUntil }
     /// How long Cifra Club still refuses this connection, in seconds.
     static var ccBlockedFor: Double { max(0, ccBlockedUntil.timeIntervalSinceNow) }
     static func noteCcBlocked() {
-        ccBlockedUntil = Date().addingTimeInterval(10 * 60)
+        let pause = min(Double(10 * 60 << min(ccStrikes, 4)), 2 * 60 * 60)
+        ccStrikes += 1
+        ccAnsweredRun = 0
+        ccBlockedUntil = Date().addingTimeInterval(pause)
         UserDefaults.standard.set(ccBlockedUntil.timeIntervalSince1970, forKey: "ccBlockedUntil")
+        UserDefaults.standard.set(ccStrikes, forKey: "ccStrikes")
+        UserDefaults.standard.set(Date().timeIntervalSince1970, forKey: "ccLastBlock")
+    }
+    /// A page of the site came through. A few right after a pause prove little (the site
+    /// still remembers the connection): only a long run brings the pause back to the first one.
+    static func noteCcAnswered() {
+        ccTimeouts = 0
+        ccAnsweredRun += 1
+        if ccStrikes != 0 && ccAnsweredRun >= 10 { ccStrikes = 0; UserDefaults.standard.set(0, forKey: "ccStrikes") }
     }
     /// A page of the site that never finished: two in a row are taken for the site holding the connection back.
     static func noteCcTimeout(_ timedOut: Bool) {
         ccTimeouts = timedOut ? ccTimeouts + 1 : 0
         if ccTimeouts >= 2 { ccTimeouts = 0; noteCcBlocked() }
+    }
+
+    /// How hard each site may be asked, so that none has a reason to start refusing:
+    /// downloads of many pages wait at least `bulkGap` seconds (give or take a random
+    /// part, as a person reading would) between two pages, and never ask more than
+    /// `perWindow` pages in 10 minutes. Any request waits `minGap` after the one before
+    /// it on the same site, which a person never notices.
+    enum Site: String, CaseIterable {
+        case cc, ug, spotify, search
+        var bulkGap: Double { switch self { case .cc: 15; case .ug: 8; case .spotify: 3; case .search: 0 } }
+        var perWindow: Int { switch self { case .cc: 20; case .ug: 40; case .spotify: 30; case .search: Int.max } }
+        var minGap: Double { switch self { case .cc: 1; case .ug, .spotify: 0.5; case .search: 0.15 } }
+    }
+    private static let window: Double = 10 * 60
+    private static var asked: [Site: [Date]] = [:]
+
+    static func siteOf(_ url: String) -> Site? {
+        guard let host = URL(string: url)?.host else { return nil }
+        if host.hasSuffix("cifraclub.com.br") { return .cc }
+        if host.hasSuffix("ultimate-guitar.com") { return .ug }
+        if host.hasSuffix("spotify.com") { return .spotify }
+        if host.hasSuffix("sscdn.co") { return .search }
+        return nil
+    }
+    /// After a refusal, for a day, Cifra Club is asked at half the pace.
+    private static func careful(_ site: Site) -> Bool {
+        site == .cc && (ccStrikes > 0 || Date().timeIntervalSince1970 - UserDefaults.standard.double(forKey: "ccLastBlock") < 24 * 3600)
+    }
+    /// How long a request to `site` should still wait, in seconds (0: go).
+    private static func waitFor(_ site: Site, gap: Double) -> Double {
+        let now = Date()
+        let times = (asked[site] ?? []).filter { now.timeIntervalSince($0) <= window }
+        asked[site] = times
+        let cap = careful(site) ? site.perWindow / 2 : site.perWindow
+        let byGap = times.last.map { $0.timeIntervalSince(now) + gap } ?? 0
+        let byWindow = times.count >= cap ? times[0].timeIntervalSince(now) + window : 0
+        return max(0, byGap, byWindow)
+    }
+    /// Every request to a known site is counted.
+    static func noteAsked(_ url: String) {
+        guard let site = siteOf(url) else { return }
+        asked[site, default: []].append(Date())
+    }
+    /// Waits until `site` may be asked for the next page of a download of many.
+    static func pace(_ site: Site) async {
+        let gap = site.bulkGap * (careful(site) ? 2 : 1) * Double.random(in: 0.8...1.4)
+        while true {
+            let w = waitFor(site, gap: gap)
+            if w <= 0 { return }
+            try? await Task.sleep(nanoseconds: UInt64(w * 1_000_000_000))
+            if Task.isCancelled { return }
+        }
+    }
+    static func pace(_ url: String) async { if let s = siteOf(url) { await pace(s) } }
+
+    /// Until when Ultimate Guitar or Spotify refuse this connection (kept across launches): not asked before then.
+    static func refused(_ site: Site) -> Bool {
+        Date().timeIntervalSince1970 < UserDefaults.standard.double(forKey: "refused.\(site.rawValue)")
+    }
+    private static func noteRefused(_ site: Site) {
+        UserDefaults.standard.set(Date().timeIntervalSince1970 + 15 * 60, forKey: "refused.\(site.rawValue)")
     }
 
     /// Each song once: the same address, or the same name by the same artist
@@ -64,11 +138,18 @@ enum Source {
         guard let u = URL(string: url) else { throw SourceError.message(String(localized: "Link inválido")) }
         // Not asked again what it refused: no request at all.
         if (ccPlainRefused || ccBlocked) && isCc(url) { return (403, "") }
+        let site = siteOf(url)
+        if let site, refused(site) { return (429, "") }
+        // Never two requests to the same site at once or right after each other.
+        if let site { let w = waitFor(site, gap: site.minGap); if w > 0 { try? await Task.sleep(nanoseconds: UInt64(w * 1_000_000_000)) } }
+        noteAsked(url)
         var req = URLRequest(url: u)
         if let agent { req.setValue(agent, forHTTPHeaderField: "User-Agent") }
         let (data, resp) = try await session.data(for: req)
         let code = (resp as? HTTPURLResponse)?.statusCode ?? 0
         if code == 403 && isCc(url) { ccPlainRefused = true }
+        // Too many requests (or, there, refused outright): the site is left alone for a while.
+        if let site, site != .cc, code == 429 || (code == 403 && site != .search) { noteRefused(site) }
         return (code, String(decoding: data, as: UTF8.self))
     }
 
@@ -510,6 +591,20 @@ enum Source {
     /// The same song on the other site: Ultimate Guitar's best voted chord sheet
     /// (a tab when it has no chords) when `ug`, Cifra Club's song page otherwise.
     /// Matched by artist and title. Nil when the site does not have it.
+    private static func withoutGuests(_ title: String) -> String {
+        let t = title.replacingOccurrences(of: #"\s*[(\[][^)\]]*[)\]]"#, with: "", options: .regularExpression)
+            .trimmingCharacters(in: .whitespaces)
+        return t.isEmpty ? title : t
+    }
+    /// The same artist, written either way ("Zezé Di Camargo E Luciano", "Zeze Di Camargo & Luciano").
+    private static func sameArtist(_ a: String, _ b: String) -> Bool {
+        func key(_ s: String) -> String {
+            loose(s.replacingOccurrences(of: #"(?i)\s+(e|&|and|y)\s+"#, with: " ", options: .regularExpression))
+        }
+        let (x, y) = (key(a), key(b))
+        return x == y || (min(x.count, y.count) >= 5 && (x.contains(y) || y.contains(x)))
+    }
+
     static func counterpart(artist: String, title: String, ug: Bool) async throws -> String? {
         var name = title
         for suffix in [" (Tab)", " (Baixo)"] where name.hasSuffix(suffix) { name.removeLast(suffix.count) }
@@ -518,8 +613,11 @@ enum Source {
         var url: String?
         if ug {
             let order = ["chords", "tab"]
-            url = try await ugSearch("\(artist) \(name)")
-                .filter { order.contains($0.kind) && loose($0.title) == loose(name) && loose($0.artist) == loose(artist) }
+            // Ultimate Guitar names a song without its guests ("(part. ...)") and a
+            // pair of artists with "&" where Cifra Club writes "E".
+            let bare = withoutGuests(name)
+            url = try await ugSearch("\(artist) \(bare)")
+                .filter { order.contains($0.kind) && loose(withoutGuests($0.title)) == loose(bare) && sameArtist($0.artist, artist) }
                 .min { a, b in
                     let (x, y) = (order.firstIndex(of: a.kind)!, order.firstIndex(of: b.kind)!)
                     return x != y ? x < y : a.votes > b.votes
@@ -896,6 +994,7 @@ enum WebFetcher {
         guard let u = URL(string: url) else { return nil }
         let cc = Source.isCc(url)
         if cc && Source.ccBlocked { return nil }
+        Source.noteAsked(url)
         let cfg = WKWebViewConfiguration()
         if let r = await ruleList() { cfg.userContentController.add(r) }
         let web = WKWebView(frame: CGRect(x: 0, y: 0, width: 400, height: 800), configuration: cfg)
@@ -917,7 +1016,7 @@ enum WebFetcher {
             case .chords:
                 // "done": the page finished loading without chords (a song taken down by the site).
                 if let html = await eval(web, "(function(){var h=document.documentElement.outerHTML;return (document.querySelector('pre')||h.indexOf('wiki_tab')>=0)?h:(document.readyState=='complete'?'done':null)})()") as? String {
-                    if html != "done" { if cc { Source.noteCcTimeout(false) }; return html }
+                    if html != "done" { if cc { Source.noteCcAnswered() }; return html }
                     // Loaded, and still no chords a few seconds later: there are none.
                     bare += 1
                     if bare >= 5 { return nil }
@@ -928,6 +1027,7 @@ enum WebFetcher {
                 if let n = await eval(web, "document.readyState == 'complete' ? document.querySelectorAll('a[href]').length : -1") as? Int {
                     steady = n > 0 && n == lastCount ? steady + 1 : 0
                     if steady >= 3 {
+                        if cc { Source.noteCcAnswered() }
                         return await eval(web, "document.documentElement.outerHTML") as? String
                     }
                     lastCount = n

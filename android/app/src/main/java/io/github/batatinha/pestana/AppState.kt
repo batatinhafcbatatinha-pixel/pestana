@@ -142,7 +142,7 @@ class AppState(context: Context) {
             var done = 0
             for (pl in lists) {
                 // Spaced out: many pages in a row get the connection refused by the site.
-                if (done > 0) delay(Source.BULK_GAP_MS)
+                Source.pace(pl.url)
                 if (Source.ccBlocked && Source.isCc(pl.url)) break
                 val head = app.getString(R.string.importing_playlist, pl.label, done + 1, lists.size)
                 importing = head
@@ -169,10 +169,18 @@ class AppState(context: Context) {
         }
     }
 
+    /** Until when (wall clock) Cifra Club holds the downloads back, while there are songs waiting. */
+    var pausedUntil by mutableStateOf<Long?>(null)
+        private set
+    private var resumeJob: Job? = null
+
     /** Once the site lets this connection in again, the quiet download carries on. */
     private fun resumeAfterBlock() {
-        scope.launch {
+        resumeJob?.cancel()
+        pausedUntil = System.currentTimeMillis() + Source.ccBlockedMs
+        resumeJob = scope.launch {
             delay(Source.ccBlockedMs + 1_000)
+            pausedUntil = null
             syncSaved()
         }
     }
@@ -195,7 +203,7 @@ class AppState(context: Context) {
             var ok = 0
             download = 0 to todo.size
             for ((i, s) in todo.withIndex()) {
-                if (i > 0) delay(Source.BULK_GAP_MS)
+                Source.pace(s.url)
                 // The site refuses this connection for now: the rest waits for another time.
                 if (Source.ccBlocked && Source.isCc(s.url)) break
                 runCatching { Source.fetchSheet(app, s.url, s.id, s.title, s.artist) }.onSuccess { sheet ->
@@ -207,8 +215,8 @@ class AppState(context: Context) {
                 download = (i + 1) to todo.size
             }
             download = null
+            // The quiet download takes the rest: Ultimate Guitar meanwhile, Cifra Club after the pause.
             changed()
-            if (Source.ccBlocked) resumeAfterBlock()
             toast = if (Source.ccBlocked && ok < todo.size) app.getString(R.string.error_site_busy)
             else if (ok == todo.size) app.resources.getQuantityString(R.plurals.toast_saved_offline, ok, ok)
             else app.resources.getQuantityString(R.plurals.toast_saved_offline_partial, todo.size, ok, todo.size)
@@ -223,6 +231,20 @@ class AppState(context: Context) {
     private val saving = ArrayDeque<SongRef>()
     private var saveJob: Job? = null
     private val saveFailed = HashSet<String>()
+    /** Songs Ultimate Guitar does not have, not looked for there again for a week (kept across launches). */
+    private val ugPrefs = app.getSharedPreferences("ugMissing", Context.MODE_PRIVATE)
+    private val ugMissing: MutableSet<String> = HashSet<String>().also { set ->
+        if (System.currentTimeMillis() - ugPrefs.getLong("since", 0L) > 7 * 24 * 3_600_000L) {
+            ugPrefs.edit().clear().putLong("since", System.currentTimeMillis()).apply()
+        } else {
+            set += ugPrefs.getStringSet("ids", emptySet()).orEmpty()
+        }
+    }
+
+    private fun noteUgMissing(id: String) {
+        ugMissing += id
+        ugPrefs.edit().putStringSet("ids", HashSet(ugMissing)).apply()
+    }
 
     /**
      * Keeps the phone's copy of the sheets in line with the library: drops the
@@ -231,33 +253,68 @@ class AppState(context: Context) {
      */
     fun syncSaved() {
         db.pruneCache()
+        // One read of what is saved and what is queued, not a query per song.
+        val saved = db.sheetUrls()
+        val queued = saving.mapTo(HashSet()) { it.id }
         db.keptSongs()
-            .filter { s -> !s.isLocal && s.id !in saveFailed && saving.none { it.id == s.id } && !db.hasSheet(s.url) }
+            .filter { s -> !s.isLocal && s.id !in saveFailed && s.id !in queued && s.url !in saved }
             .forEach { saving.addLast(it) }
         if (saving.isEmpty() || saveJob?.isActive == true || downloadJob?.isActive == true || importJob?.isActive == true) return
         saveJob = scope.launch {
-            var first = true
+            var waiting = false
             while (true) {
                 val s = saving.removeFirstOrNull() ?: break
                 if (db.hasSheet(s.url)) continue
-                // One page at a time, spaced out: many in a row get the connection refused by the site.
-                if (!first) delay(Source.BULK_GAP_MS)
-                first = false
-                // Refused for now: the rest waits for the next time the library changes or the app starts.
-                if (Source.ccBlocked && Source.isCc(s.url)) { saving.clear(); resumeAfterBlock(); break }
+                // Cifra Club refuses this connection for now: its sheet is fetched once the
+                // pause is over; meanwhile the song gets its Ultimate Guitar one, once.
+                val blocked = Source.ccBlocked && Source.isCc(s.url)
+                if (blocked) {
+                    waiting = true
+                    if (pausedUntil == null) pausedUntil = System.currentTimeMillis() + Source.ccBlockedMs
+                    if (s.id in ugMissing || db.otherSheetFor(s.id, s.url) != null) continue
+                    // Ultimate Guitar too is left alone for a while.
+                    if (Source.refused(Source.Site.UG)) continue
+                }
+                // One page at a time, spaced out at each site's pace, so no site has a reason to refuse.
+                if (blocked) {
+                    Source.pace(Source.Site.UG)
+                    val u = runCatching { Source.counterpart(app, s.artist, s.title, ug = true) }.getOrNull()
+                    val ug = if (u == null) null else runCatching { Source.fetchSheet(app, u, s.id, s.title, s.artist) }.getOrNull()
+                    // Not found (rather than refused): not looked for there again for a while.
+                    if (ug != null) { db.saveSheet(ug); savedVersion++ } else if (!Source.refused(Source.Site.UG)) noteUgMissing(s.id)
+                    continue
+                }
+                Source.pace(s.url)
                 runCatching { Source.fetchSheet(app, s.url, s.id, s.title, s.artist) }
                     .onSuccess { sheet ->
                         db.saveSheet(sheet)
                         db.updateSongMeta(s.id, sheet.title, sheet.artist)
                         savedVersion++
                     }
-                    // Not retried until the app starts again (page gone, no connection), unless the site refused it.
-                    .onFailure { if (!(Source.ccBlocked && Source.isCc(s.url))) saveFailed += s.id }
+                    .onFailure {
+                        // Refused: asked again after the pause. Otherwise not retried until the
+                        // app starts again (page gone, no connection).
+                        if (Source.ccBlocked && Source.isCc(s.url)) { waiting = true; saving.addLast(s) } else saveFailed += s.id
+                    }
             }
+            if (waiting) resumeAfterBlock()
             // Whatever stopped being wanted while this ran goes away.
             db.pruneCache()
             dataVersion++
         }
+    }
+
+    /**
+     * Opens a song from a list. One whose sheet is still on its way, while
+     * Cifra Club holds this connection back, says so instead of opening a page
+     * that cannot load.
+     */
+    fun openSong(s: SongRef, queue: List<SongRef>) {
+        if (!s.isLocal && Source.ccBlocked && Source.isCc(s.url) && !db.hasSheet(s.url) && db.otherSheetFor(s.id, s.url) == null) {
+            toast = app.getString(R.string.song_still_downloading)
+            return
+        }
+        go(Screen.Song(s, queue))
     }
 
     fun go(s: Screen) {

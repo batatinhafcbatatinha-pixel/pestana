@@ -419,6 +419,16 @@ struct SettingsView: View {
                 Button("Apagar cifras salvas para offline (\(cached))") { model.store.clearCache(); cached = 0; model.say(String(localized: "Cache apagado")) }
                 Button("Limpar histórico") { model.store.clearRecents(); model.changed(); model.say(String(localized: "Histórico limpo")) }
             }
+            Section("Atualizações") {
+                if let u = model.update {
+                    Link("Atualizar para \(u.version)", destination: u.page)
+                    Text("Uma nova versão (\(u.version)) está disponível").font(.footnote).foregroundColor(t.muted)
+                } else {
+                    Button(model.checkingUpdate ? String(localized: "Procurando…") : String(localized: "Procurar atualizações")) { model.checkUpdate(manual: true) }
+                        .disabled(model.checkingUpdate)
+                }
+                Text("Versão instalada: \(AppModel.installedVersion)").font(.footnote).foregroundColor(t.muted)
+            }
             Section("Sobre") {
                 Text("Pestana · código aberto (MIT). As cifras pertencem aos seus autores e sites de origem; o app só as exibe para uso pessoal.")
                     .font(.footnote).foregroundColor(t.muted)

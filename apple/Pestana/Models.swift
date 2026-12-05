@@ -268,6 +268,8 @@ struct Playlist: Hashable, Identifiable {
     var pinned = false
     /// Where an imported playlist came from ("Spotify · Fulano"); "" for one made here.
     var source = ""
+    /// When it last changed (its songs, their order, its name or picture), in ms.
+    var modified: Int64 = 0
 }
 
 /// A version of a song added by its own link ("…/song/versao-2.html"): shown

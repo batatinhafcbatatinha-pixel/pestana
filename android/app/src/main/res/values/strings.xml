@@ -402,4 +402,11 @@
     <string name="update_downloading">Downloading the update… %1$d%%</string>
     <string name="update_allow_install">Allow Pestana to install updates, then tap Update again</string>
     <string name="update_failed">Couldn\'t update: %1$s</string>
+    <string name="cc_busy_showing_ug">Cifra Club is refusing requests for a few minutes: showing Ultimate Guitar\'s sheet. Cifra Club\'s is saved later.</string>
+    <string name="downloads_paused">Cifra Club paused the downloads until %1$s; they continue on their own.</string>
+    <string name="song_still_downloading">Still downloading this sheet: Cifra Club is pausing for a few minutes.</string>
+    <string name="order_custom">Custom order</string>
+    <string name="sort_modified">Last changed</string>
+    <string name="sort_count">Most songs</string>
+    <string name="sort_added">Recently added</string>
 </resources>
