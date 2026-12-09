@@ -142,8 +142,13 @@ object Source {
         }
     }
 
-    /** Waits until a download in the background may ask `site` for its next page. */
-    suspend fun paceBackground(site: Site) {
+    /**
+     * Waits until a download in the background may ask `site` for its next page.
+     * `shared`: kept to the background's third of the site's pages; a profile's
+     * lists, which the person is watching arrive, are not (still spaced out, and
+     * still after whatever the person opens).
+     */
+    suspend fun paceBackground(site: Site, shared: Boolean = true) {
         pace(site)
         while (true) {
             val now = android.os.SystemClock.elapsedRealtime()
@@ -152,13 +157,14 @@ object Source {
                 held > 0 -> held
                 foreground.get() > 0 -> 1_000L
                 now - lastForeground < QUIET_AFTER -> QUIET_AFTER - (now - lastForeground)
-                else -> backgroundShareWait(site, now)
+                shared -> backgroundShareWait(site, now)
+                else -> 0L
             }
             if (w <= 0) return
             kotlinx.coroutines.delay(w)
         }
     }
-    suspend fun paceBackground(url: String) { paceBackground(siteOf(url) ?: return) }
+    suspend fun paceBackground(url: String, shared: Boolean = true) { paceBackground(siteOf(url) ?: return, shared) }
 
     /** Someone is waiting for a page right now. */
     internal val foregroundBusy get() = foreground.get() > 0
@@ -1099,7 +1105,7 @@ internal object WebFetcher {
         if (cc && Source.ccBlocked) return@withContext null
         Source.noteAsked(url)
         val t0 = android.os.SystemClock.elapsedRealtime()
-        Source.log("webview abck=${runCatching { android.webkit.CookieManager.getInstance().getCookie(url) }.getOrNull()?.split(';')?.map { it.trim() }?.firstOrNull { it.startsWith("_abck=") }?.split('~')?.getOrNull(1) ?: "none"} $url")
+        Source.log("webview $url")
         // A list around the answer: null from here is the page never settling.
         val got = withTimeoutOrNull(timeoutMs) {
             listOf(suspendCancellableCoroutine<String?> { cont ->
@@ -1126,7 +1132,11 @@ internal object WebFetcher {
                     // Skip ads and trackers: only the site, its CDN and challenge pages load.
                     override fun shouldInterceptRequest(view: WebView, request: WebResourceRequest): WebResourceResponse? {
                         val host = request.url.host ?: return null
-                        val ok = allowedHosts.any { host.contains(it) }
+                        // A Cifra Club sheet comes in the page's own HTML: nothing else of the
+                        // page is asked for. Its ~60 scripts and styles, cut off when the chords
+                        // show up and the WebView goes, got the connection held back by the
+                        // site's CDN after two or three songs (25 s stalls).
+                        val ok = allowedHosts.any { host.contains(it) } && !(cc && wait == Wait.CHORDS && !request.isForMainFrame)
                         if (ok) return null
                         return WebResourceResponse("text/plain", "utf-8", ByteArrayInputStream(ByteArray(0)))
                     }
@@ -1178,9 +1188,7 @@ internal object WebFetcher {
                 handler.postDelayed(poll, 800)
             })
         }
-        val abck = runCatching { android.webkit.CookieManager.getInstance().getCookie(url) }.getOrNull()
-            ?.split(';')?.map { it.trim() }?.firstOrNull { it.startsWith("_abck=") }?.split('~')?.getOrNull(1) ?: "none"
-        Source.log("webview ${if (got == null) "timeout" else if (got.first() == null) "denied/none" else "ok"} ${android.os.SystemClock.elapsedRealtime() - t0}ms abck=$abck $url")
+        Source.log("webview ${if (got == null) "timeout" else if (got.first() == null) "denied/none" else "ok"} ${android.os.SystemClock.elapsedRealtime() - t0}ms $url")
         if (cc && wait == Wait.CHORDS) Source.noteCcTimeout(got == null, background = !Source.foregroundBusy)
         if (cc && got?.first() != null) Source.noteCcAnswered()
         got?.first()

@@ -142,7 +142,7 @@ class AppState(context: Context) {
             var done = 0
             for (pl in lists) {
                 // Spaced out: many pages in a row get the connection refused by the site.
-                Source.paceBackground(pl.url)
+                Source.paceBackground(pl.url, shared = false)
                 if (Source.ccBlocked && Source.isCc(pl.url)) break
                 val head = app.getString(R.string.importing_playlist, pl.label, done + 1, lists.size)
                 importing = head
@@ -265,6 +265,8 @@ class AppState(context: Context) {
         saveJob = scope.launch {
             var waiting = false
             while (true) {
+                // A profile being imported goes first: its lists are what the person is waiting for.
+                while (importJob?.isActive == true) delay(2_000)
                 val s = saving.removeFirstOrNull() ?: break
                 if (db.hasSheet(s.url)) continue
                 // Cifra Club refuses this connection for now: its sheet is fetched once the
