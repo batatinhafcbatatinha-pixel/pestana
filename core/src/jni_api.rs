@@ -120,6 +120,38 @@ pub extern "system" fn Java_io_github_batatinha_pestana_Native_ugSearch(mut env:
 }
 
 #[no_mangle]
+pub extern "system" fn Java_io_github_batatinha_pestana_Native_songsterrChords(
+    mut env: JNIEnv,
+    _: JClass,
+    chordpro: JString,
+    title: JString,
+    artist: JString,
+) -> jstring {
+    let c = get(&mut env, &chordpro);
+    let t = get(&mut env, &title);
+    let a = get(&mut env, &artist);
+    let r = crate::songsterr::chordpro(&c, &t, &a);
+    out(&mut env, &r)
+}
+
+#[no_mangle]
+pub extern "system" fn Java_io_github_batatinha_pestana_Native_songsterrTab(
+    mut env: JNIEnv,
+    _: JClass,
+    track: JString,
+    vocals: JString,
+    title: JString,
+    artist: JString,
+) -> jstring {
+    let tr = get(&mut env, &track);
+    let v = get(&mut env, &vocals);
+    let t = get(&mut env, &title);
+    let a = get(&mut env, &artist);
+    let r = crate::songsterr::tab(&tr, &v, &t, &a);
+    out(&mut env, &r)
+}
+
+#[no_mangle]
 #[allow(clippy::too_many_arguments)]
 pub extern "system" fn Java_io_github_batatinha_pestana_Native_render(
     mut env: JNIEnv,

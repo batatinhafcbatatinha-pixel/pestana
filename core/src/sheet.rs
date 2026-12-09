@@ -423,6 +423,25 @@ fn is_tab_note(line: &str) -> bool {
     l.starts_with("tab -") || l.starts_with("tablatura")
 }
 
+/// The section is a solo for the instrument this staff is for: "Bass Solo"
+/// over a guitar's six strings is the guitar playing along, not its solo; nor
+/// is a drum, keyboard, sax or vocal solo.
+fn solo_for(section: &str, strings: usize) -> bool {
+    if !section.contains("solo") {
+        return false;
+    }
+    let says = |words: &[&str]| words.iter().any(|w| section.contains(w));
+    let bass = says(&["bass", "baixo", "bajo"]);
+    let guitar = says(&["guitar", "guitarra", "violão", "violao"]);
+    if says(&["drum", "bateria", "keyboard", "teclado", "piano", "organ", "órgão", "orgao", "sax", "vocal", "voz", "synth"]) {
+        return false;
+    }
+    match strings {
+        4 | 5 => !guitar,
+        _ => !bass,
+    }
+}
+
 /// A remark line printed under tablature (palm mute dots, "let ring"...).
 fn is_tab_mark(line: &str) -> bool {
     let t = line.trim();
@@ -454,12 +473,12 @@ fn classify(lines: &[String]) -> Vec<Item> {
             continue;
         }
         if is_tab_line(line) {
-            let kind = if section.contains("solo") { TabKind::Solo } else { TabKind::Riff };
             let mut block = TabBlock::default();
             while i < lines.len() && is_tab_line(&lines[i]) {
                 block.rows.push(lines[i].clone());
                 i += 1;
             }
+            let kind = if solo_for(&section, block.rows.len()) { TabKind::Solo } else { TabKind::Riff };
             // Lines glued on top (no blank line between) belong to the drawing.
             while block.above.len() < 3 {
                 match items.last() {
@@ -1102,6 +1121,8 @@ fn wrap_tab(block: &TabBlock, cols: usize, fmt: &dyn Fn(&Chord) -> String, out: 
         if n > 0 {
             out.push(K_BLANK, vec![]);
         }
+        // Cut just before a bar line: the string's name already ends in one ("e||--").
+        let start = if start > 0 && start + 1 < end && rows.iter().all(|r| col(r, start) == '|') { start + 1 } else { start };
         let (from, pad) = if start == 0 { (0, 0) } else { (plen + start, plen) };
         for o in &above {
             emit_over(o, from, plen + end, pad, out);
@@ -1355,6 +1376,26 @@ C            G
         assert!(text.iter().all(|l| l.chars().count() <= 20), "{text:?}");
         assert!(text[0].starts_with("e|") && text[1].starts_with("B|"));
         assert!(!text.iter().any(|l| l.ends_with('1') && l.contains("--1")), "{text:?}");
+    }
+
+    #[test]
+    fn a_solo_is_the_staffs_own_instruments() {
+        assert!(solo_for("guitar solo", 6) && solo_for("solo", 6) && solo_for("main solo (i)", 6));
+        assert!(!solo_for("bass solo", 6) && !solo_for("solo de bateria", 6) && !solo_for("verse", 6));
+        assert!(solo_for("bass solo", 4) && solo_for("solo", 4) && !solo_for("guitar solo", 4));
+    }
+
+    #[test]
+    fn wrapped_tab_does_not_double_the_bar() {
+        // Bars a bit wider than the screen: the cut falls just before a "|".
+        let bar = "--1--2--3--4--5--6--";
+        let rows: Vec<String> = ["e", "B"].iter().map(|n| format!("{n}|{bar}|{bar}|{bar}|")).collect();
+        let block = TabBlock { rows, ..Default::default() };
+        let mut out = Out { lines: Vec::new() };
+        wrap_tab(&block, 21, &|c: &Chord| c.name(false), &mut out);
+        let text: Vec<String> = out.lines.iter().map(|(_, s)| s.iter().map(|(_, t)| t.as_str()).collect()).collect();
+        assert!(text.iter().filter(|l| !l.is_empty()).count() >= 4, "{text:?}");
+        assert!(!text.iter().any(|l| l.contains("||")), "{text:?}");
     }
 
     #[test]

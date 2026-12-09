@@ -87,6 +87,7 @@ import io.github.batatinha.pestana.Rendered
 import io.github.batatinha.pestana.Screen
 import io.github.batatinha.pestana.Sheet
 import io.github.batatinha.pestana.SongPrefs
+import io.github.batatinha.pestana.Songsterr
 import io.github.batatinha.pestana.SongRef
 import io.github.batatinha.pestana.Source
 import io.github.batatinha.pestana.Style
@@ -166,8 +167,12 @@ fun SongScreen(state: AppState, song: SongRef, queue: List<SongRef>) {
     // The site sheets are read from, chosen in the sheet and kept for the next
     // ones. The song is read on the chosen site when that one has it, found by
     // artist and title; its own site's page is downloaded only when it is the
-    // one read. The other site is offered only when it has the song.
+    // one read. The other site is offered only when it has the song. Songsterr,
+    // the third, is never a song's own site: always read as the song found there.
     val wantUg = settings.source == "ug"
+    val wantSs = settings.source == "songsterr"
+    var ssUrl by remember(song.id) { mutableStateOf<String?>(null) }
+    var ssLooked by remember(song.id) { mutableStateOf(false) }
     val ownUg = Source.isUg(song.url)
     var otherUrl by remember(song.id) { mutableStateOf<String?>(null) }
     var otherLooked by remember(song.id) { mutableStateOf(false) }
@@ -191,6 +196,16 @@ fun SongScreen(state: AppState, song: SongRef, queue: List<SongRef>) {
         otherLooked = true
     }
 
+    /** Looks for the song on Songsterr once, and keeps the answer with its own sheet when that is saved. */
+    suspend fun lookSs(title: String, artist: String) {
+        if (ssLooked || song.isLocal || title.isBlank()) return
+        val cur = state.db.sheet(song.url)
+        ssUrl = cur?.versions?.firstOrNull { it.label == Songsterr.LABEL }?.url
+            ?: runCatching { Songsterr.find(ctx, title, artist) }.getOrNull()
+                ?.also { u -> cur?.let { state.db.saveSheet(it.copy(versions = it.versions + io.github.batatinha.pestana.Version(Songsterr.LABEL, u))) } }
+        ssLooked = true
+    }
+
     /** A sheet from the database, or downloaded (always, when `force`). */
     suspend fun sheetAt(url: String, force: Boolean, title: String, artist: String): Result<Sheet> {
         if (!force) state.db.sheet(url)?.let { return Result.success(it) }
@@ -203,10 +218,21 @@ fun SongScreen(state: AppState, song: SongRef, queue: List<SongRef>) {
     suspend fun load(force: Boolean) {
         error = null
         otherNote = null
-        val wantsOther = !song.isLocal && ownUg != wantUg
+        val wantsOther = !song.isLocal && !wantSs && ownUg != wantUg
         val known = state.db.sheet(song.url)
         var sheet: Sheet? = null
-        if (wantsOther) {
+        if (wantSs && !song.isLocal) {
+            lookSs(known?.title ?: song.title, known?.artist ?: song.artist)
+            val u = ssUrl
+            if (u != null) {
+                switching = true
+                sheet = sheetAt(u, force, known?.title ?: song.title, known?.artist ?: song.artist).getOrNull()
+                switching = false
+                // Not opened there: the song's own site, saying so.
+                if (sheet == null) otherNote = ctx.getString(R.string.other_site_failed, Songsterr.LABEL)
+            }
+        }
+        if (sheet == null && wantsOther) {
             lookOther(known?.title ?: song.title, known?.artist ?: song.artist)
             val u = otherUrl
             if (u != null) {
@@ -219,19 +245,20 @@ fun SongScreen(state: AppState, song: SongRef, queue: List<SongRef>) {
         if (sheet == null) {
             if (song.isLocal && known == null) { error = ctx.getString(R.string.error_sheet_not_found); return }
             val ownResult = sheetAt(song.url, force && !song.isLocal, song.title, song.artist)
-            // Cifra Club's page did not open (timed out, no connection, or the site holding this
-            // one back for a while): the song's Ultimate Guitar sheet instead of an error, the one
-            // saved meanwhile or looked up now. Cifra Club's is still downloaded later.
-            if (ownResult.isFailure && !ownUg && !song.isLocal) {
-                val ug = state.db.otherSheetFor(song.id, song.url) ?: run {
+            // The song's own site did not open (timed out, no connection, or Cifra Club holding
+            // this one back for a while): the other site's sheet instead of an error, the one
+            // saved meanwhile or looked up now. Already tried above when it is the one chosen.
+            // The own site's is still downloaded later.
+            if (ownResult.isFailure && !song.isLocal && !wantsOther) {
+                val other = state.db.otherSheetFor(song.id, song.url) ?: run {
                     lookOther(known?.title ?: song.title, known?.artist ?: song.artist)
                     val u = otherUrl
                     if (u != null) sheetAt(u, false, song.title, song.artist).getOrNull() else null
                 }
-                if (ug != null) {
-                    otherNote = if (Source.ccBlocked) ctx.getString(R.string.cc_busy_showing_ug)
-                    else ctx.getString(R.string.other_site_failed, Source.CC_LABEL)
-                    sheet = ug
+                if (other != null) {
+                    otherNote = if (!ownUg && Source.ccBlocked) ctx.getString(R.string.cc_busy_showing_ug)
+                    else ctx.getString(R.string.other_site_failed, if (ownUg) Source.UG_LABEL else Source.CC_LABEL)
+                    sheet = other
                 }
             }
             if (sheet == null) {
@@ -239,6 +266,12 @@ fun SongScreen(state: AppState, song: SongRef, queue: List<SongRef>) {
                 otherUrl?.let { u ->
                     if (own.versions.none { it.label == otherLabel }) {
                         own = own.copy(versions = own.versions + io.github.batatinha.pestana.Version(otherLabel, u))
+                        state.db.saveSheet(own)
+                    }
+                }
+                ssUrl?.let { u ->
+                    if (own.versions.none { it.label == Songsterr.LABEL }) {
+                        own = own.copy(versions = own.versions + io.github.batatinha.pestana.Version(Songsterr.LABEL, u))
                         state.db.saveSheet(own)
                     }
                 }
@@ -256,21 +289,29 @@ fun SongScreen(state: AppState, song: SongRef, queue: List<SongRef>) {
         state.db.updateSongMeta(song.id, ref.title, ref.artist)
     }
 
-    LaunchedEffect(song.id, wantUg) { load(false) }
+    LaunchedEffect(song.id, settings.source) { load(false) }
     // A sheet saved by an older version of the app: read the page again quietly, keep the old one offline.
     LaunchedEffect(main?.url) {
         val m = main ?: return@LaunchedEffect
         if (song.isLocal || !state.db.isStale(m.url)) return@LaunchedEffect
-        sheetAt(m.url, true, m.title, m.artist).onSuccess { fresh -> if (main?.url == fresh.url) main = fresh }
+        // Not needed to play (the old copy is open): in the background's share of the site.
+        Source.paceBackground(m.url)
+        runCatching { Source.fetchSheet(ctx, m.url, song.id, m.title, m.artist, background = true) }
+            .map { Source.keepFound(it, state.db.sheet(m.url)) }
+            .onSuccess { fresh -> state.db.saveSheet(fresh); if (main?.url == fresh.url) main = fresh }
     }
-    // Reading the song's own site: look for it on the other one too, to offer it.
+    // Reading the song's own site (or Songsterr): look for it on the other ones too, to offer them.
     LaunchedEffect(main?.url) {
         val m = main ?: return@LaunchedEffect
-        if (m.url == song.url) lookOther(m.title, m.artist)
+        if (m.url == song.url || Songsterr.isSongsterr(m.url)) lookOther(m.title, m.artist)
+        lookSs(m.title, m.artist)
     }
     // Found only once its own page told the song's name: read it on the chosen site now.
     LaunchedEffect(otherUrl) {
-        if (otherUrl != null && ownUg != wantUg && main?.url == song.url && otherNote == null) load(false)
+        if (otherUrl != null && !wantSs && ownUg != wantUg && main?.url == song.url && otherNote == null) load(false)
+    }
+    LaunchedEffect(ssUrl) {
+        if (ssUrl != null && wantSs && main?.url == song.url && otherNote == null) load(false)
     }
 
     // Ultimate Guitar: the song's other sheets (chords, tabs, bass) come from the
@@ -309,20 +350,32 @@ fun SongScreen(state: AppState, song: SongRef, queue: List<SongRef>) {
             bassMissing = true
             return@LaunchedEffect
         }
-        val s = state.db.sheet(url) ?: runCatching { Source.fetchSheet(ctx, url, song.id, m.title, m.artist, version = true) }
-            .onSuccess { state.db.saveSheet(it) }.getOrNull()
+        // Read on bass, the sheet waits for it; otherwise it is only looked for in the
+        // background's share of the site, so that it never costs the next song its page.
+        val now = settings.instrument == "bass"
+        val s = state.db.sheet(url) ?: run {
+            if (!now) Source.paceBackground(url)
+            runCatching { Source.fetchSheet(ctx, url, song.id, m.title, m.artist, version = true, background = !now) }
+                .onSuccess { state.db.saveSheet(it) }.getOrNull()
+        }
         if (main?.url != m.url) return@LaunchedEffect
         if (s != null) bassSheet = s else bassMissing = true
     }
 
     // Cifra Club does not link a song's acoustic version on its page: ask for
     // it once, and keep it with the song's other versions when it exists.
-    LaunchedEffect(main) {
+    // After the bass one: one page at a time, the sheet open first.
+    val bassLooked = bassSheet != null || bassMissing
+    LaunchedEffect(main, bassLooked) {
         val m = main ?: return@LaunchedEffect
+        if (!bassLooked) return@LaunchedEffect
         if (!m.url.startsWith(Source.SITE) || m.versions.any(::isAcousticVersion)) return@LaunchedEffect
         val url = Source.acousticUrl(m.url)
-        val s = state.db.sheet(url) ?: runCatching { Source.fetchSheet(ctx, url, song.id, m.title, m.artist, version = true) }
-            .onSuccess { state.db.saveSheet(it) }.getOrNull() ?: return@LaunchedEffect
+        val s = state.db.sheet(url) ?: run {
+            Source.paceBackground(url)
+            runCatching { Source.fetchSheet(ctx, url, song.id, m.title, m.artist, version = true, background = true) }
+                .onSuccess { state.db.saveSheet(it) }.getOrNull()
+        } ?: return@LaunchedEffect
         extra[url] = s
         val known = m.copy(versions = m.versions + io.github.batatinha.pestana.Version("Acústica", url))
         state.db.saveSheet(known)
@@ -353,8 +406,21 @@ fun SongScreen(state: AppState, song: SongRef, queue: List<SongRef>) {
         flags = withContext(Dispatchers.Default) { Rendered.parse(Native.render(b.text, b.key, 0, false, 0, true, 0, 1000)) }
     }
 
+    // Songsterr's main sheet is its chords; the solos are in its tab, read with
+    // it (another site than Cifra Club's: nothing of its share) to offer them.
+    val ssTab = base?.takeIf { Songsterr.parse(it.url)?.kind == Songsterr.Kind.CHORDS }?.versions?.firstOrNull { it.label == "Tab" }?.url
+    var ssTabFlags by remember(ssTab) { mutableStateOf<Rendered?>(null) }
+    LaunchedEffect(ssTab) {
+        val url = ssTab ?: return@LaunchedEffect
+        val m = base ?: return@LaunchedEffect
+        val tab = extra[url] ?: state.db.sheet(url) ?: runCatching { Source.fetchSheet(ctx, url, song.id, m.title, m.artist, version = true, background = true) }
+            .onSuccess { state.db.saveSheet(it) }.getOrNull() ?: return@LaunchedEffect
+        extra[url] = tab
+        ssTabFlags = withContext(Dispatchers.Default) { Rendered.parse(Native.render(tab.text, tab.key, 0, false, 0, true, 0, 1000)) }
+    }
+
     val userVersions = remember(song.id, state.dataVersion) { state.db.userVersions(song.id) }
-    val sections = remember(base, flags, userVersions) {
+    val sections = remember(base, flags, userVersions, ssTabFlags) {
         val m = base ?: return@remember emptyList()
         val f = flags
         buildList {
@@ -363,6 +429,7 @@ fun SongScreen(state: AppState, song: SongRef, queue: List<SongRef>) {
             val simp = m.versions.firstOrNull { it.label.contains("simplif", true) || it.url.contains("simplificada") }
             if (simp != null) add(Section("Simplificada", simp.url, 0, simplified = true))
             if (f != null && f.hasSolos) add(Section("Solos", m.url, 2))
+            else if (ssTab != null && ssTabFlags?.hasSolos == true) add(Section("Solos", ssTab, 2))
             if (f != null && f.hasRiffs) add(Section("Riffs", m.url, 3))
             m.versions.filter { v ->
                 !v.label.contains("simplif", true) && !v.url.contains("simplificada") && !v.label.contains("principal", true) &&
@@ -536,8 +603,13 @@ fun SongScreen(state: AppState, song: SongRef, queue: List<SongRef>) {
                         val sites = buildList {
                             if (!ownUg || otherUrl != null) add("cifraclub" to "Cifra Club")
                             if (ownUg || otherUrl != null) add("ug" to "Ultimate Guitar")
+                            if (ssUrl != null) add("songsterr" to Songsterr.LABEL)
                         }
-                        val site = if (m != null && Source.isUg(m.url)) "ug" else "cifraclub"
+                        val site = when {
+                            m != null && Songsterr.isSongsterr(m.url) -> "songsterr"
+                            m != null && Source.isUg(m.url) -> "ug"
+                            else -> "cifraclub"
+                        }
                         if (!song.isLocal && m != null) SelectChip(sites, site) { settings.putSource(it) }
                         val instruments = io.github.batatinha.pestana.Instruments.all.filter { (id, _) ->
                             when (id) {
@@ -955,6 +1027,8 @@ private fun isBassVersion(v: io.github.batatinha.pestana.Version) =
     // An Ultimate Guitar address names its kind ("-bass-718956"); the song's own name may say "bass" too.
     if (Source.isOtherSite(v)) false
     else if (Source.isUg(v.url)) Source.ugKind(v.url) == "bass"
+    // Songsterr's bass tab; its lead sheet is a version of the bass one, offered in bass mode.
+    else if (Songsterr.isSongsterr(v.url)) Songsterr.parse(v.url)?.let { it.kind == Songsterr.Kind.BASS && !it.lead } == true
     else v.label.contains("baixo", true) || v.url.contains("baixo", true) || v.url.contains("bass", true)
 
 private const val CHORD_TAG = "chord"

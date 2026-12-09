@@ -14,6 +14,8 @@ import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.withPermit
+import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.async
 import kotlinx.coroutines.withTimeoutOrNull
 import org.json.JSONArray
 import org.json.JSONObject
@@ -34,6 +36,9 @@ import kotlin.coroutines.resume
 object Source {
     const val SITE = "https://www.cifraclub.com.br"
     private const val SEARCH = "https://solr.sscdn.co/cc/c7/?q="
+
+    /** One line per request, for `adb logcat -s Pestana`: what the app asks the sites and when. */
+    internal fun log(msg: String) { android.util.Log.i("Pestana", (if (foreground.get() > 0) "[fg] " else "[bg] ") + msg) }
 
     private var ua: String? = null
     private fun userAgent(ctx: Context): String =
@@ -60,9 +65,11 @@ object Source {
      * the one before it on the same site, which a person never notices.
      */
     enum class Site(val bulkGap: Long, val perWindow: Int, val minGap: Long) {
-        CC(15_000, 20, 1_000),
+        CC(30_000, 20, 1_000),
         UG(8_000, 40, 500),
         SPOTIFY(3_000, 30, 500),
+        /** Songsterr's API, its CDN and its ChordPro files. */
+        SONGSTERR(5_000, 40, 300),
         /** Cifra Club's search (another host, which has never refused). */
         SEARCH(0, Int.MAX_VALUE, 150),
     }
@@ -77,6 +84,7 @@ object Source {
             host.endsWith("cifraclub.com.br") -> Site.CC
             host.endsWith("ultimate-guitar.com") -> Site.UG
             host.endsWith("spotify.com") -> Site.SPOTIFY
+            host.endsWith("songsterr.com") || host == Songsterr.CDN_HOST -> Site.SONGSTERR
             host.endsWith("sscdn.co") -> Site.SEARCH
             else -> null
         }
@@ -116,6 +124,85 @@ object Source {
     }
     suspend fun pace(url: String) { pace(siteOf(url) ?: return) }
 
+    /**
+     * Pages the person is waiting for (a sheet being opened), in flight. The
+     * downloads in the background give way to them: they never run at the same
+     * time, nor right after, and never use more than a third of a site's pages,
+     * so what is opened to play never finds the site refusing.
+     */
+    private val foreground = java.util.concurrent.atomic.AtomicInteger()
+    /** When the person last waited for a page; the app's start counts, as a song is usually opened right after. */
+    @Volatile private var lastForeground = android.os.SystemClock.elapsedRealtime()
+    private const val QUIET_AFTER = 20_000L
+
+    suspend fun <T> asForeground(block: suspend () -> T): T {
+        foreground.incrementAndGet()
+        try {
+            return block()
+        } finally {
+            foreground.decrementAndGet()
+            lastForeground = android.os.SystemClock.elapsedRealtime()
+        }
+    }
+
+    /**
+     * Waits until a download in the background may ask `site` for its next page.
+     * `shared`: kept to the background's third of the site's pages; a profile's
+     * lists, which the person is watching arrive, are not (still spaced out, and
+     * still after whatever the person opens).
+     */
+    suspend fun paceBackground(site: Site, shared: Boolean = true) {
+        pace(site)
+        while (true) {
+            val now = android.os.SystemClock.elapsedRealtime()
+            val held = if (site == Site.CC) bgHeldUntil - System.currentTimeMillis() else 0L
+            val w = when {
+                held > 0 -> held
+                foreground.get() > 0 -> 1_000L
+                now - lastForeground < QUIET_AFTER -> QUIET_AFTER - (now - lastForeground)
+                shared -> backgroundShareWait(site, now)
+                else -> 0L
+            }
+            if (w <= 0) return
+            kotlinx.coroutines.delay(w)
+        }
+    }
+    suspend fun paceBackground(url: String, shared: Boolean = true) { paceBackground(siteOf(url) ?: return, shared) }
+
+    /** Someone is waiting for a page right now. */
+    internal val foregroundBusy get() = foreground.get() > 0
+
+    /**
+     * Until when (wall clock, kept across launches) the background leaves
+     * Cifra Club alone: a page of its own that stalled is the site starting to
+     * hold the connection back, so the downloads stop there, long before the
+     * site refuses anything, and the person opening a song is not held back by it.
+     */
+    @Volatile private var bgHeldUntil = 0L
+    /** The background is leaving Cifra Club alone for now. */
+    val bgHeld get() = System.currentTimeMillis() < bgHeldUntil
+    @Volatile private var bgStalls = 0
+
+    private fun noteBgStall() {
+        val pause = (CC_BLOCK_PAUSE shl bgStalls.coerceAtMost(4)).coerceAtMost(CC_BLOCK_MAX)
+        bgStalls++
+        bgHeldUntil = System.currentTimeMillis() + pause
+        log("background holds off Cifra Club for ${pause / 60_000} min (stall ${bgStalls})")
+        blockPrefs?.edit()?.putLong("bgHeldUntil", bgHeldUntil)?.putInt("bgStalls", bgStalls)?.apply()
+    }
+
+    /** How long until the background has a page of `site`'s window left: it gets a third of them, the person the rest. */
+    private fun backgroundShareWait(site: Site, now: Long): Long {
+        if (site.perWindow == Int.MAX_VALUE) return 0
+        val times = asked.getValue(site)
+        synchronized(times) {
+            while (times.isNotEmpty() && now - times.first() > WINDOW) times.removeFirst()
+            val share = ((if (careful(site)) site.perWindow / 2 else site.perWindow) / 3).coerceAtLeast(1)
+            if (times.size < share) return 0
+            return times.elementAt(times.size - share) + WINDOW - now + 1
+        }
+    }
+
     /** Until when (wall clock) Ultimate Guitar or Spotify refuse this connection: not asked before then. */
     private val refusedUntil = java.util.concurrent.ConcurrentHashMap<Site, Long>()
     fun refused(site: Site) = (refusedUntil[site] ?: 0L) > System.currentTimeMillis()
@@ -135,13 +222,28 @@ object Source {
         blockPrefs = ctx.getSharedPreferences("net", Context.MODE_PRIVATE).also {
             ccBlockedUntil = it.getLong("ccBlockedUntil", 0L)
             ccStrikes = it.getInt("ccStrikes", 0)
+            bgHeldUntil = it.getLong("bgHeldUntil", 0L)
+            bgStalls = it.getInt("bgStalls", 0)
+            ccPlainRefused = System.currentTimeMillis() - it.getLong("ccPlainRefusedAt", 0L) < PLAIN_REFUSED_FOR
             Site.entries.forEach { s -> refusedUntil[s] = it.getLong("refused.$s", 0L) }
         }
     }
     private var ccTimeouts = 0
 
-    /** A page of the site that never finished: two in a row are taken for the site holding the connection back. */
-    internal fun noteCcTimeout(timedOut: Boolean) {
+    /** The bot wall refused a plain request: for a day, every page goes straight to the WebView without asking it so first. */
+    private const val PLAIN_REFUSED_FOR = 24 * 60 * 60_000L
+
+    /**
+     * A page of the site that never finished. One of the background's holds
+     * the background off (see [bgHeldUntil]); two in a row that someone waited
+     * for are taken for the site holding the connection back.
+     */
+    internal fun noteCcTimeout(timedOut: Boolean, background: Boolean) {
+        if (timedOut) log("cc page timed out")
+        if (background) {
+            if (timedOut) noteBgStall()
+            return
+        }
         ccTimeouts = if (timedOut) ccTimeouts + 1 else 0
         if (ccTimeouts >= 2) { ccTimeouts = 0; noteCcBlocked() }
     }
@@ -153,11 +255,13 @@ object Source {
         // remembers the connection and refuses again soon. Only a long run of answered
         // pages brings the pause back down to the first one.
         ccAnsweredRun++
+        if (bgStalls != 0 && ccAnsweredRun >= 10) { bgStalls = 0; blockPrefs?.edit()?.putInt("bgStalls", 0)?.apply() }
         if (ccStrikes != 0 && ccAnsweredRun >= 10) { ccStrikes = 0; blockPrefs?.edit()?.putInt("ccStrikes", 0)?.apply() }
     }
     private var ccAnsweredRun = 0
 
     internal fun noteCcBlocked() {
+        log("cc blocked (strike ${ccStrikes + 1})")
         val pause = (CC_BLOCK_PAUSE shl ccStrikes.coerceAtMost(4)).coerceAtMost(CC_BLOCK_MAX)
         ccStrikes++
         ccAnsweredRun = 0
@@ -167,7 +271,7 @@ object Source {
     }
     fun isCc(url: String) = runCatching { URL(url).host.endsWith("cifraclub.com.br") }.getOrDefault(false)
 
-    private fun get(ctx: Context, url: String, timeout: Int = 12000, agent: String? = null): Pair<Int, String> {
+    internal fun get(ctx: Context, url: String, timeout: Int = 12000, agent: String? = null): Pair<Int, String> {
         // Not asked again what it refused: no request at all.
         if ((ccPlainRefused || ccBlocked) && isCc(url)) return 403 to ""
         val site = siteOf(url)
@@ -183,8 +287,13 @@ object Source {
             c.setRequestProperty("User-Agent", agent ?: userAgent(ctx))
             c.setRequestProperty("Accept-Language", "pt-BR,pt;q=0.9,en;q=0.6")
             c.setRequestProperty("Accept-Encoding", "gzip")
+            val t0 = android.os.SystemClock.elapsedRealtime()
             val code = c.responseCode
-            if (code == 403 && isCc(url)) ccPlainRefused = true
+            log("http $code ${android.os.SystemClock.elapsedRealtime() - t0}ms $url")
+            if (code == 403 && isCc(url)) {
+                ccPlainRefused = true
+                blockPrefs?.edit()?.putLong("ccPlainRefusedAt", System.currentTimeMillis())?.apply()
+            }
             // Too many requests (or, there, refused outright): the site is left alone for a while.
             if (site != null && site != Site.CC && (code == 429 || (code == 403 && site != Site.SEARCH))) noteRefused(site)
             val stream = (if (code >= 400) c.errorStream else c.inputStream) ?: return code to ""
@@ -331,13 +440,13 @@ object Source {
     fun cachedArtistPage(slug: String) = artistPages[slug]
 
     /** A page of the site as HTML: plain HTTP, or the WebView when the site refuses that. */
-    private suspend fun pageHtml(ctx: Context, url: String): String? {
+    private suspend fun pageHtml(ctx: Context, url: String): String? = asForeground {
         val http = withContext(Dispatchers.IO) {
             withTimeoutOrNull(15_000) { runCatching { kotlinx.coroutines.runInterruptible { get(ctx, url) } }.getOrNull() }
         }
-        if (http != null && http.first == 200) return http.second
-        if (http != null && http.first == 404) return null
-        return WebFetcher.fetch(ctx, url, WebFetcher.Wait.LINKS)
+        if (http != null && http.first == 200) return@asForeground http.second
+        if (http != null && http.first == 404) return@asForeground null
+        WebFetcher.fetch(ctx, url, WebFetcher.Wait.LINKS)
     }
 
     private suspend fun sitePage(ctx: Context, url: String): JSONObject? {
@@ -425,8 +534,30 @@ object Source {
         onUpdate(list)
     }
 
-    /** Version pages the site answered with another page: not asked for again. */
-    private val missingVersions = HashSet<String>()
+    /**
+     * Version pages the site answered with another page or with "not found"
+     * (the acoustic or bass version a song does not have): not asked for again
+     * for two weeks, kept across launches, since every song opened looks for them.
+     */
+    private val missingVersions: MutableSet<String> = java.util.Collections.synchronizedSet(HashSet())
+    private var missingPrefs: android.content.SharedPreferences? = null
+    private const val MISSING_FOR = 14 * 24 * 3_600_000L
+
+    private fun loadMissing(ctx: Context) {
+        if (missingPrefs != null) return
+        val p = ctx.getSharedPreferences("missingVersions", Context.MODE_PRIVATE)
+        if (System.currentTimeMillis() - p.getLong("since", 0L) > MISSING_FOR) {
+            p.edit().clear().putLong("since", System.currentTimeMillis()).apply()
+        } else {
+            missingVersions += p.getStringSet("urls", emptySet()).orEmpty()
+        }
+        missingPrefs = p
+    }
+
+    private fun noteMissing(url: String) {
+        missingVersions += url
+        missingPrefs?.edit()?.putStringSet("urls", HashSet(synchronized(missingVersions) { missingVersions.toList() }))?.apply()
+    }
 
     private fun samePage(a: String, b: String): Boolean {
         fun path(u: String) = u.substringAfter("://").substringAfter('/', "").substringBefore('?').substringBefore('#').trimEnd('/')
@@ -439,17 +570,37 @@ object Source {
      * Cifra Club answers a version the song does not have with the main sheet;
      * that is a failure here, not the main sheet under another name.
      */
-    suspend fun fetchSheet(ctx: Context, url: String, songId: String, title: String, artist: String, version: Boolean = false): Sheet {
+    suspend fun fetchSheet(
+        ctx: Context, url: String, songId: String, title: String, artist: String,
+        version: Boolean = false, background: Boolean = false,
+    ): Sheet = if (background) readSheet(ctx, url, songId, title, artist, version) else asForeground { readSheet(ctx, url, songId, title, artist, version) }
+
+    private suspend fun readSheet(ctx: Context, url: String, songId: String, title: String, artist: String, version: Boolean): Sheet {
+        // Songsterr's sheets are data from its API, not a page.
+        if (Songsterr.isSongsterr(url)) return Songsterr.sheet(ctx, url, songId, title, artist)
+        if (version) loadMissing(ctx)
         if (version && url in missingVersions) error(ctx.getString(R.string.error_no_such_version))
         if (ccBlocked && isCc(url)) error(ctx.getString(R.string.error_site_busy))
-        val html = withContext(Dispatchers.IO) {
-            withTimeoutOrNull(15_000) { runCatching { kotlinx.coroutines.runInterruptible { get(ctx, url) } }.getOrNull() }?.takeIf { (code, body) -> code == 200 && hasSheet(body) }?.second
-        } ?: WebFetcher.fetch(ctx, url, WebFetcher.Wait.CHORDS) ?: error(ctx.getString(R.string.error_open_sheet))
+        val http = withContext(Dispatchers.IO) {
+            withTimeoutOrNull(15_000) { runCatching { kotlinx.coroutines.runInterruptible { get(ctx, url) } }.getOrNull() }
+        }
+        // The site says the page does not exist: no need to load it in the WebView too.
+        if (http?.first == 404) {
+            if (version) noteMissing(url)
+            error(ctx.getString(if (version) R.string.error_no_such_version else R.string.error_open_sheet))
+        }
+        val html = http?.takeIf { (code, body) -> code == 200 && hasSheet(body) }?.second
+            ?: WebFetcher.fetch(ctx, url, WebFetcher.Wait.CHORDS) ?: error(ctx.getString(R.string.error_open_sheet))
+        // The page opened and has no sheet: a version the song does not have.
+        if (html.isEmpty()) {
+            if (version) noteMissing(url)
+            error(ctx.getString(if (version) R.string.error_no_such_version else R.string.error_open_sheet))
+        }
         val json = withContext(Dispatchers.Default) { Native.extractPage(html, url) }
         if (version) {
             val own = runCatching { JSONObject(json).optString("canonical") }.getOrDefault("")
             if (own.isNotBlank() && !samePage(own, url)) {
-                missingVersions += url
+                noteMissing(url)
                 error(ctx.getString(R.string.error_no_such_version))
             }
         }
@@ -679,7 +830,11 @@ object Source {
      * often drawn by JavaScript, so when plain HTTP finds nothing the page is
      * loaded in the WebView and read once it settles.
      */
-    suspend fun readPlaylistPage(ctx: Context, url: String, onProgress: (Int, Int, Boolean) -> Unit = { _, _, _ -> }): PlaylistPage {
+    suspend fun readPlaylistPage(
+        ctx: Context, url: String, background: Boolean = false, onProgress: (Int, Int, Boolean) -> Unit = { _, _, _ -> },
+    ): PlaylistPage = if (background) readPlaylist(ctx, url, onProgress) else asForeground { readPlaylist(ctx, url, onProgress) }
+
+    private suspend fun readPlaylist(ctx: Context, url: String, onProgress: (Int, Int, Boolean) -> Unit): PlaylistPage {
         val spotify = Native.spotifyTarget(url)
         if (spotify.startsWith("user/")) return readSpotifyProfile(ctx, spotify.removePrefix("user/"))
         if (spotify.isNotEmpty()) return readSpotify(ctx, url, onProgress)
@@ -718,6 +873,11 @@ object Source {
 
     fun isUg(url: String) = "ultimate-guitar.com/tab/" in url
 
+    /** A song's own sheet, not one of its versions: Cifra Club's <artist>/<song>/, an Ultimate Guitar chords or tab page. */
+    fun isMainSheet(url: String): Boolean =
+        if (isUg(url)) ugKind(url) != "bass"
+        else isCc(url) && runCatching { URL(url).path.trim('/').split('/').size == 2 }.getOrDefault(false)
+
     /** "chords", "tab" or "bass" out of an address such as ".../wonderwall-chords-27596". */
     fun ugKind(url: String): String = when (Regex("-(chords|tabs|bass)-\\d+/?$").find(url)?.groupValues?.get(1)) {
         "chords" -> "chords"
@@ -730,10 +890,17 @@ object Source {
     private val UG_TYPES = mapOf("tab" to 200, "chords" to 300, "bass" to 400)
 
     /** `kind` ("chords", "tab", "bass") searches only that kind: a song's bass tabs are seldom on the first page of all. */
+    /** Searches already answered on this run: opening a song asks the same one twice (the other site, its versions). */
+    private val ugSearches = object : LinkedHashMap<String, List<UgTab>>(32, 0.75f, true) {
+        override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, List<UgTab>>?) = size > 50
+    }
+
     suspend fun ugSearch(ctx: Context, query: String, kind: String? = null): List<UgTab> = withContext(Dispatchers.IO) {
         val type = UG_TYPES[kind]?.let { "&type=$it" } ?: ""
+        val url = UG_SEARCH + URLEncoder.encode(query.trim(), "UTF-8") + type
+        synchronized(ugSearches) { ugSearches[url] }?.let { return@withContext it }
         val (code, body) = kotlinx.coroutines.withTimeout(15_000) {
-            kotlinx.coroutines.runInterruptible { get(ctx, UG_SEARCH + URLEncoder.encode(query.trim(), "UTF-8") + type, agent = DESKTOP_UA) }
+            kotlinx.coroutines.runInterruptible { get(ctx, url, agent = DESKTOP_UA) }
         }
         if (code != 200) error(ctx.getString(R.string.error_ug_search_unavailable, code))
         val rs = JSONObject(Native.ugSearch(body)).getJSONArray("results")
@@ -741,7 +908,7 @@ object Source {
             rs.getJSONObject(i).let {
                 UgTab(it.getString("title"), it.getString("artist"), it.getString("kind"), it.getString("url"), it.optInt("rating100") / 100f, it.optInt("votes"))
             }
-        }
+        }.also { found -> synchronized(ugSearches) { ugSearches[url] = found } }
     }
 
     /**
@@ -762,7 +929,7 @@ object Source {
     const val UG_LABEL = "Ultimate Guitar"
     const val CC_LABEL = "Cifra Club"
 
-    fun isOtherSite(v: Version) = v.label == UG_LABEL || v.label == CC_LABEL
+    fun isOtherSite(v: Version) = v.label == UG_LABEL || v.label == CC_LABEL || v.label == Songsterr.LABEL
 
     /**
      * A sheet downloaded again keeps what was found for it before and its page
@@ -804,6 +971,11 @@ object Source {
         val y = loose(b.replace(pair, " "))
         return x == y || (minOf(x.length, y.length) >= 5 && (x.contains(y) || y.contains(x)))
     }
+
+    /** The same song by name, guests ("(part. ...)") and accents aside. */
+    fun sameSong(a: String, b: String) = loose(withoutGuests(a)) == loose(withoutGuests(b))
+    /** The same artist, written as either site writes it ("&" / "E", "The" ...). */
+    fun sameArtistName(a: String, b: String) = sameArtist(a, b)
 
     suspend fun counterpart(ctx: Context, artist: String, title: String, ug: Boolean): String? {
         val name = title.replace(Regex("\\s*\\((Tab|Baixo)\\)$"), "")
@@ -926,11 +1098,36 @@ internal object WebFetcher {
 
     private val allowedHosts = listOf("cifraclub", "sscdn", "cloudflare", "akamai", "gstatic", "googleapis", "ultimate-guitar", "ugstatic")
 
-    @SuppressLint("SetJavaScriptEnabled")
+    /**
+     * One page at a time: two WebViews loading the site together both stall
+     * (seen on a Galaxy S10e: two 25 s timeouts, taken for the site refusing),
+     * and a page already loading is shared, not loaded twice (the background
+     * download and the sheet just opened, often the same song).
+     */
+    private val gate = kotlinx.coroutines.sync.Mutex()
+    private val loading = HashMap<String, kotlinx.coroutines.Deferred<String?>>()
+    /** Loads outlive the caller that started them: another one may be waiting for the same page. */
+    private val scope = kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.SupervisorJob() + Dispatchers.Main)
+
     suspend fun fetch(ctx: Context, url: String, wait: Wait, timeoutMs: Long = 25_000): String? = withContext(Dispatchers.Main) {
+        val key = "$wait $url"
+        val shared = loading[key] ?: scope.async {
+            try {
+                gate.withLock { load(ctx, url, wait, timeoutMs) }
+            } finally {
+                loading.remove(key)
+            }
+        }.also { loading[key] = it }
+        shared.await()
+    }
+
+    @SuppressLint("SetJavaScriptEnabled")
+    private suspend fun load(ctx: Context, url: String, wait: Wait, timeoutMs: Long): String? = withContext(Dispatchers.Main) {
         val cc = Source.isCc(url)
         if (cc && Source.ccBlocked) return@withContext null
         Source.noteAsked(url)
+        val t0 = android.os.SystemClock.elapsedRealtime()
+        Source.log("webview $url")
         // A list around the answer: null from here is the page never settling.
         val got = withTimeoutOrNull(timeoutMs) {
             listOf(suspendCancellableCoroutine<String?> { cont ->
@@ -957,7 +1154,11 @@ internal object WebFetcher {
                     // Skip ads and trackers: only the site, its CDN and challenge pages load.
                     override fun shouldInterceptRequest(view: WebView, request: WebResourceRequest): WebResourceResponse? {
                         val host = request.url.host ?: return null
-                        val ok = allowedHosts.any { host.contains(it) }
+                        // A Cifra Club sheet comes in the page's own HTML: nothing else of the
+                        // page is asked for. Its ~60 scripts and styles, cut off when the chords
+                        // show up and the WebView goes, got the connection held back by the
+                        // site's CDN after two or three songs (25 s stalls).
+                        val ok = allowedHosts.any { host.contains(it) } && !(cc && wait == Wait.CHORDS && !request.isForMainFrame)
                         if (ok) return null
                         return WebResourceResponse("text/plain", "utf-8", ByteArrayInputStream(ByteArray(0)))
                     }
@@ -983,8 +1184,8 @@ internal object WebFetcher {
                             } else if (v == null || v == "null") {
                                 handler.postDelayed(this, 600)
                             } else if (v == "\"done\"") {
-                                // Loaded, and still no chords a few seconds later: there are none.
-                                if (++steady >= 5) finish(null) else handler.postDelayed(this, 600)
+                                // Loaded, and still no chords a few seconds later: there are none ("", not null: the page answered).
+                                if (++steady >= 5) finish("") else handler.postDelayed(this, 600)
                             } else if (wait == Wait.CHORDS) {
                                 finish(runCatching { JSONArray("[$v]").getString(0) }.getOrNull())
                             } else {
@@ -1009,7 +1210,8 @@ internal object WebFetcher {
                 handler.postDelayed(poll, 800)
             })
         }
-        if (cc && wait == Wait.CHORDS) Source.noteCcTimeout(got == null)
+        Source.log("webview ${if (got == null) "timeout" else if (got.first() == null) "denied/none" else "ok"} ${android.os.SystemClock.elapsedRealtime() - t0}ms $url")
+        if (cc && wait == Wait.CHORDS) Source.noteCcTimeout(got == null, background = !Source.foregroundBusy)
         if (cc && got?.first() != null) Source.noteCcAnswered()
         got?.first()
     }
