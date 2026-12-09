@@ -127,7 +127,7 @@ object Source {
     /**
      * Pages the person is waiting for (a sheet being opened), in flight. The
      * downloads in the background give way to them: they never run at the same
-     * time, nor right after, and never use more than a third of a site's pages,
+     * time, nor right after on Cifra Club, and never use more than a third of a site's pages,
      * so what is opened to play never finds the site refusing.
      */
     private val foreground = java.util.concurrent.atomic.AtomicInteger()
@@ -159,7 +159,9 @@ object Source {
             val w = when {
                 held > 0 -> held
                 foreground.get() > 0 -> 1_000L
-                now - lastForeground < QUIET_AFTER -> QUIET_AFTER - (now - lastForeground)
+                // The quiet after is Cifra Club's, the site whose pages stall when asked in a row;
+                // the others (a Songsterr bass tab, an Ultimate Guitar search) are only kept to their share.
+                site == Site.CC && now - lastForeground < QUIET_AFTER -> QUIET_AFTER - (now - lastForeground)
                 shared -> backgroundShareWait(site, now)
                 else -> 0L
             }
