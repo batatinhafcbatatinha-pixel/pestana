@@ -48,10 +48,28 @@ jobs:
           languages: ${{ matrix.language }}
           build-mode: ${{ matrix.build-mode }}
 
+      # Plugins and libraries kept between runs, as in the build: downloading them all
+      # each time made Gradle fail now and then to resolve a plugin from the repositories.
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        if: matrix.language == 'java-kotlin'
+        with:
+          path: |
+            ~/.gradle/caches
+            ~/.gradle/wrapper
+          key: codeql-gradle-${{ hashFiles('android/**/*.gradle.kts', 'android/gradle/wrapper/gradle-wrapper.properties') }}
+          restore-keys: codeql-gradle-
+
       - name: Build the Android app (Kotlin only; the Rust core is analysed on its own)
         if: matrix.language == 'java-kotlin'
         working-directory: android
-        run: ./gradlew assembleDebug -PskipRust --no-daemon --console=plain
+        # A download the repositories turn down is tried again, up to three times.
+        run: |
+          for try in 1 2 3; do
+            ./gradlew assembleDebug -PskipRust --no-daemon --console=plain && exit 0
+            echo "::warning::Gradle build failed (try $try of 3)"
+            sleep $((try * 30))
+          done
+          exit 1
 
       - uses: github/codeql-action/analyze@915412ff23e8b7659517e607487dbeae018f2934 # v4
         with:
