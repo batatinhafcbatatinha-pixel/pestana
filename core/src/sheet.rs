@@ -425,9 +425,15 @@ fn is_tab_note(line: &str) -> bool {
 
 /// The section is a solo for the instrument this staff is for: "Bass Solo"
 /// over a guitar's six strings is the guitar playing along, not its solo; nor
-/// is a drum, keyboard, sax or vocal solo.
+/// is a drum, keyboard, sax or vocal solo. On a bass's four or five strings
+/// only a solo said to be the bass's: a plain "Solo" there is the guitar's,
+/// with the bass playing along. "Pre-Solo", "Post-Solo", "depois do solo":
+/// the parts around one.
 fn solo_for(section: &str, strings: usize) -> bool {
-    if !section.contains("solo") {
+    let Some(at) = section.find("solo") else { return false };
+    let before = section[..at].trim_end_matches(|c: char| c == '-' || c == ' ' || c == '_');
+    let around = ["pre", "pré", "post", "pós", "pos", "after", "before", "antes do", "depois do", "fim do", "end of", "após o", "apos o"];
+    if around.iter().any(|w| before.ends_with(w)) {
         return false;
     }
     let says = |words: &[&str]| words.iter().any(|w| section.contains(w));
@@ -437,7 +443,7 @@ fn solo_for(section: &str, strings: usize) -> bool {
         return false;
     }
     match strings {
-        4 | 5 => !guitar,
+        4 | 5 => bass && !guitar,
         _ => !bass,
     }
 }
@@ -1382,7 +1388,10 @@ C            G
     fn a_solo_is_the_staffs_own_instruments() {
         assert!(solo_for("guitar solo", 6) && solo_for("solo", 6) && solo_for("main solo (i)", 6));
         assert!(!solo_for("bass solo", 6) && !solo_for("solo de bateria", 6) && !solo_for("verse", 6));
-        assert!(solo_for("bass solo", 4) && solo_for("solo", 4) && !solo_for("guitar solo", 4));
+        assert!(solo_for("bass solo", 4) && solo_for("solo de baixo", 5) && !solo_for("solo", 4) && !solo_for("guitar solo", 4));
+        // The parts around a solo are not one.
+        assert!(!solo_for("post-solo 1", 6) && !solo_for("pre-solo", 6) && !solo_for("pré solo", 6) && !solo_for("depois do solo", 6));
+        assert!(!solo_for("post-solo 1", 4) && solo_for("solo 2", 6) && solo_for("2nd solo", 6));
     }
 
     #[test]

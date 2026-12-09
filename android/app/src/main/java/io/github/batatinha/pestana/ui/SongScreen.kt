@@ -432,20 +432,22 @@ fun SongScreen(state: AppState, song: SongRef, queue: List<SongRef>) {
     }
 
     val userVersions = remember(song.id, state.dataVersion) { state.db.userVersions(song.id) }
-    val sections = remember(base, flags, userVersions, ssTabFlags) {
+    // Ukulele and cavaquinho read a song's chords: a guitar's tablature (solos, riffs, tabs) is not theirs.
+    val chordsView = instrument == "ukulele" || instrument == "cavaquinho"
+    val sections = remember(base, flags, userVersions, ssTabFlags, chordsView) {
         val m = base ?: return@remember emptyList()
-        val f = flags
+        val f = flags.takeUnless { chordsView }
         buildList {
             add(Section("Principal", m.url, 0))
             // Only when the song has one ("Simplificar acordes" covers the rest).
             val simp = m.versions.firstOrNull { it.label.contains("simplif", true) || it.url.contains("simplificada") }
             if (simp != null) add(Section("Simplificada", simp.url, 0, simplified = true))
             if (f != null && f.hasSolos) add(Section("Solos", m.url, 2))
-            else if (ssTab != null && ssTabFlags?.hasSolos == true) add(Section("Solos", ssTab, 2))
+            else if (!chordsView && ssTab != null && ssTabFlags?.hasSolos == true) add(Section("Solos", ssTab, 2))
             if (f != null && f.hasRiffs) add(Section("Riffs", m.url, 3))
             m.versions.filter { v ->
                 !v.label.contains("simplif", true) && !v.url.contains("simplificada") && !v.label.contains("principal", true) &&
-                    !isBassVersion(v) && !Source.isOtherSite(v)
+                    !isBassVersion(v) && !Source.isOtherSite(v) && !(chordsView && isTabVersion(v))
             }.forEach { add(Section(it.label.replaceFirstChar { c -> c.uppercase() }, it.url, 0)) }
             // Versions the user opened by their own link, whichever site the song is read on.
             fun same(a: String?, b: String) = a != null && a.trimEnd('/').equals(b.trimEnd('/'), ignoreCase = true)
@@ -491,7 +493,7 @@ fun SongScreen(state: AppState, song: SongRef, queue: List<SongRef>) {
     val tuningShift = songTuning - playTuning
     val shapeShift = prefs.transpose - capo + tuningShift
     // A bass version is mostly tablature: keep it visible there.
-    val showTabs = settings.showTabs || (usingBass && sec?.view == 0)
+    val showTabs = !chordsView && (settings.showTabs || (usingBass && sec?.view == 0))
 
     // Monospace column count for the current width and font size.
     val measurer = rememberTextMeasurer()
@@ -1036,6 +1038,12 @@ private fun versionLabel(label: String): String {
 
 private fun isAcousticVersion(v: io.github.batatinha.pestana.Version) =
     !Source.isOtherSite(v) && (v.label.contains("acústic", true) || v.label.contains("acustic", true) || v.url.contains("acustic", true))
+
+/** A version that is tablature, not chords: Ultimate Guitar's tab, Songsterr's tab and lead sheet. */
+private fun isTabVersion(v: io.github.batatinha.pestana.Version) =
+    if (Source.isUg(v.url)) Source.ugKind(v.url) == "tab"
+    else if (Songsterr.isSongsterr(v.url)) Songsterr.parse(v.url)?.kind != Songsterr.Kind.CHORDS
+    else v.label.equals("Tab", true) || v.label.equals("Lead sheet", true)
 
 private fun isBassVersion(v: io.github.batatinha.pestana.Version) =
     // An Ultimate Guitar address names its kind ("-bass-718956"); the song's own name may say "bass" too.
