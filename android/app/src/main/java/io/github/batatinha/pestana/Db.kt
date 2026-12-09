@@ -172,10 +172,15 @@ class Db(context: Context) : SQLiteOpenHelper(context, "pestana.db", null, 12) {
     fun isStale(url: String): Boolean =
         readableDatabase.rawQuery("SELECT 1 FROM sheets WHERE url = ? AND fetched = 0", arrayOf(url)).use { it.moveToFirst() }
 
-    /** Another sheet kept for the song than the one at `except` (its Ultimate Guitar one, while Cifra Club's is missing). */
+    /**
+     * The song's sheet from the other site than `except`'s, kept on the phone
+     * (its Ultimate Guitar one while Cifra Club's is missing, or the reverse);
+     * never one of the song's versions (bass, acoustic) on the same site.
+     */
     fun otherSheetFor(songId: String, except: String): Sheet? = readableDatabase.rawQuery(
-        "SELECT url FROM sheets WHERE song_id = ? AND url != ? ORDER BY fetched DESC LIMIT 1", arrayOf(songId, except),
-    ).use { if (it.moveToFirst()) it.getString(0) else null }?.let { sheet(it) }
+        "SELECT url FROM sheets WHERE song_id = ? AND url != ? ORDER BY fetched DESC", arrayOf(songId, except),
+    ).use { c -> generateSequence { if (c.moveToNext()) c.getString(0) else null }.toList() }
+        .firstOrNull { Source.isUg(it) != Source.isUg(except) && Source.isMainSheet(it) }?.let { sheet(it) }
 
     /** Songs with a sheet on the phone (their own, or the Ultimate Guitar one kept while it waits). */
     fun songsWithSheet(): Set<String> = readableDatabase.rawQuery("SELECT DISTINCT song_id FROM sheets", null)

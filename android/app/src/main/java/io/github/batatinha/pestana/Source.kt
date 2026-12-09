@@ -868,6 +868,11 @@ object Source {
 
     fun isUg(url: String) = "ultimate-guitar.com/tab/" in url
 
+    /** A song's own sheet, not one of its versions: Cifra Club's <artist>/<song>/, an Ultimate Guitar chords or tab page. */
+    fun isMainSheet(url: String): Boolean =
+        if (isUg(url)) ugKind(url) != "bass"
+        else isCc(url) && runCatching { URL(url).path.trim('/').split('/').size == 2 }.getOrDefault(false)
+
     /** "chords", "tab" or "bass" out of an address such as ".../wonderwall-chords-27596". */
     fun ugKind(url: String): String = when (Regex("-(chords|tabs|bass)-\\d+/?$").find(url)?.groupValues?.get(1)) {
         "chords" -> "chords"

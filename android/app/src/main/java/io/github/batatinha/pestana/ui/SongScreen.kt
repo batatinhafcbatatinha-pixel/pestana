@@ -219,19 +219,20 @@ fun SongScreen(state: AppState, song: SongRef, queue: List<SongRef>) {
         if (sheet == null) {
             if (song.isLocal && known == null) { error = ctx.getString(R.string.error_sheet_not_found); return }
             val ownResult = sheetAt(song.url, force && !song.isLocal, song.title, song.artist)
-            // Cifra Club's page did not open (timed out, no connection, or the site holding this
-            // one back for a while): the song's Ultimate Guitar sheet instead of an error, the one
-            // saved meanwhile or looked up now. Cifra Club's is still downloaded later.
-            if (ownResult.isFailure && !ownUg && !song.isLocal) {
-                val ug = state.db.otherSheetFor(song.id, song.url) ?: run {
+            // The song's own site did not open (timed out, no connection, or Cifra Club holding
+            // this one back for a while): the other site's sheet instead of an error, the one
+            // saved meanwhile or looked up now. Already tried above when it is the one chosen.
+            // The own site's is still downloaded later.
+            if (ownResult.isFailure && !song.isLocal && !wantsOther) {
+                val other = state.db.otherSheetFor(song.id, song.url) ?: run {
                     lookOther(known?.title ?: song.title, known?.artist ?: song.artist)
                     val u = otherUrl
                     if (u != null) sheetAt(u, false, song.title, song.artist).getOrNull() else null
                 }
-                if (ug != null) {
-                    otherNote = if (Source.ccBlocked) ctx.getString(R.string.cc_busy_showing_ug)
-                    else ctx.getString(R.string.other_site_failed, Source.CC_LABEL)
-                    sheet = ug
+                if (other != null) {
+                    otherNote = if (!ownUg && Source.ccBlocked) ctx.getString(R.string.cc_busy_showing_ug)
+                    else ctx.getString(R.string.other_site_failed, if (ownUg) Source.UG_LABEL else Source.CC_LABEL)
+                    sheet = other
                 }
             }
             if (sheet == null) {
