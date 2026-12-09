@@ -51,7 +51,7 @@ class Settings(context: Context) {
     /** Index in LyricColors (0 = theme colour). */
     var lyricColor by mutableIntStateOf(p.getInt("lyricColor", 0))
         private set
-    /** Where sheets are read from: "cifraclub" or "ug" (Ultimate Guitar). Chosen inside a sheet, kept for the next ones. */
+    /** Where sheets are read from: "cifraclub", "ug" (Ultimate Guitar) or "songsterr". Chosen inside a sheet, kept for the next ones. */
     var source by mutableStateOf(p.getString("source", "cifraclub")!!)
         private set
 

@@ -10,7 +10,9 @@ import org.json.JSONObject
 import java.net.URLEncoder
 
 /**
- * Songsterr: chords, tabs and lead sheets of a song, as more versions of it.
+ * Songsterr, the third site sheets are read from (with Cifra Club and
+ * Ultimate Guitar): a song's chords, with its tab and lead sheet as versions,
+ * and its bass tab for bass mode.
  * Its pages ask a browser to prove itself, but the data they show comes from
  * an open API, read here with plain requests (no WebView, nothing of Cifra
  * Club's share of pages): the song's tracks from `/api/meta`, a track's notes
@@ -29,7 +31,7 @@ object Songsterr {
     const val CDN_HOST = "dqsljvtekg760.cloudfront.net"
     private const val CHORDPRO = "https://chordpro2.songsterr.com"
 
-    /** Labels of its versions on a song; they all start with the site's name. */
+    /** The site's name; also the label the song's address there is kept under, with its own sheet. */
     const val LABEL = "Songsterr"
 
     fun isSongsterr(url: String) = url.startsWith("$SITE/a/wsa/")
@@ -97,7 +99,33 @@ object Songsterr {
         }
         val sheet = withContext(Dispatchers.Default) { Sheet.fromExtract(json, url, songId, name, by) }
         if (sheet.text.isBlank()) error(ctx.getString(R.string.error_no_sheet_on_page))
-        return sheet
+        return sheet.copy(versions = versionsOf(ref, meta))
+    }
+
+    /**
+     * The other sheets of the song a sheet offers, as on the other sites: a
+     * chord sheet its tab and lead sheet, a tab its lead sheet, and the bass
+     * tab (read in bass mode, which offers its own lead sheet).
+     */
+    private fun versionsOf(ref: Ref, meta: JSONObject): List<Version> {
+        if (ref.lead) return emptyList()
+        val tracks = meta.optJSONArray("tracks") ?: JSONArray()
+        val slug = slug(meta.optString("artist"), meta.optString("title"))
+        val guitar = meta.optInt("popularTrackGuitar", -1) >= 0 || firstTrack(tracks, "guitar") != null
+        val bass = meta.optInt("popularTrackBass", -1) >= 0 || firstTrack(tracks, "bass") != null
+        val tab = "$SITE/a/wsa/$slug-tab-s${ref.id}"
+        val bassTab = "$SITE/a/wsa/$slug-bass-tab-s${ref.id}"
+        return when (ref.kind) {
+            Kind.CHORDS -> buildList {
+                if (guitar) { add(Version("Tab", tab)); add(Version("Lead sheet", "$tab?leadSheet=true")) }
+                if (bass) add(Version("Baixo", bassTab))
+            }
+            Kind.TAB -> buildList {
+                add(Version("Lead sheet", (ref.track?.let { "${tab}t$it" } ?: tab) + "?leadSheet=true"))
+                if (bass) add(Version("Baixo", bassTab))
+            }
+            Kind.BASS -> listOf(Version("Lead sheet", "$bassTab?leadSheet=true"))
+        }
     }
 
     private fun firstTrack(tracks: JSONArray, kind: String): Int? =
@@ -106,43 +134,27 @@ object Songsterr {
             !t.optBoolean("isVocalTrack") && !t.optBoolean("isEmpty") && t.optString("instrument").contains(kind, ignoreCase = true)
         }
 
-    /** Songs whose Songsterr versions were looked up on this run, found or not. */
-    private val looked = HashSet<String>()
-
-    fun looked(songId: String) = songId in looked
-
-    fun isVersion(v: Version) = v.label.startsWith(LABEL) && isSongsterr(v.url)
+    /** The songs not found on Songsterr on this run: not asked again. */
+    private val notThere = HashSet<String>()
 
     /**
-     * The song's sheets on Songsterr, found by its name: chords (when the site
-     * has them), the tab and lead sheet of its most played guitar track, and
-     * the same for the bass when the song has a bass track.
+     * The song's address on Songsterr, found by its name: its chords when the
+     * site has them, else its tab. Null when the site does not have it.
      */
-    suspend fun versions(ctx: Context, songId: String, title: String, artist: String): List<Version> {
-        looked += songId
+    suspend fun find(ctx: Context, title: String, artist: String): String? {
         val name = title.replace(Regex("\\s*\\((Tab|Baixo)\\)$"), "")
+        val key = Source.loose(artist) + "|" + Source.loose(name)
+        if (key in notThere) return null
         val body = runCatching {
             text(ctx, "$SITE/api/songs?size=20&pattern=" + URLEncoder.encode("$artist $name", "UTF-8"))
-        }.getOrNull() ?: return emptyList()
-        val found = runCatching { JSONArray(body) }.getOrNull() ?: return emptyList()
+        }.getOrNull() ?: return null
+        val found = runCatching { JSONArray(body) }.getOrNull() ?: return null
         val song = (0 until found.length()).map { found.getJSONObject(it) }.firstOrNull { s ->
             Source.sameSong(s.optString("title"), name) && Source.sameArtistName(s.optString("artist"), artist)
-        } ?: return emptyList()
+        }
+        if (song == null) { notThere += key; return null }
         val id = song.optLong("songId")
         val slug = slug(song.optString("artist"), song.optString("title"))
-        val tracks = song.optJSONArray("tracks") ?: JSONArray()
-        val hasBass = firstTrack(tracks, "bass") != null
-        val hasGuitar = firstTrack(tracks, "guitar") != null
-        return buildList {
-            if (song.optBoolean("hasChords")) add(Version("$LABEL: Acordes", "$SITE/a/wsa/$slug-chords-s$id"))
-            if (hasGuitar) {
-                add(Version("$LABEL: Tab", "$SITE/a/wsa/$slug-tab-s$id"))
-                add(Version("$LABEL: Lead sheet", "$SITE/a/wsa/$slug-tab-s$id?leadSheet=true"))
-            }
-            if (hasBass) {
-                add(Version("$LABEL: Baixo", "$SITE/a/wsa/$slug-bass-tab-s$id"))
-                add(Version("$LABEL: Baixo (lead sheet)", "$SITE/a/wsa/$slug-bass-tab-s$id?leadSheet=true"))
-            }
-        }
+        return if (song.optBoolean("hasChords")) "$SITE/a/wsa/$slug-chords-s$id" else "$SITE/a/wsa/$slug-tab-s$id"
     }
 }

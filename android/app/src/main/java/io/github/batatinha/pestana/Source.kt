@@ -922,7 +922,7 @@ object Source {
     const val UG_LABEL = "Ultimate Guitar"
     const val CC_LABEL = "Cifra Club"
 
-    fun isOtherSite(v: Version) = v.label == UG_LABEL || v.label == CC_LABEL
+    fun isOtherSite(v: Version) = v.label == UG_LABEL || v.label == CC_LABEL || v.label == Songsterr.LABEL
 
     /**
      * A sheet downloaded again keeps what was found for it before and its page
@@ -931,7 +931,7 @@ object Source {
     fun keepFound(fresh: Sheet, old: Sheet?): Sheet {
         if (old == null) return fresh
         val kept = old.versions.filter { v ->
-            (isOtherSite(v) || Songsterr.isVersion(v) || (isUg(fresh.url) && isUg(v.url))) && fresh.versions.none { it.url == v.url || it.label == v.label }
+            (isOtherSite(v) || (isUg(fresh.url) && isUg(v.url))) && fresh.versions.none { it.url == v.url || it.label == v.label }
         }
         return if (kept.isEmpty()) fresh else fresh.copy(versions = fresh.versions + kept)
     }
