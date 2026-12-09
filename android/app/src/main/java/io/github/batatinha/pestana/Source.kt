@@ -353,7 +353,21 @@ object Source {
             }
         }
         Images.remember(pics)
-        return SearchResults(artists, songs, albums)
+        return SearchResults(artists, onePagePerSong(songs), albums)
+    }
+
+    /**
+     * Cifra Club keeps some songs under two addresses ("cant-stop" and
+     * "cant-stop-2", "Can't Stop" and "Cant Stop"): each once, where it first
+     * shows, as its main page: the one on an album, else the one without a
+     * number added to its address.
+     */
+    private fun onePagePerSong(songs: List<SongRef>): List<SongRef> {
+        // "Lovin'" is "Loving" written short.
+        fun key(s: SongRef) = loose(s.artist) + "\u0000" + loose(s.title.replace(Regex("""(?i)in'(?=\s|$)"""), "ing"))
+        fun rank(s: SongRef) = (if (s.album.isNotBlank()) 0 else 2) + (if (Regex("""-\d+$""").containsMatchIn(s.id)) 1 else 0)
+        val best = songs.groupBy(::key).mapValues { (_, same) -> same.minBy(::rank) }
+        return songs.map(::key).distinct().map { best.getValue(it) }
     }
 
     private const val LETRAS_SEARCH = "https://solr.sscdn.co/letras/m1/?q="
