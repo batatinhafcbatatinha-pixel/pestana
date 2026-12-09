@@ -14,8 +14,8 @@ android {
         applicationId = "io.github.batatinha.pestana"
         minSdk = 26
         targetSdk = 36
-        versionCode = 10
-        versionName = "0.8.0"
+        versionCode = 11
+        versionName = "0.8.1"
         // Only the app's own languages ship; drops the other locales from libraries.
         // Keep in step with res/values-* and res/xml/locales_config.xml.
         androidResources.localeFilters += listOf("en", "pt", "es", "fr", "de", "it", "nl", "pl")
