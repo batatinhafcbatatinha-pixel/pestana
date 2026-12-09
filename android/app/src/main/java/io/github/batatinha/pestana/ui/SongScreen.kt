@@ -339,14 +339,17 @@ fun SongScreen(state: AppState, song: SongRef, queue: List<SongRef>) {
     // Guitar's bass tab. Looked for as the song opens, since bass is offered
     // only when the song has one. In bass mode it is the base sheet:
     // Principal, Simplificada, Solos and Riffs all come from it.
-    LaunchedEffect(main, ugChecked) {
+    // Its address: "" while an Ultimate Guitar song's versions (its bass tab is one) are on their way.
+    val bassUrl: String? = main?.let { m ->
+        if (Source.isUg(m.url) && !ugChecked) ""
+        else m.versions.firstOrNull(::isBassVersion)?.url ?: if (m.url.startsWith(Source.SITE)) Source.bassUrl(m.url) else null
+    }
+    // Keyed on the address, not the sheet: the sheet changes as links are added to it, which must
+    // not start the bass page over (nor tell, from the one called off, that the song has none).
+    LaunchedEffect(main?.url, bassUrl) {
         val m = main ?: return@LaunchedEffect
-        if (bassSheet != null || bassMissing) return@LaunchedEffect
-        // Wait for an Ultimate Guitar song's versions: its bass tab is one of them.
-        if (Source.isUg(m.url) && !ugChecked) return@LaunchedEffect
-        val url = m.versions.firstOrNull(::isBassVersion)?.url
-            ?: if (m.url.startsWith(Source.SITE)) Source.bassUrl(m.url) else null
-        if (url == null) {
+        if (bassSheet != null || bassMissing || bassUrl == "") return@LaunchedEffect
+        val url = bassUrl ?: run {
             bassMissing = true
             return@LaunchedEffect
         }
@@ -356,9 +359,10 @@ fun SongScreen(state: AppState, song: SongRef, queue: List<SongRef>) {
         val s = state.db.sheet(url) ?: run {
             if (!now) Source.paceBackground(url)
             runCatching { Source.fetchSheet(ctx, url, song.id, m.title, m.artist, version = true, background = !now) }
+                .onFailure { if (it is kotlinx.coroutines.CancellationException) throw it }
                 .onSuccess { state.db.saveSheet(it) }.getOrNull()
         }
-        if (main?.url != m.url) return@LaunchedEffect
+        if (!isActive || main?.url != m.url) return@LaunchedEffect
         if (s != null) bassSheet = s else bassMissing = true
     }
 
