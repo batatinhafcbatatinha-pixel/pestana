@@ -108,30 +108,71 @@ object Songsterr {
         return sheet.copy(versions = versionsOf(ref, meta))
     }
 
+    /** The labels of a song's two guitars, when its solos are played by a guitar of their own. */
+    const val TAB_BASE = "Tab (base)"
+    const val TAB_SOLO = "Tab (solo)"
+
+    /** The other sheets a Songsterr sheet offers, read again for one saved with an older list (null: not one, or not known). */
+    suspend fun versions(ctx: Context, url: String): List<Version>? {
+        val ref = parse(url) ?: return null
+        return runCatching { versionsOf(ref, meta(ctx, ref.id)) }.getOrNull()
+    }
+
     /**
      * The other sheets of the song a sheet offers, as on the other sites: a
      * chord sheet its tab and lead sheet, a tab its lead sheet, and the bass
      * tab (read in bass mode, which offers its own lead sheet).
+     *
+     * A song whose solos are played by a guitar of their own ("Guitar Solo"
+     * beside "Rhythm Guitar") offers both: "Tab (base)", the most played one,
+     * and "Tab (solo)", which the song's Solos are read from. The lead sheet
+     * stays on the most played one, the part played while singing.
      */
     private fun versionsOf(ref: Ref, meta: JSONObject): List<Version> {
         if (ref.lead) return emptyList()
         val tracks = meta.optJSONArray("tracks") ?: JSONArray()
         val slug = slug(meta.optString("artist"), meta.optString("title"))
-        val guitar = meta.optInt("popularTrackGuitar", -1) >= 0 || firstTrack(tracks, "guitar") != null
+        val popular = meta.optInt("popularTrackGuitar", -1).takeIf { it >= 0 } ?: firstTrack(tracks, "guitar")
+        val guitar = popular != null
         val bass = meta.optInt("popularTrackBass", -1) >= 0 || firstTrack(tracks, "bass") != null
         val tab = "$SITE/a/wsa/$slug-tab-s${ref.id}"
         val bassTab = "$SITE/a/wsa/$slug-bass-tab-s${ref.id}"
+        val solo = popular?.let { soloTrack(tracks, it) }
         return when (ref.kind) {
             Kind.CHORDS -> buildList {
-                if (guitar) { add(Version("Tab", tab)); add(Version("Lead sheet", "$tab?leadSheet=true")) }
+                if (guitar) {
+                    if (solo != null) { add(Version(TAB_BASE, "${tab}t$popular")); add(Version(TAB_SOLO, "${tab}t$solo")) }
+                    else add(Version("Tab", tab))
+                    add(Version("Lead sheet", "$tab?leadSheet=true"))
+                }
                 if (bass) add(Version("Baixo", bassTab))
             }
             Kind.TAB -> buildList {
+                if (solo != null && ref.track != solo) add(Version(TAB_SOLO, "${tab}t$solo"))
                 add(Version("Lead sheet", (ref.track?.let { "${tab}t$it" } ?: tab) + "?leadSheet=true"))
                 if (bass) add(Version("Baixo", bassTab))
             }
             Kind.BASS -> listOf(Version("Lead sheet", "$bassTab?leadSheet=true"))
         }
+    }
+
+    /** What a track plays: the last part of its name ("John Frusciante | Gretsch White Falcon | Guitar Solo"). */
+    private fun role(t: JSONObject) = t.optString("name").substringAfterLast('|').trim().lowercase()
+
+    /**
+     * The guitar the song's solos are played on, when it is not the most
+     * played one: a guitar track named for them ("Guitar Solo", "Solo Guitar",
+     * "Lead Guitar"), the most viewed of them. None when the most played
+     * guitar is already the lead one (Sweet Child O' Mine's "Lead Guitar").
+     */
+    private fun soloTrack(tracks: JSONArray, popular: Int): Int? {
+        fun leads(t: JSONObject) = role(t).let { "solo" in it || "lead" in it }
+        if (popular in 0 until tracks.length() && leads(tracks.getJSONObject(popular))) return null
+        return (0 until tracks.length()).filter { i ->
+            val t = tracks.getJSONObject(i)
+            i != popular && !t.optBoolean("isVocalTrack") && !t.optBoolean("isEmpty") &&
+                t.optInt("instrumentId", -1) in 24..31 && leads(t)
+        }.maxByOrNull { tracks.getJSONObject(it).optLong("views") }
     }
 
     private fun firstTrack(tracks: JSONArray, kind: String): Int? =

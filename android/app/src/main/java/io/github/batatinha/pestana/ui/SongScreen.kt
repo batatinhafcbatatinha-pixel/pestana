@@ -300,6 +300,18 @@ fun SongScreen(state: AppState, song: SongRef, queue: List<SongRef>) {
             .map { Source.keepFound(it, state.db.sheet(m.url)) }
             .onSuccess { fresh -> state.db.saveSheet(fresh); if (main?.url == fresh.url) main = fresh }
     }
+    // A Songsterr sheet saved with an older list of its other sheets (one tab where the
+    // song has a rhythm and a solo guitar): the list read again, from the song's meta.
+    LaunchedEffect(main?.url) {
+        val m = main ?: return@LaunchedEffect
+        if (!Songsterr.isSongsterr(m.url)) return@LaunchedEffect
+        val now = Songsterr.versions(ctx, m.url) ?: return@LaunchedEffect
+        if (now.map { it.label to it.url } == m.versions.map { it.label to it.url }) return@LaunchedEffect
+        val cur = main?.takeIf { it.url == m.url } ?: return@LaunchedEffect
+        val fresh = cur.copy(versions = now)
+        state.db.saveSheet(fresh)
+        main = fresh
+    }
     // Reading the song's own site (or Songsterr): look for it on the other ones too, to offer them.
     LaunchedEffect(main?.url) {
         val m = main ?: return@LaunchedEffect
@@ -419,8 +431,11 @@ fun SongScreen(state: AppState, song: SongRef, queue: List<SongRef>) {
     }
 
     // Songsterr's main sheet is its chords; the solos are in its tab, read with
-    // it (another site than Cifra Club's: nothing of its share) to offer them.
-    val ssTab = base?.takeIf { Songsterr.parse(it.url)?.kind == Songsterr.Kind.CHORDS }?.versions?.firstOrNull { it.label == "Tab" }?.url
+    // it (another site than Cifra Club's: nothing of its share) to offer them:
+    // the solo guitar's, when the song has one of its own, else the tab's.
+    val ssKind = base?.let { Songsterr.parse(it.url)?.kind }
+    val ssSolo = base?.takeIf { ssKind == Songsterr.Kind.CHORDS || ssKind == Songsterr.Kind.TAB }?.versions?.firstOrNull { it.label == Songsterr.TAB_SOLO }?.url
+    val ssTab = ssSolo ?: base?.takeIf { ssKind == Songsterr.Kind.CHORDS }?.versions?.firstOrNull { it.label == "Tab" }?.url
     var ssTabFlags by remember(ssTab) { mutableStateOf<Rendered?>(null) }
     LaunchedEffect(ssTab) {
         val url = ssTab ?: return@LaunchedEffect
@@ -442,7 +457,9 @@ fun SongScreen(state: AppState, song: SongRef, queue: List<SongRef>) {
             // Only when the song has one ("Simplificar acordes" covers the rest).
             val simp = m.versions.firstOrNull { it.label.contains("simplif", true) || it.url.contains("simplificada") }
             if (simp != null) add(Section("Simplificada", simp.url, 0, simplified = true))
-            if (f != null && f.hasSolos) add(Section("Solos", m.url, 2))
+            // The solo guitar's solos before those of the guitar shown (Songsterr's rhythm one plays along under them).
+            if (!chordsView && ssSolo != null && ssTabFlags?.hasSolos == true) add(Section("Solos", ssSolo, 2))
+            else if (f != null && f.hasSolos) add(Section("Solos", m.url, 2))
             else if (!chordsView && ssTab != null && ssTabFlags?.hasSolos == true) add(Section("Solos", ssTab, 2))
             if (f != null && f.hasRiffs) add(Section("Riffs", m.url, 3))
             m.versions.filter { v ->
@@ -492,8 +509,10 @@ fun SongScreen(state: AppState, song: SongRef, queue: List<SongRef>) {
     val playTuning = if (songTuning == 0 || prefs.tuning == 0) songTuning else prefs.tuning - 20
     val tuningShift = songTuning - playTuning
     val shapeShift = prefs.transpose - capo + tuningShift
-    // A bass version is mostly tablature: keep it visible there.
-    val showTabs = !chordsView && (settings.showTabs || (usingBass && sec?.view == 0))
+    // A bass version is mostly tablature: keep it visible there; so is a sheet that is
+    // only tablature (a tab, a lead sheet), which would show nothing without it.
+    val tabSheet = source?.url?.let { u -> isTabVersion(io.github.batatinha.pestana.Version("", u)) } == true
+    val showTabs = !chordsView && (settings.showTabs || (sec?.view == 0 && (usingBass || tabSheet)))
 
     // Monospace column count for the current width and font size.
     val measurer = rememberTextMeasurer()
@@ -1043,7 +1062,7 @@ private fun isAcousticVersion(v: io.github.batatinha.pestana.Version) =
 private fun isTabVersion(v: io.github.batatinha.pestana.Version) =
     if (Source.isUg(v.url)) Source.ugKind(v.url) == "tab"
     else if (Songsterr.isSongsterr(v.url)) Songsterr.parse(v.url)?.kind != Songsterr.Kind.CHORDS
-    else v.label.equals("Tab", true) || v.label.equals("Lead sheet", true)
+    else v.label.equals("Tab", true) || v.label.equals("Lead sheet", true) || v.label.startsWith("Tab (")
 
 private fun isBassVersion(v: io.github.batatinha.pestana.Version) =
     // An Ultimate Guitar address names its kind ("-bass-718956"); the song's own name may say "bass" too.
