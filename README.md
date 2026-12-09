@@ -53,6 +53,7 @@ Todo arquivo de release tem um atestado assinado de proveniência. Para conferir
 | **Cifra Club** | ✓ busca e link | ✓ playlist pública | ✓ `cifraclub.com.br/@…` |
 | **Ultimate Guitar** | ✓ busca e link | ✓ playlist compartilhada por link | — (o site não tem mais perfis públicos) |
 | **Spotify** | — (não tem cifras) | ✓ playlist e álbum | ✓ `open.spotify.com/user/…` |
+| **Songsterr** | ✓ acordes, tab, lead sheet, solos e baixo, no seletor de site da música (Android) | — | — |
 
 Nada disso pede login.
 
