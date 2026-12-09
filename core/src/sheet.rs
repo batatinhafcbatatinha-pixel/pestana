@@ -1102,6 +1102,8 @@ fn wrap_tab(block: &TabBlock, cols: usize, fmt: &dyn Fn(&Chord) -> String, out: 
         if n > 0 {
             out.push(K_BLANK, vec![]);
         }
+        // Cut just before a bar line: the string's name already ends in one ("e||--").
+        let start = if start > 0 && start + 1 < end && rows.iter().all(|r| col(r, start) == '|') { start + 1 } else { start };
         let (from, pad) = if start == 0 { (0, 0) } else { (plen + start, plen) };
         for o in &above {
             emit_over(o, from, plen + end, pad, out);
@@ -1355,6 +1357,19 @@ C            G
         assert!(text.iter().all(|l| l.chars().count() <= 20), "{text:?}");
         assert!(text[0].starts_with("e|") && text[1].starts_with("B|"));
         assert!(!text.iter().any(|l| l.ends_with('1') && l.contains("--1")), "{text:?}");
+    }
+
+    #[test]
+    fn wrapped_tab_does_not_double_the_bar() {
+        // Bars a bit wider than the screen: the cut falls just before a "|".
+        let bar = "--1--2--3--4--5--6--";
+        let rows: Vec<String> = ["e", "B"].iter().map(|n| format!("{n}|{bar}|{bar}|{bar}|")).collect();
+        let block = TabBlock { rows, ..Default::default() };
+        let mut out = Out { lines: Vec::new() };
+        wrap_tab(&block, 21, &|c: &Chord| c.name(false), &mut out);
+        let text: Vec<String> = out.lines.iter().map(|(_, s)| s.iter().map(|(_, t)| t.as_str()).collect()).collect();
+        assert!(text.iter().filter(|l| !l.is_empty()).count() >= 4, "{text:?}");
+        assert!(!text.iter().any(|l| l.contains("||")), "{text:?}");
     }
 
     #[test]

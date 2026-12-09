@@ -68,6 +68,8 @@ object Source {
         CC(30_000, 20, 1_000),
         UG(8_000, 40, 500),
         SPOTIFY(3_000, 30, 500),
+        /** Songsterr's API, its CDN and its ChordPro files. */
+        SONGSTERR(5_000, 40, 300),
         /** Cifra Club's search (another host, which has never refused). */
         SEARCH(0, Int.MAX_VALUE, 150),
     }
@@ -82,6 +84,7 @@ object Source {
             host.endsWith("cifraclub.com.br") -> Site.CC
             host.endsWith("ultimate-guitar.com") -> Site.UG
             host.endsWith("spotify.com") -> Site.SPOTIFY
+            host.endsWith("songsterr.com") || host == Songsterr.CDN_HOST -> Site.SONGSTERR
             host.endsWith("sscdn.co") -> Site.SEARCH
             else -> null
         }
@@ -268,7 +271,7 @@ object Source {
     }
     fun isCc(url: String) = runCatching { URL(url).host.endsWith("cifraclub.com.br") }.getOrDefault(false)
 
-    private fun get(ctx: Context, url: String, timeout: Int = 12000, agent: String? = null): Pair<Int, String> {
+    internal fun get(ctx: Context, url: String, timeout: Int = 12000, agent: String? = null): Pair<Int, String> {
         // Not asked again what it refused: no request at all.
         if ((ccPlainRefused || ccBlocked) && isCc(url)) return 403 to ""
         val site = siteOf(url)
@@ -573,6 +576,8 @@ object Source {
     ): Sheet = if (background) readSheet(ctx, url, songId, title, artist, version) else asForeground { readSheet(ctx, url, songId, title, artist, version) }
 
     private suspend fun readSheet(ctx: Context, url: String, songId: String, title: String, artist: String, version: Boolean): Sheet {
+        // Songsterr's sheets are data from its API, not a page.
+        if (Songsterr.isSongsterr(url)) return Songsterr.sheet(ctx, url, songId, title, artist)
         if (version) loadMissing(ctx)
         if (version && url in missingVersions) error(ctx.getString(R.string.error_no_such_version))
         if (ccBlocked && isCc(url)) error(ctx.getString(R.string.error_site_busy))
@@ -926,7 +931,7 @@ object Source {
     fun keepFound(fresh: Sheet, old: Sheet?): Sheet {
         if (old == null) return fresh
         val kept = old.versions.filter { v ->
-            (isOtherSite(v) || (isUg(fresh.url) && isUg(v.url))) && fresh.versions.none { it.url == v.url || it.label == v.label }
+            (isOtherSite(v) || Songsterr.isVersion(v) || (isUg(fresh.url) && isUg(v.url))) && fresh.versions.none { it.url == v.url || it.label == v.label }
         }
         return if (kept.isEmpty()) fresh else fresh.copy(versions = fresh.versions + kept)
     }
@@ -959,6 +964,11 @@ object Source {
         val y = loose(b.replace(pair, " "))
         return x == y || (minOf(x.length, y.length) >= 5 && (x.contains(y) || y.contains(x)))
     }
+
+    /** The same song by name, guests ("(part. ...)") and accents aside. */
+    fun sameSong(a: String, b: String) = loose(withoutGuests(a)) == loose(withoutGuests(b))
+    /** The same artist, written as either site writes it ("&" / "E", "The" ...). */
+    fun sameArtistName(a: String, b: String) = sameArtist(a, b)
 
     suspend fun counterpart(ctx: Context, artist: String, title: String, ug: Boolean): String? {
         val name = title.replace(Regex("\\s*\\((Tab|Baixo)\\)$"), "")

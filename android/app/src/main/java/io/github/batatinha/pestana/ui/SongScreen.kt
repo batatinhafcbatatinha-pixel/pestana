@@ -87,6 +87,7 @@ import io.github.batatinha.pestana.Rendered
 import io.github.batatinha.pestana.Screen
 import io.github.batatinha.pestana.Sheet
 import io.github.batatinha.pestana.SongPrefs
+import io.github.batatinha.pestana.Songsterr
 import io.github.batatinha.pestana.SongRef
 import io.github.batatinha.pestana.Source
 import io.github.batatinha.pestana.Style
@@ -299,6 +300,20 @@ fun SongScreen(state: AppState, song: SongRef, queue: List<SongRef>) {
         }
         ugChecked = true
     }
+    // Songsterr: the song's chords, tabs and lead sheets there, looked up once per
+    // run while it has none, and kept with the sheet. Another site than Cifra
+    // Club's: nothing of its share of pages.
+    LaunchedEffect(main?.url) {
+        val m = main ?: return@LaunchedEffect
+        if (song.isLocal || m.versions.any(Songsterr::isVersion) || Songsterr.looked(song.id)) return@LaunchedEffect
+        val found = Songsterr.versions(ctx, song.id, m.title.ifBlank { song.title }, m.artist.ifBlank { song.artist })
+        val now = main
+        if (found.isEmpty() || now == null || now.url != m.url) return@LaunchedEffect
+        val known = now.copy(versions = now.versions + found.filter { v -> now.versions.none { it.url == v.url } })
+        state.db.saveSheet(known)
+        main = known
+    }
+
     // The song's bass version: Cifra Club's <song>/tabs-baixo/, Ultimate
     // Guitar's bass tab. Looked for as the song opens, since bass is offered
     // only when the song has one. In bass mode it is the base sheet:
@@ -385,6 +400,9 @@ fun SongScreen(state: AppState, song: SongRef, queue: List<SongRef>) {
                 !v.label.contains("simplif", true) && !v.url.contains("simplificada") && !v.label.contains("principal", true) &&
                     !isBassVersion(v) && !Source.isOtherSite(v)
             }.forEach { add(Section(it.label.replaceFirstChar { c -> c.uppercase() }, it.url, 0)) }
+            // Songsterr's are kept with the song's own sheet: in bass mode too.
+            if (main !== m) main?.versions?.filter { v -> Songsterr.isVersion(v) && none { it.url == v.url } }
+                ?.forEach { add(Section(it.label, it.url, 0)) }
             // Versions the user opened by their own link, whichever site the song is read on.
             fun same(a: String?, b: String) = a != null && a.trimEnd('/').equals(b.trimEnd('/'), ignoreCase = true)
             userVersions.filter { v -> none { same(it.url, v.url) } && none { it.label == v.label } }
@@ -970,7 +988,8 @@ private fun isAcousticVersion(v: io.github.batatinha.pestana.Version) =
 
 private fun isBassVersion(v: io.github.batatinha.pestana.Version) =
     // An Ultimate Guitar address names its kind ("-bass-718956"); the song's own name may say "bass" too.
-    if (Source.isOtherSite(v)) false
+    // Songsterr's bass tabs are tabs of their own on the song, in either mode.
+    if (Source.isOtherSite(v) || io.github.batatinha.pestana.Songsterr.isVersion(v)) false
     else if (Source.isUg(v.url)) Source.ugKind(v.url) == "bass"
     else v.label.contains("baixo", true) || v.url.contains("baixo", true) || v.url.contains("bass", true)
 

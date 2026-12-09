@@ -11,6 +11,8 @@ char *pestana_extract_page(const char *html, const char *url);
 char *pestana_playlist_links(const char *html, const char *url);
 char *pestana_artist_page(const char *html, const char *url);
 char *pestana_ug_search(const char *html);
+char *pestana_songsterr_chords(const char *chordpro, const char *title, const char *artist);
+char *pestana_songsterr_tab(const char *track, const char *vocals, const char *title, const char *artist);
 char *pestana_render(const char *text, const char *key, int32_t transpose, bool simplify,
                      int32_t view, bool show_tabs, int32_t accidentals, int32_t cols);
 char *pestana_chord_shape(const char *name);

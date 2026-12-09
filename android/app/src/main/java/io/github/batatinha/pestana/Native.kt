@@ -36,6 +36,12 @@ object Native {
     /** Ultimate Guitar search page -> {results:[{title,artist,kind,version,url,rating100,votes}]} */
     @JvmStatic external fun ugSearch(html: String): String
 
+    /** Songsterr's ChordPro -> the same JSON as [extractPage] (see core/src/songsterr.rs). */
+    @JvmStatic external fun songsterrChords(chordpro: String, title: String, artist: String): String
+
+    /** A Songsterr track (and, for a lead sheet, its vocal track; "" for none) -> the same JSON as [extractPage]. */
+    @JvmStatic external fun songsterrTab(track: String, vocals: String, title: String, artist: String): String
+
     /** Chord sheet text -> rendered JSON (see core/src/sheet.rs). */
     @JvmStatic external fun render(
         text: String,

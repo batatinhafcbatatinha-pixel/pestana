@@ -76,6 +76,16 @@ pub extern "C" fn pestana_ug_search(html: *const c_char) -> *mut c_char {
 }
 
 #[no_mangle]
+pub extern "C" fn pestana_songsterr_chords(chordpro: *const c_char, title: *const c_char, artist: *const c_char) -> *mut c_char {
+    give(crate::songsterr::chordpro(&read(chordpro), &read(title), &read(artist)))
+}
+
+#[no_mangle]
+pub extern "C" fn pestana_songsterr_tab(track: *const c_char, vocals: *const c_char, title: *const c_char, artist: *const c_char) -> *mut c_char {
+    give(crate::songsterr::tab(&read(track), &read(vocals), &read(title), &read(artist)))
+}
+
+#[no_mangle]
 #[allow(clippy::too_many_arguments)]
 pub extern "C" fn pestana_render(
     text: *const c_char,
