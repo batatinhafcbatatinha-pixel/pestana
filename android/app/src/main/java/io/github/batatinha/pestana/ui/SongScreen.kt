@@ -261,7 +261,11 @@ fun SongScreen(state: AppState, song: SongRef, queue: List<SongRef>) {
     LaunchedEffect(main?.url) {
         val m = main ?: return@LaunchedEffect
         if (song.isLocal || !state.db.isStale(m.url)) return@LaunchedEffect
-        sheetAt(m.url, true, m.title, m.artist).onSuccess { fresh -> if (main?.url == fresh.url) main = fresh }
+        // Not needed to play (the old copy is open): in the background's share of the site.
+        Source.paceBackground(m.url)
+        runCatching { Source.fetchSheet(ctx, m.url, song.id, m.title, m.artist, background = true) }
+            .map { Source.keepFound(it, state.db.sheet(m.url)) }
+            .onSuccess { fresh -> state.db.saveSheet(fresh); if (main?.url == fresh.url) main = fresh }
     }
     // Reading the song's own site: look for it on the other one too, to offer it.
     LaunchedEffect(main?.url) {
@@ -309,20 +313,32 @@ fun SongScreen(state: AppState, song: SongRef, queue: List<SongRef>) {
             bassMissing = true
             return@LaunchedEffect
         }
-        val s = state.db.sheet(url) ?: runCatching { Source.fetchSheet(ctx, url, song.id, m.title, m.artist, version = true) }
-            .onSuccess { state.db.saveSheet(it) }.getOrNull()
+        // Read on bass, the sheet waits for it; otherwise it is only looked for in the
+        // background's share of the site, so that it never costs the next song its page.
+        val now = settings.instrument == "bass"
+        val s = state.db.sheet(url) ?: run {
+            if (!now) Source.paceBackground(url)
+            runCatching { Source.fetchSheet(ctx, url, song.id, m.title, m.artist, version = true, background = !now) }
+                .onSuccess { state.db.saveSheet(it) }.getOrNull()
+        }
         if (main?.url != m.url) return@LaunchedEffect
         if (s != null) bassSheet = s else bassMissing = true
     }
 
     // Cifra Club does not link a song's acoustic version on its page: ask for
     // it once, and keep it with the song's other versions when it exists.
-    LaunchedEffect(main) {
+    // After the bass one: one page at a time, the sheet open first.
+    val bassLooked = bassSheet != null || bassMissing
+    LaunchedEffect(main, bassLooked) {
         val m = main ?: return@LaunchedEffect
+        if (!bassLooked) return@LaunchedEffect
         if (!m.url.startsWith(Source.SITE) || m.versions.any(::isAcousticVersion)) return@LaunchedEffect
         val url = Source.acousticUrl(m.url)
-        val s = state.db.sheet(url) ?: runCatching { Source.fetchSheet(ctx, url, song.id, m.title, m.artist, version = true) }
-            .onSuccess { state.db.saveSheet(it) }.getOrNull() ?: return@LaunchedEffect
+        val s = state.db.sheet(url) ?: run {
+            Source.paceBackground(url)
+            runCatching { Source.fetchSheet(ctx, url, song.id, m.title, m.artist, version = true, background = true) }
+                .onSuccess { state.db.saveSheet(it) }.getOrNull()
+        } ?: return@LaunchedEffect
         extra[url] = s
         val known = m.copy(versions = m.versions + io.github.batatinha.pestana.Version("Acústica", url))
         state.db.saveSheet(known)

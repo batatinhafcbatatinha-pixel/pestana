@@ -142,13 +142,13 @@ class AppState(context: Context) {
             var done = 0
             for (pl in lists) {
                 // Spaced out: many pages in a row get the connection refused by the site.
-                Source.pace(pl.url)
+                Source.paceBackground(pl.url)
                 if (Source.ccBlocked && Source.isCc(pl.url)) break
                 val head = app.getString(R.string.importing_playlist, pl.label, done + 1, lists.size)
                 importing = head
                 runCatching {
                     // A Spotify list's tracks are looked for one by one: say how far it got.
-                    Source.readPlaylistPage(app, pl.url) { n, total, reading ->
+                    Source.readPlaylistPage(app, pl.url, background = true) { n, total, reading ->
                         importing = head + "\n" + app.getString(if (reading) R.string.reading_tracks else R.string.matching_tracks, n, total)
                     }
                 }.onSuccess { sub ->
@@ -203,10 +203,12 @@ class AppState(context: Context) {
             var ok = 0
             download = 0 to todo.size
             for ((i, s) in todo.withIndex()) {
-                Source.pace(s.url)
+                Source.paceBackground(s.url)
+                // Opened meanwhile (the wait can be long): not downloaded twice.
+                if (db.hasSheet(s.url)) { download = (i + 1) to todo.size; ok++; continue }
                 // The site refuses this connection for now: the rest waits for another time.
                 if (Source.ccBlocked && Source.isCc(s.url)) break
-                runCatching { Source.fetchSheet(app, s.url, s.id, s.title, s.artist) }.onSuccess { sheet ->
+                runCatching { Source.fetchSheet(app, s.url, s.id, s.title, s.artist, background = true) }.onSuccess { sheet ->
                     db.saveSheet(sheet)
                     db.updateSongMeta(s.id, sheet.title, sheet.artist)
                     savedVersion++
@@ -277,15 +279,17 @@ class AppState(context: Context) {
                 }
                 // One page at a time, spaced out at each site's pace, so no site has a reason to refuse.
                 if (blocked) {
-                    Source.pace(Source.Site.UG)
+                    Source.paceBackground(Source.Site.UG)
                     val u = runCatching { Source.counterpart(app, s.artist, s.title, ug = true) }.getOrNull()
-                    val ug = if (u == null) null else runCatching { Source.fetchSheet(app, u, s.id, s.title, s.artist) }.getOrNull()
+                    val ug = if (u == null) null else runCatching { Source.fetchSheet(app, u, s.id, s.title, s.artist, background = true) }.getOrNull()
                     // Not found (rather than refused): not looked for there again for a while.
                     if (ug != null) { db.saveSheet(ug); savedVersion++ } else if (!Source.refused(Source.Site.UG)) noteUgMissing(s.id)
                     continue
                 }
-                Source.pace(s.url)
-                runCatching { Source.fetchSheet(app, s.url, s.id, s.title, s.artist) }
+                Source.paceBackground(s.url)
+                // Opened meanwhile (the wait can be long): not downloaded twice.
+                if (db.hasSheet(s.url)) continue
+                runCatching { Source.fetchSheet(app, s.url, s.id, s.title, s.artist, background = true) }
                     .onSuccess { sheet ->
                         db.saveSheet(sheet)
                         db.updateSongMeta(s.id, sheet.title, sheet.artist)
@@ -294,7 +298,7 @@ class AppState(context: Context) {
                     .onFailure {
                         // Refused: asked again after the pause. Otherwise not retried until the
                         // app starts again (page gone, no connection).
-                        if (Source.ccBlocked && Source.isCc(s.url)) { waiting = true; saving.addLast(s) } else saveFailed += s.id
+                        if ((Source.ccBlocked || Source.bgHeld) && Source.isCc(s.url)) { waiting = true; saving.addLast(s) } else saveFailed += s.id
                     }
             }
             if (waiting) resumeAfterBlock()
@@ -305,15 +309,10 @@ class AppState(context: Context) {
     }
 
     /**
-     * Opens a song from a list. One whose sheet is still on its way, while
-     * Cifra Club holds this connection back, says so instead of opening a page
-     * that cannot load.
+     * Opens a song from a list. While Cifra Club holds this connection back,
+     * the sheet screen shows the song's Ultimate Guitar sheet instead.
      */
     fun openSong(s: SongRef, queue: List<SongRef>) {
-        if (!s.isLocal && Source.ccBlocked && Source.isCc(s.url) && !db.hasSheet(s.url) && db.otherSheetFor(s.id, s.url) == null) {
-            toast = app.getString(R.string.song_still_downloading)
-            return
-        }
         go(Screen.Song(s, queue))
     }
 
