@@ -406,8 +406,21 @@ fun SongScreen(state: AppState, song: SongRef, queue: List<SongRef>) {
         flags = withContext(Dispatchers.Default) { Rendered.parse(Native.render(b.text, b.key, 0, false, 0, true, 0, 1000)) }
     }
 
+    // Songsterr's main sheet is its chords; the solos are in its tab, read with
+    // it (another site than Cifra Club's: nothing of its share) to offer them.
+    val ssTab = base?.takeIf { Songsterr.parse(it.url)?.kind == Songsterr.Kind.CHORDS }?.versions?.firstOrNull { it.label == "Tab" }?.url
+    var ssTabFlags by remember(ssTab) { mutableStateOf<Rendered?>(null) }
+    LaunchedEffect(ssTab) {
+        val url = ssTab ?: return@LaunchedEffect
+        val m = base ?: return@LaunchedEffect
+        val tab = extra[url] ?: state.db.sheet(url) ?: runCatching { Source.fetchSheet(ctx, url, song.id, m.title, m.artist, version = true, background = true) }
+            .onSuccess { state.db.saveSheet(it) }.getOrNull() ?: return@LaunchedEffect
+        extra[url] = tab
+        ssTabFlags = withContext(Dispatchers.Default) { Rendered.parse(Native.render(tab.text, tab.key, 0, false, 0, true, 0, 1000)) }
+    }
+
     val userVersions = remember(song.id, state.dataVersion) { state.db.userVersions(song.id) }
-    val sections = remember(base, flags, userVersions) {
+    val sections = remember(base, flags, userVersions, ssTabFlags) {
         val m = base ?: return@remember emptyList()
         val f = flags
         buildList {
@@ -416,6 +429,7 @@ fun SongScreen(state: AppState, song: SongRef, queue: List<SongRef>) {
             val simp = m.versions.firstOrNull { it.label.contains("simplif", true) || it.url.contains("simplificada") }
             if (simp != null) add(Section("Simplificada", simp.url, 0, simplified = true))
             if (f != null && f.hasSolos) add(Section("Solos", m.url, 2))
+            else if (ssTab != null && ssTabFlags?.hasSolos == true) add(Section("Solos", ssTab, 2))
             if (f != null && f.hasRiffs) add(Section("Riffs", m.url, 3))
             m.versions.filter { v ->
                 !v.label.contains("simplif", true) && !v.url.contains("simplificada") && !v.label.contains("principal", true) &&

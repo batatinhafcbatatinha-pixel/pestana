@@ -523,6 +523,25 @@ mod tests {
     }
 
     #[test]
+    fn solos_are_told_apart_by_their_sections() {
+        let bar = |marker: &str, fret: i64| {
+            format!(r#"{{"marker":{{"text":"{marker}"}},"voices":[{{"beats":[{}]}}]}}"#, beat(&[(0, fret)], 1))
+        };
+        let track = format!(
+            r#"{{"strings":6,"tuning":[64,59,55,50,45,40],"measures":[{},{},{}]}}"#,
+            bar("[A] Verse 1 - 1 bar", 3),
+            bar("Guitar Solo", 13),
+            bar("Bass Solo", 5)
+        );
+        let text = field(&tab(&track, "", "T", "A"), "text");
+        let opts = crate::sheet::Options { view: crate::sheet::View::Solos, ..Default::default() };
+        let r = crate::sheet::render(&text, "", opts).json;
+        assert!(r.contains("\"hasSolos\":true"), "{r}");
+        // The bass's solo is the guitar playing along: not one of its solos.
+        assert!(r.contains("13") && !r.contains("|3-") && !r.contains("|5-") && !r.contains("Bass"), "{r}");
+    }
+
+    #[test]
     fn lead_sheet_puts_lyrics_and_chords_over_the_notes() {
         let vocal = format!(
             r#"{{"strings":6,"tuning":[64,59,55,50,45,40],"newLyrics":[{{"line":1,"offset":1,"text":"Sweet child-hood"}}],"measures":[{{"voices":[{{"beats":[{},{},{},{}]}}]}}]}}"#,

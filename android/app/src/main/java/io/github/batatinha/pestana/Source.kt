@@ -890,10 +890,17 @@ object Source {
     private val UG_TYPES = mapOf("tab" to 200, "chords" to 300, "bass" to 400)
 
     /** `kind` ("chords", "tab", "bass") searches only that kind: a song's bass tabs are seldom on the first page of all. */
+    /** Searches already answered on this run: opening a song asks the same one twice (the other site, its versions). */
+    private val ugSearches = object : LinkedHashMap<String, List<UgTab>>(32, 0.75f, true) {
+        override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, List<UgTab>>?) = size > 50
+    }
+
     suspend fun ugSearch(ctx: Context, query: String, kind: String? = null): List<UgTab> = withContext(Dispatchers.IO) {
         val type = UG_TYPES[kind]?.let { "&type=$it" } ?: ""
+        val url = UG_SEARCH + URLEncoder.encode(query.trim(), "UTF-8") + type
+        synchronized(ugSearches) { ugSearches[url] }?.let { return@withContext it }
         val (code, body) = kotlinx.coroutines.withTimeout(15_000) {
-            kotlinx.coroutines.runInterruptible { get(ctx, UG_SEARCH + URLEncoder.encode(query.trim(), "UTF-8") + type, agent = DESKTOP_UA) }
+            kotlinx.coroutines.runInterruptible { get(ctx, url, agent = DESKTOP_UA) }
         }
         if (code != 200) error(ctx.getString(R.string.error_ug_search_unavailable, code))
         val rs = JSONObject(Native.ugSearch(body)).getJSONArray("results")
@@ -901,7 +908,7 @@ object Source {
             rs.getJSONObject(i).let {
                 UgTab(it.getString("title"), it.getString("artist"), it.getString("kind"), it.getString("url"), it.optInt("rating100") / 100f, it.optInt("votes"))
             }
-        }
+        }.also { found -> synchronized(ugSearches) { ugSearches[url] = found } }
     }
 
     /**

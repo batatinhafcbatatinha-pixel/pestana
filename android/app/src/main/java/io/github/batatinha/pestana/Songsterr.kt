@@ -2,6 +2,7 @@ package io.github.batatinha.pestana
 
 import android.content.Context
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.async
 import kotlinx.coroutines.runInterruptible
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeout
@@ -75,11 +76,16 @@ object Songsterr {
 
     suspend fun sheet(ctx: Context, url: String, songId: String, title: String, artist: String): Sheet {
         val ref = parse(url) ?: error(ctx.getString(R.string.error_open_sheet))
-        val meta = meta(ctx, ref.id)
+        // The chords' address does not wait for the song's tracks: both at once.
+        val chords = if (ref.kind == Kind.CHORDS) kotlinx.coroutines.coroutineScope {
+            val c = async { JSONObject(text(ctx, "$SITE/api/chords/${ref.id}")) }
+            meta(ctx, ref.id) to c.await()
+        } else null
+        val meta = chords?.first ?: meta(ctx, ref.id)
         val name = meta.optString("title").ifBlank { title }
         val by = meta.optString("artist").ifBlank { artist }
         val json = if (ref.kind == Kind.CHORDS) {
-            val c = JSONObject(text(ctx, "$SITE/api/chords/${ref.id}"))
+            val c = chords!!.second
             val hash = c.optString("chordpro")
             if (hash.isBlank()) error(ctx.getString(R.string.error_no_such_version))
             val pro = text(ctx, "$CHORDPRO/${ref.id}/${c.optLong("chordsRevisionId")}/$hash.chordpro")
