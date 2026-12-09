@@ -346,7 +346,9 @@ fun SongScreen(state: AppState, song: SongRef, queue: List<SongRef>) {
     }
     // Keyed on the address, not the sheet: the sheet changes as links are added to it, which must
     // not start the bass page over (nor tell, from the one called off, that the song has none).
-    LaunchedEffect(main?.url, bassUrl) {
+    // Bass picked while it is still waited for: started over, read at once.
+    val wantBassNow = settings.instrument == "bass"
+    LaunchedEffect(main?.url, bassUrl, wantBassNow) {
         val m = main ?: return@LaunchedEffect
         if (bassSheet != null || bassMissing || bassUrl == "") return@LaunchedEffect
         val url = bassUrl ?: run {
@@ -355,7 +357,7 @@ fun SongScreen(state: AppState, song: SongRef, queue: List<SongRef>) {
         }
         // Read on bass, the sheet waits for it; otherwise it is only looked for in the
         // background's share of the site, so that it never costs the next song its page.
-        val now = settings.instrument == "bass"
+        val now = wantBassNow
         val s = state.db.sheet(url) ?: run {
             if (!now) Source.paceBackground(url)
             runCatching { Source.fetchSheet(ctx, url, song.id, m.title, m.artist, version = true, background = !now) }
@@ -404,6 +406,12 @@ fun SongScreen(state: AppState, song: SongRef, queue: List<SongRef>) {
         else -> null // still looking for the bass version
     }
 
+    // Whether the song has chords (ukulele, cavaquinho), told by its main sheet: on bass the base is a tab.
+    var mainChords by remember(song.id) { mutableStateOf<Boolean?>(null) }
+    LaunchedEffect(main?.url, main?.text) {
+        val m = main ?: return@LaunchedEffect
+        mainChords = withContext(Dispatchers.Default) { Rendered.parse(Native.render(m.text, m.key, 0, false, 0, true, 0, 1000)).hasChords }
+    }
     // Which derived sections exist (tabs, solos, riffs) is known from the base text.
     LaunchedEffect(base) {
         val b = base ?: return@LaunchedEffect
@@ -617,12 +625,14 @@ fun SongScreen(state: AppState, song: SongRef, queue: List<SongRef>) {
                         if (!song.isLocal && m != null) SelectChip(sites, site) { settings.putSource(it) }
                         val instruments = io.github.batatinha.pestana.Instruments.all.filter { (id, _) ->
                             when (id) {
-                                "bass" -> bassSheet != null
-                                "ukulele", "cavaquinho" -> flags?.hasChords == true
+                                // Offered while its page is still looked for, too: picked, it is read at once.
+                                "bass" -> bassSheet != null || (!bassMissing && !bassUrl.isNullOrEmpty())
+                                "ukulele", "cavaquinho" -> mainChords == true
                                 else -> true
                             }
                         }.map { (id, name) -> id to stringResource(name) }
-                        SelectChip(instruments, instrument) { settings.putInstrument(it) }
+                        // Bass picked and its page on its way: shown as picked meanwhile.
+                        SelectChip(instruments, if (wantBass && !bassMissing) "bass" else instrument) { settings.putInstrument(it) }
                     }
                     if (sections.size > 1) {
                         Row(
