@@ -324,8 +324,21 @@ pub fn tab(track_json: &str, vocals_json: &str, title: &str, artist: &str) -> St
     let mut lyric_row = String::new();
     let mut any_chord = false;
     let mut any_lyric = false;
-    let flush = |text: &mut Vec<String>, rows: &mut Vec<String>, chord_row: &mut String, lyric_row: &mut String, any_chord: &mut bool, any_lyric: &mut bool| {
+    // Whether the section's bars play anything: a solo guitar rests through most of a song.
+    let mut any_note = false;
+    let flush = |text: &mut Vec<String>, rows: &mut Vec<String>, chord_row: &mut String, lyric_row: &mut String, any_chord: &mut bool, any_lyric: &mut bool, any_note: &mut bool| {
         if rows.is_empty() || rows[0].chars().count() <= width + 1 {
+            return;
+        }
+        // Nothing played nor sung there: neither its bars nor its name.
+        if !*any_note && !*any_lyric {
+            if text.last().is_some_and(|l| l.starts_with('[')) {
+                text.pop();
+            }
+            rows.clear();
+            chord_row.clear();
+            lyric_row.clear();
+            *any_chord = false;
             return;
         }
         if *any_lyric {
@@ -343,6 +356,7 @@ pub fn tab(track_json: &str, vocals_json: &str, title: &str, artist: &str) -> St
         lyric_row.clear();
         *any_chord = false;
         *any_lyric = false;
+        *any_note = false;
     };
     let start_rows = |rows: &mut Vec<String>, chord_row: &mut String, lyric_row: &mut String| {
         *rows = labels.iter().map(|l| format!("{l}|")).collect();
@@ -353,7 +367,7 @@ pub fn tab(track_json: &str, vocals_json: &str, title: &str, artist: &str) -> St
 
     for (mi, m) in measures.iter().enumerate() {
         if !m.marker.is_empty() {
-            flush(&mut text, &mut rows, &mut chord_row, &mut lyric_row, &mut any_chord, &mut any_lyric);
+            flush(&mut text, &mut rows, &mut chord_row, &mut lyric_row, &mut any_chord, &mut any_lyric, &mut any_note);
             start_rows(&mut rows, &mut chord_row, &mut lyric_row);
             text.push(format!("[{}]", section_name(&m.marker)));
         }
@@ -400,6 +414,9 @@ pub fn tab(track_json: &str, vocals_json: &str, title: &str, artist: &str) -> St
                 lyric_row.push_str(&word);
                 any_lyric = true;
             }
+            if notes.iter().any(|n| !n.is_empty()) {
+                any_note = true;
+            }
             for (s, r) in rows.iter_mut().enumerate() {
                 let n = notes[s];
                 r.push_str(n);
@@ -410,7 +427,7 @@ pub fn tab(track_json: &str, vocals_json: &str, title: &str, artist: &str) -> St
             r.push('|');
         }
     }
-    flush(&mut text, &mut rows, &mut chord_row, &mut lyric_row, &mut any_chord, &mut any_lyric);
+    flush(&mut text, &mut rows, &mut chord_row, &mut lyric_row, &mut any_chord, &mut any_lyric, &mut any_note);
 
     let mut j = Json::object();
     j.key("title").string(title);
@@ -539,6 +556,19 @@ mod tests {
         assert!(r.contains("\"hasSolos\":true"), "{r}");
         // The bass's solo is the guitar playing along: not one of its solos.
         assert!(r.contains("13") && !r.contains("|3-") && !r.contains("|5-") && !r.contains("Bass"), "{r}");
+    }
+
+    #[test]
+    fn sections_the_track_rests_through_are_left_out() {
+        let rest = r#"{"duration":[1,1],"rest":true,"notes":[]}"#;
+        let track = format!(
+            r#"{{"strings":6,"tuning":[64,59,55,50,45,40],"measures":[{},{},{}]}}"#,
+            format!(r#"{{"marker":{{"text":"Verse 1"}},"voices":[{{"beats":[{rest}]}}]}}"#),
+            format!(r#"{{"voices":[{{"beats":[{rest}]}}]}}"#),
+            format!(r#"{{"marker":{{"text":"Guitar Solo"}},"voices":[{{"beats":[{}]}}]}}"#, beat(&[(0, 12)], 1))
+        );
+        let t = field(&tab(&track, "", "T", "A"), "text");
+        assert!(!t.contains("Verse") && t.starts_with("[Guitar Solo]") && t.contains("12"), "{t}");
     }
 
     #[test]
