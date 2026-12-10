@@ -79,6 +79,13 @@ import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
+import io.github.batatinha.pestana.CatalogSearch
+import io.github.batatinha.pestana.Recording
+import io.github.batatinha.pestana.SheetSource
+import io.github.batatinha.pestana.Transcription
+import io.github.batatinha.pestana.nativeVariant
+import io.github.batatinha.pestana.readerGroups
+import io.github.batatinha.pestana.searchOrNull
 import io.github.batatinha.pestana.AppState
 import io.github.batatinha.pestana.ArtistRef
 import io.github.batatinha.pestana.Metronome
@@ -130,7 +137,8 @@ private fun shiftKey(key: String, semis: Int): String {
 }
 
 @Composable
-fun SongScreen(state: AppState, song: SongRef, queue: List<SongRef>) {
+fun SongScreen(state: AppState, entry: SongRef, queue: List<SongRef>, matches: List<SongRef>) {
+    val song = remember(entry) { state.db.reference(entry.id)?.takeIf { entry.originalUrl == null && entry.providerId == null } ?: entry }
     val t = LocalReading.current
     val ctx = LocalContext.current
     val settings = state.settings
@@ -164,132 +172,75 @@ fun SongScreen(state: AppState, song: SongRef, queue: List<SongRef>) {
     val scroll = rememberScrollState()
     @Suppress("DEPRECATION") val clipboard = androidx.compose.ui.platform.LocalClipboardManager.current
 
-    // The site sheets are read from, chosen in the sheet and kept for the next
-    // ones. The song is read on the chosen site when that one has it, found by
-    // artist and title; its own site's page is downloaded only when it is the
-    // one read. The other site is offered only when it has the song. Songsterr,
-    // the third, is never a song's own site: always read as the song found there.
-    val wantUg = settings.source == "ug"
-    val wantSs = settings.source == "songsterr"
-    var ssUrl by remember(song.id) { mutableStateOf<String?>(null) }
-    var ssLooked by remember(song.id) { mutableStateOf(false) }
-    val ownUg = Source.isUg(song.url)
-    var otherUrl by remember(song.id) { mutableStateOf<String?>(null) }
-    var otherLooked by remember(song.id) { mutableStateOf(false) }
-    var otherNote by remember(song.id) { mutableStateOf<String?>(null) }
-    var switching by remember(song.id) { mutableStateOf(false) }
-    val otherLabel = if (ownUg) Source.CC_LABEL else Source.UG_LABEL
-    // The artist's Cifra Club address, for the artist page: its own, or its counterpart's on an Ultimate Guitar song.
-    val ccArtist = when {
-        song.isLocal -> ""
-        !ownUg -> song.artistSlug
-        else -> otherUrl?.let { android.net.Uri.parse(it).pathSegments.firstOrNull() }.orEmpty()
-    }
-
-    /** Looks for the song on the other site once, and keeps the answer with its own sheet when that is saved. */
-    suspend fun lookOther(title: String, artist: String) {
-        if (otherLooked || song.isLocal || title.isBlank()) return
-        val cur = state.db.sheet(song.url)
-        otherUrl = cur?.versions?.firstOrNull { it.label == otherLabel }?.url
-            ?: runCatching { Source.counterpart(ctx, artist, title, !ownUg) }.getOrNull()
-                ?.also { u -> cur?.let { state.db.saveSheet(it.copy(versions = it.versions + io.github.batatinha.pestana.Version(otherLabel, u))) } }
-        otherLooked = true
-    }
-
-    /** Looks for the song on Songsterr once, and keeps the answer with its own sheet when that is saved. */
-    suspend fun lookSs(title: String, artist: String) {
-        if (ssLooked || song.isLocal || title.isBlank()) return
-        val cur = state.db.sheet(song.url)
-        ssUrl = cur?.versions?.firstOrNull { it.label == Songsterr.LABEL }?.url
-            ?: runCatching { Songsterr.find(ctx, title, artist) }.getOrNull()
-                ?.also { u -> cur?.let { state.db.saveSheet(it.copy(versions = it.versions + io.github.batatinha.pestana.Version(Songsterr.LABEL, u))) } }
-        ssLooked = true
-    }
-
-    /** A sheet from the database, or downloaded (always, when `force`). */
-    suspend fun sheetAt(url: String, force: Boolean, title: String, artist: String): Result<Sheet> {
-        if (!force) state.db.sheet(url)?.let { return Result.success(it) }
-        return runCatching { Source.fetchSheet(ctx, url, song.id, title, artist) }
-            // The page does not name what was found for it before (the other site, Ultimate Guitar's versions): keep it.
-            .map { Source.keepFound(it, state.db.sheet(url)) }
-            .onSuccess { state.db.saveSheet(it) }
-    }
+    val catalog = remember(ctx) { CatalogSearch(ctx) }
+    var found by remember(song.id, matches) { mutableStateOf(matches) }
+    var original by remember(song) { mutableStateOf(Transcription(song)) }
+    var loadingExact by remember(song.id) { mutableStateOf(false) }
 
     suspend fun load(force: Boolean) {
         error = null
-        otherNote = null
-        val wantsOther = !song.isLocal && !wantSs && ownUg != wantUg
-        val known = state.db.sheet(song.url)
-        var sheet: Sheet? = null
-        if (wantSs && !song.isLocal) {
-            lookSs(known?.title ?: song.title, known?.artist ?: song.artist)
-            val u = ssUrl
-            if (u != null) {
-                switching = true
-                sheet = sheetAt(u, force, known?.title ?: song.title, known?.artist ?: song.artist).getOrNull()
-                switching = false
-                // Not opened there: the song's own site, saying so.
-                if (sheet == null) otherNote = ctx.getString(R.string.other_site_failed, Songsterr.LABEL)
+        loadingExact = true
+        try {
+            val canonical = SongRef(song.id, song.title, song.artist).url
+            val cached = state.db.sheet(song.url) ?: state.db.sheet(canonical)
+            val result = if (!force && cached != null) Result.success(cached) else runCatching {
+                Source.fetchSheet(
+                    ctx, song.url, song.id, song.title, song.artist,
+                    version = song.sheetSource == SheetSource.CIFRA_CLUB && !Source.isMainSheet(song.url),
+                )
+            }.onFailure { if (it is kotlinx.coroutines.CancellationException) throw it }.map {
+                Source.keepFound(it, cached)
+            }.onSuccess(state.db::saveSheet)
+            val sheet = result.getOrElse {
+                error = it.message ?: ctx.getString(R.string.error_opening_sheet)
+                return
             }
-        }
-        if (sheet == null && wantsOther) {
-            lookOther(known?.title ?: song.title, known?.artist ?: song.artist)
-            val u = otherUrl
-            if (u != null) {
-                switching = true
-                sheet = sheetAt(u, force, known?.title ?: song.title, known?.artist ?: song.artist).getOrNull()
-                switching = false
-                if (sheet == null) otherNote = ctx.getString(R.string.other_site_failed, if (wantUg) Source.UG_LABEL else Source.CC_LABEL)
+            if (force || main?.url != sheet.url) {
+                extra.clear(); failed.clear(); bassSheet = null; bassMissing = false; ugChecked = false
+                if (!picked) selected = 0
             }
+            main = sheet
+            val named = song.copy(
+                title = song.title.takeIf { song.providerId != null || song.edition.isNotBlank() || song in matches }
+                    ?: sheet.title.ifBlank { song.title },
+                artist = song.artist.takeIf { song.providerId != null || song in matches } ?: sheet.artist.ifBlank { song.artist },
+            )
+            original = Transcription(named)
+            withContext(Dispatchers.IO) { state.db.saveReferences(listOf(named), keep = true) }
+            state.db.touchRecent(named)
+            state.db.updateSongMeta(song.id, named.title, named.artist)
+        } finally {
+            loadingExact = false
         }
-        if (sheet == null) {
-            if (song.isLocal && known == null) { error = ctx.getString(R.string.error_sheet_not_found); return }
-            val ownResult = sheetAt(song.url, force && !song.isLocal, song.title, song.artist)
-            // The song's own site did not open (timed out, no connection, or Cifra Club holding
-            // this one back for a while): the other site's sheet instead of an error, the one
-            // saved meanwhile or looked up now. Already tried above when it is the one chosen.
-            // The own site's is still downloaded later.
-            if (ownResult.isFailure && !song.isLocal && !wantsOther) {
-                val other = state.db.otherSheetFor(song.id, song.url) ?: run {
-                    lookOther(known?.title ?: song.title, known?.artist ?: song.artist)
-                    val u = otherUrl
-                    if (u != null) sheetAt(u, false, song.title, song.artist).getOrNull() else null
-                }
-                if (other != null) {
-                    otherNote = if (!ownUg && Source.ccBlocked) ctx.getString(R.string.cc_busy_showing_ug)
-                    else ctx.getString(R.string.other_site_failed, if (ownUg) Source.UG_LABEL else Source.CC_LABEL)
-                    sheet = other
-                }
-            }
-            if (sheet == null) {
-                var own = ownResult.getOrElse { error = it.message ?: ctx.getString(R.string.error_opening_sheet); return }
-                otherUrl?.let { u ->
-                    if (own.versions.none { it.label == otherLabel }) {
-                        own = own.copy(versions = own.versions + io.github.batatinha.pestana.Version(otherLabel, u))
-                        state.db.saveSheet(own)
-                    }
-                }
-                ssUrl?.let { u ->
-                    if (own.versions.none { it.label == Songsterr.LABEL }) {
-                        own = own.copy(versions = own.versions + io.github.batatinha.pestana.Version(Songsterr.LABEL, u))
-                        state.db.saveSheet(own)
-                    }
-                }
-                sheet = own
-            }
-        }
-        if (sheet == null) return
-        if (force || main?.url != sheet.url) {
-            extra.clear(); failed.clear(); bassSheet = null; bassMissing = false; ugChecked = false
-            if (!picked) selected = 0
-        }
-        main = sheet
-        val ref = SongRef(song.id, sheet.title.ifBlank { song.title }, sheet.artist.ifBlank { song.artist })
-        state.db.touchRecent(ref)
-        state.db.updateSongMeta(song.id, ref.title, ref.artist)
     }
 
-    LaunchedEffect(song.id, settings.source) { load(false) }
+    LaunchedEffect(song.id, song.url) {
+        if (song.originalUrl != null || song.providerId != null) {
+            withContext(Dispatchers.IO) { state.db.saveReferences(listOf(song), keep = true) }
+        }
+        load(false)
+    }
+
+    LaunchedEffect(song.id, original.song) {
+        val anchor = original
+        if (song.isLocal || anchor.song.artist.isBlank() || anchor.song.title.isBlank()) return@LaunchedEffect
+        val saved = withContext(Dispatchers.IO) {
+            state.db.references(anchor.song) + state.db.linkedSheets(song.id).filter { ref ->
+                ref.sheetSource != anchor.source
+            }
+        }
+        found = (matches + saved + found).distinctBy { it.id }
+        val query = anchor.ref.artist + " " + anchor.info.baseTitle
+        val pages = catalog.page(query, 1)
+        val mainHits = catalog.forSong(anchor, pages)
+        found = (mainHits + found).distinctBy { it.id }
+        withContext(Dispatchers.IO) { state.db.saveReferences(mainHits.filter { it.id != song.id }) }
+        if (pages.isNotEmpty()) {
+            val more = catalog.supplement(anchor, found)
+            withContext(Dispatchers.IO) { state.db.saveReferences(more.filter { it.id != song.id }) }
+            found = (found + more).distinctBy { it.id }
+        }
+    }
     // A sheet saved by an older version of the app: read the page again quietly, keep the old one offline.
     LaunchedEffect(main?.url) {
         val m = main ?: return@LaunchedEffect
@@ -312,20 +263,6 @@ fun SongScreen(state: AppState, song: SongRef, queue: List<SongRef>) {
         state.db.saveSheet(fresh)
         main = fresh
     }
-    // Reading the song's own site (or Songsterr): look for it on the other ones too, to offer them.
-    LaunchedEffect(main?.url) {
-        val m = main ?: return@LaunchedEffect
-        if (m.url == song.url || Songsterr.isSongsterr(m.url)) lookOther(m.title, m.artist)
-        lookSs(m.title, m.artist)
-    }
-    // Found only once its own page told the song's name: read it on the chosen site now.
-    LaunchedEffect(otherUrl) {
-        if (otherUrl != null && !wantSs && ownUg != wantUg && main?.url == song.url && otherNote == null) load(false)
-    }
-    LaunchedEffect(ssUrl) {
-        if (ssUrl != null && wantSs && main?.url == song.url && otherNote == null) load(false)
-    }
-
     // Ultimate Guitar: the song's other sheets (chords, tabs, bass) come from the
     // site's search; looked up once and kept with the sheet.
     // Keyed on the address: the sheet object changes as links are added, which must not cancel the search.
@@ -335,7 +272,7 @@ fun SongScreen(state: AppState, song: SongRef, queue: List<SongRef>) {
         // Looked up once per run while the song lacks one of its kinds (a bass tab most often).
         val kinds = (listOf("chords", "tab", "bass") - Source.ugKind(m.url)).filter { k -> m.versions.none { Source.isUg(it.url) && Source.ugKind(it.url) == k } }
         if (!Source.isUg(m.url) || kinds.isEmpty() || Source.ugVersionsLooked(m.url)) { ugChecked = true; return@LaunchedEffect }
-        val found = Source.ugVersions(ctx, m)
+        val found = Source.ugVersions(ctx, m, original)
         // The sheet may have been read again meanwhile (the other site's link added): add to the current one.
         val now = main
         if (now == null || now.url != m.url) return@LaunchedEffect
@@ -353,8 +290,10 @@ fun SongScreen(state: AppState, song: SongRef, queue: List<SongRef>) {
     // Principal, Simplificada, Solos and Riffs all come from it.
     // Its address: "" while an Ultimate Guitar song's versions (its bass tab is one) are on their way.
     val bassUrl: String? = main?.let { m ->
-        if (Source.isUg(m.url) && !ugChecked) ""
-        else m.versions.firstOrNull(::isBassVersion)?.url ?: if (m.url.startsWith(Source.SITE)) Source.bassUrl(m.url) else null
+        if (Source.ugKind(m.url) == "bass" || Songsterr.parse(m.url)?.kind == Songsterr.Kind.BASS) m.url
+        else if (Source.isUg(m.url) && !ugChecked) ""
+        else m.versions.firstOrNull { isBassVersion(it) && nativeVariant(original, it.url, it.label) }?.url
+            ?: Source.bassUrl(m.url).takeIf { original.source == SheetSource.CIFRA_CLUB && Source.isMainSheet(m.url) }
     }
     // Keyed on the address, not the sheet: the sheet changes as links are added to it, which must
     // not start the bass page over (nor tell, from the one called off, that the song has none).
@@ -387,7 +326,7 @@ fun SongScreen(state: AppState, song: SongRef, queue: List<SongRef>) {
     LaunchedEffect(main, bassLooked) {
         val m = main ?: return@LaunchedEffect
         if (!bassLooked) return@LaunchedEffect
-        if (!m.url.startsWith(Source.SITE) || m.versions.any(::isAcousticVersion)) return@LaunchedEffect
+        if (original.source != SheetSource.CIFRA_CLUB || !Source.isMainSheet(m.url) || m.versions.any(::isAcousticVersion)) return@LaunchedEffect
         val url = Source.acousticUrl(m.url)
         val s = state.db.sheet(url) ?: run {
             Source.paceBackground(url)
@@ -447,28 +386,52 @@ fun SongScreen(state: AppState, song: SongRef, queue: List<SongRef>) {
     }
 
     val userVersions = remember(song.id, state.dataVersion) { state.db.userVersions(song.id) }
+    val linked = remember(main, userVersions, original) {
+        val sheetLinks = main?.versions.orEmpty().filterNot { nativeVariant(original, it.url, it.label) }
+            .filterNot(Source::isOtherSite).map { version ->
+                SongRef.fromLink(version.url, original.info.baseTitle, original.ref.artist)
+                    .copy(edition = version.label + " " + Source.versionNameOfLink(version.url), variantLabel = version.label)
+            }
+        sheetLinks + userVersions.filterNot { nativeVariant(original, it.url, it.label) }.map {
+            SongRef.fromLink(it.url, it.title, it.artist).copy(variantLabel = it.label)
+        }
+    }
+    val recordings = remember(original, found, linked) {
+        readerGroups(listOf(original) + (found + linked).map(::Transcription).filter {
+            original.sameSong(it) || linked.any { ref -> ref.id == it.ref.id }
+        })
+    }
+    val currentRecording = recordings.first()
+    val sources = currentRecording.groupBy { it.source }
+    fun select(item: Transcription) {
+        val nextQueue = queue.map { if (it.id == song.id) item.ref else it }
+        state.replace(Screen.Song(item.ref, nextQueue, (found + linked + original.ref).distinctBy { it.id }))
+    }
+    val ccArtist = if (original.source == SheetSource.CIFRA_CLUB) song.artistSlug else
+        found.firstOrNull { it.sheetSource == SheetSource.CIFRA_CLUB && original.sameSong(Transcription(it)) }?.artistSlug.orEmpty()
     // Ukulele and cavaquinho read a song's chords: a guitar's tablature (solos, riffs, tabs) is not theirs.
     val chordsView = instrument == "ukulele" || instrument == "cavaquinho"
-    val sections = remember(base, flags, userVersions, ssTabFlags, chordsView) {
+    val sections = remember(base, flags, userVersions, ssTabFlags, chordsView, original) {
         val m = base ?: return@remember emptyList()
         val f = flags.takeUnless { chordsView }
         buildList {
             add(Section("Principal", m.url, 0))
             // Only when the song has one ("Simplificar acordes" covers the rest).
-            val simp = m.versions.firstOrNull { it.label.contains("simplif", true) || it.url.contains("simplificada") }
+            val variants = m.versions.filter { nativeVariant(original, it.url, it.label) }
+            val simp = variants.firstOrNull { it.label.contains("simplif", true) || it.url.contains("simplificada") }
             if (simp != null) add(Section("Simplificada", simp.url, 0, simplified = true))
             // The solo guitar's solos before those of the guitar shown (Songsterr's rhythm one plays along under them).
             if (!chordsView && ssSolo != null && ssTabFlags?.hasSolos == true) add(Section("Solos", ssSolo, 2))
             else if (f != null && f.hasSolos) add(Section("Solos", m.url, 2))
             else if (!chordsView && ssTab != null && ssTabFlags?.hasSolos == true) add(Section("Solos", ssTab, 2))
             if (f != null && f.hasRiffs) add(Section("Riffs", m.url, 3))
-            m.versions.filter { v ->
+            variants.filter { v ->
                 !v.label.contains("simplif", true) && !v.url.contains("simplificada") && !v.label.contains("principal", true) &&
                     !isBassVersion(v) && !Source.isOtherSite(v) && !(chordsView && isTabVersion(v))
             }.forEach { add(Section(it.label.replaceFirstChar { c -> c.uppercase() }, it.url, 0)) }
             // Versions the user opened by their own link, whichever site the song is read on.
             fun same(a: String?, b: String) = a != null && a.trimEnd('/').equals(b.trimEnd('/'), ignoreCase = true)
-            userVersions.filter { v -> none { same(it.url, v.url) } && none { it.label == v.label } }
+            userVersions.filter { v -> nativeVariant(original, v.url, v.label) && none { same(it.url, v.url) } && none { it.label == v.label } }
                 .forEach { add(Section(it.label, it.url, 0)) }
         }
     }
@@ -624,26 +587,22 @@ fun SongScreen(state: AppState, song: SongRef, queue: List<SongRef>) {
                         },
                     ) {
                         FavButton(fav) {
-                            fav = state.toggleFavSong(SongRef(song.id, m?.title ?: song.title, m?.artist ?: song.artist))
+                            fav = state.toggleFavSong(original.ref)
                         }
                     }
-                    // Where the sheet comes from and the instrument, for this sheet and the next ones.
                     Row(
                         Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp),
                         horizontalArrangement = Arrangement.spacedBy(8.dp),
                     ) {
-                        // Only what this song has: the other site when it has the song, bass when it has a bass version.
-                        val sites = buildList {
-                            if (!ownUg || otherUrl != null) add("cifraclub" to "Cifra Club")
-                            if (ownUg || otherUrl != null) add("ug" to "Ultimate Guitar")
-                            if (ssUrl != null) add("songsterr" to Songsterr.LABEL)
+                        if (!song.isLocal) {
+                            SelectChip(sources.keys.map { it.name to it.label.ifBlank { Uri.parse(song.url).host.orEmpty() } }, original.source.name) { key ->
+                                val choices = sources.getValue(SheetSource.valueOf(key))
+                                val choice = choices.firstOrNull { it.info.scope == original.info.scope &&
+                                    it.info.acousticArrangement == original.info.acousticArrangement } ?: choices.first()
+                                settings.putSource(choice.source.preference)
+                                select(choice)
+                            }
                         }
-                        val site = when {
-                            m != null && Songsterr.isSongsterr(m.url) -> "songsterr"
-                            m != null && Source.isUg(m.url) -> "ug"
-                            else -> "cifraclub"
-                        }
-                        if (!song.isLocal && m != null) SelectChip(sites, site) { settings.putSource(it) }
                         val instruments = io.github.batatinha.pestana.Instruments.all.filter { (id, _) ->
                             when (id) {
                                 // Offered while its page is still looked for, too: picked, it is read at once.
@@ -655,16 +614,42 @@ fun SongScreen(state: AppState, song: SongRef, queue: List<SongRef>) {
                         // Bass picked and its page on its way: shown as picked meanwhile.
                         SelectChip(instruments, if (wantBass && !bassMissing) "bass" else instrument) { settings.putInstrument(it) }
                     }
-                    if (sections.size > 1) {
+                    if (!song.isLocal && recordings.size > 1) {
+                        val labels = recordings.map { group ->
+                            val item = group.first()
+                            if (item.info.kind == Recording.Kind.UNKNOWN) stringResource(R.string.version_main)
+                            else recordingLabel(item)
+                        }
+                        SelectorRow(stringResource(R.string.recording_selector)) {
+                            SelectChip(recordings.mapIndexed { i, group ->
+                                group.first().ref.id to distinguishLabel(labels, i)
+                            }, song.id) { id ->
+                                val group = recordings.first { it.first().ref.id == id }
+                                select(group.firstOrNull { it.source == original.source && it.info.scope == Recording.Scope.FULL }
+                                    ?: group.firstOrNull { it.info.scope == Recording.Scope.FULL } ?: group.first())
+                            }
+                        }
+                    }
+                    val variants = sources.getValue(original.source).sortedBy { it.ref.id }
+                    if (sections.size > 1 || variants.size > 1) {
                         Row(
                             Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 16.dp, vertical = 4.dp),
                             horizontalArrangement = Arrangement.spacedBy(8.dp),
                         ) {
-                            sections.forEachIndexed { i, s ->
-                                // The label stays as stored (prefs, versions); only its display is translated.
-                                Pill(versionLabel(s.label), i == selected) {
-                                    selected = i; picked = true
-                                    prefs = prefs.copy(section = if (i == 0) "" else s.label)
+                            val labels = variants.map { transcriptionLabel(it) }
+                            variants.forEachIndexed { index, item ->
+                                val current = item.ref.id == song.id
+                                Pill(distinguishLabel(labels, index), current && selected == 0) {
+                                    if (current) {
+                                        selected = 0; picked = true
+                                        prefs = prefs.copy(section = "")
+                                    } else select(item)
+                                }
+                            }
+                            sections.drop(1).forEachIndexed { index, section ->
+                                Pill(versionLabel(section.label), selected == index + 1) {
+                                    selected = index + 1; picked = true
+                                    prefs = prefs.copy(section = section.label)
                                 }
                             }
                         }
@@ -673,7 +658,7 @@ fun SongScreen(state: AppState, song: SongRef, queue: List<SongRef>) {
                 }
             }
             if (!chrome) Spacer(Modifier.statusBarsPadding())
-            if (refreshing || switching || (m != null && source == null)) LinearProgressIndicator(Modifier.fillMaxWidth(), color = t.chord, trackColor = t.bg)
+            if (refreshing || loadingExact || (m != null && source == null)) LinearProgressIndicator(Modifier.fillMaxWidth(), color = t.chord, trackColor = t.bg)
 
             BoxWithConstraints(Modifier.weight(1f).fillMaxWidth()) {
                 val avail = with(density) { (maxWidth - 32.dp).toPx() }
@@ -691,7 +676,6 @@ fun SongScreen(state: AppState, song: SongRef, queue: List<SongRef>) {
                     ) {
                         Spacer(Modifier.height(10.dp))
                         InfoLine(base ?: m, rendered, prefs, capo, playTuning.takeIf { tuningShift != 0 }) { chrome = true; panel = Panel.KEY }
-                        otherNote?.let { Text(it, color = t.muted, fontSize = 12.sp, modifier = Modifier.padding(top = 4.dp)) }
                         val r = rendered
                         if (settings.showDiagrams && r != null && r.chords.isNotEmpty() && sec?.view != 2 && sec?.view != 3) {
                             Row(
@@ -811,7 +795,7 @@ fun SongScreen(state: AppState, song: SongRef, queue: List<SongRef>) {
         }
     }
     if (addToList) {
-        AddToPlaylistDialog(state, SongRef(song.id, m?.title ?: song.title, m?.artist ?: song.artist)) { addToList = false }
+        AddToPlaylistDialog(state, original.ref) { addToList = false }
     }
 }
 
@@ -1092,7 +1076,7 @@ private fun tuningName(offset: Int): String = when (offset) {
 
 /** A pill that opens a short list of choices: "Cifra Club ▾". */
 @Composable
-private fun SelectChip(options: List<Pair<String, String>>, value: String, onSelect: (String) -> Unit) {
+private fun SelectChip(options: List<Pair<String, String>>, value: String, display: String? = null, onSelect: (String) -> Unit) {
     val t = LocalReading.current
     var open by remember { mutableStateOf(false) }
     // With nothing else to choose, it is only a label.
@@ -1103,7 +1087,9 @@ private fun SelectChip(options: List<Pair<String, String>>, value: String, onSel
                 .padding(start = 14.dp, end = if (choice) 10.dp else 14.dp, top = 7.dp, bottom = 7.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            Text(options.firstOrNull { it.first == value }?.second ?: options.firstOrNull()?.second.orEmpty(), color = t.text, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
+            Text(display ?: options.firstOrNull { it.first == value }?.second ?: options.firstOrNull()?.second.orEmpty(),
+                modifier = Modifier.widthIn(max = 190.dp), color = t.text, fontSize = 14.sp,
+                fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
             if (choice) Text(" ▾", color = t.muted, fontSize = 13.sp)
         }
         androidx.compose.material3.DropdownMenu(open, { open = false }, containerColor = t.surface) {
@@ -1115,6 +1101,60 @@ private fun SelectChip(options: List<Pair<String, String>>, value: String, onSel
             }
         }
     }
+}
+
+@Composable
+private fun SelectorRow(label: String, content: @Composable () -> Unit) {
+    val t = LocalReading.current
+    Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 2.dp), verticalAlignment = Alignment.CenterVertically) {
+        Text(label, color = t.muted, fontSize = 12.sp, modifier = Modifier.widthIn(min = 90.dp).padding(end = 8.dp))
+        Row(
+            Modifier.horizontalScroll(rememberScrollState()),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) { content() }
+    }
+}
+
+@Composable
+internal fun recordingLabel(item: Transcription): String {
+    val info = item.info
+    val kind = stringResource(when (info.kind) {
+        Recording.Kind.UNKNOWN -> R.string.recording_unknown
+        Recording.Kind.STUDIO -> R.string.recording_studio
+        Recording.Kind.LIVE -> if (info.acousticRecording) R.string.recording_live_acoustic else R.string.recording_live
+        Recording.Kind.ACOUSTIC -> R.string.recording_acoustic
+        Recording.Kind.DEMO -> R.string.recording_demo
+        Recording.Kind.OTHER -> R.string.recording_other
+    })
+    return if (info.kind == Recording.Kind.OTHER) item.ref.title
+        else listOfNotNull(kind, info.venue, info.date ?: info.year, info.take).joinToString(" · ")
+}
+
+@Composable
+internal fun scopeLabel(scope: Recording.Scope): String = stringResource(when (scope) {
+    Recording.Scope.FULL -> R.string.transcription_full
+    Recording.Scope.INTRO -> R.string.transcription_intro
+    Recording.Scope.SOLO -> R.string.transcription_solo
+    Recording.Scope.OUTRO -> R.string.transcription_outro
+    Recording.Scope.JAM -> R.string.transcription_jam
+})
+
+@Composable
+private fun transcriptionLabel(item: Transcription): String {
+    val format = item.ref.variantLabel.takeIf(String::isNotBlank)?.let { versionLabel(it) }
+    val scope = scopeLabel(item.info.scope).takeUnless { item.info.scope == Recording.Scope.FULL }
+    val arrangement = stringResource(R.string.transcription_acoustic_arrangement).takeIf { item.info.acousticArrangement }
+    val suffix = item.ref.title.removePrefix(item.info.baseTitle).trim(' ', '-', '–', '—', '(', ')', '[', ']')
+    return listOfNotNull(format, scope, arrangement).distinct().joinToString(" · ").ifBlank {
+        if (item.info.kind == Recording.Kind.UNKNOWN && suffix.isNotBlank()) versionLabel(suffix)
+        else stringResource(R.string.version_main)
+    }
+}
+
+private fun distinguishLabel(labels: List<String>, index: Int): String {
+    val label = labels[index]
+    return if (labels.count { it == label } > 1) "$label · " + labels.take(index + 1).count { it == label } else label
 }
 
 /** A labelled, horizontally scrolling row of pills with room to breathe. */

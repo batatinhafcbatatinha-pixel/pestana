@@ -181,27 +181,28 @@ object Songsterr {
             !t.optBoolean("isVocalTrack") && !t.optBoolean("isEmpty") && t.optString("instrument").contains(kind, ignoreCase = true)
         }
 
-    /** The songs not found on Songsterr on this run: not asked again. */
-    private val notThere = HashSet<String>()
+    private val searches = SearchCache<List<SongRef>>()
 
-    /**
-     * The song's address on Songsterr, found by its name: its chords when the
-     * site has them, else its tab. Null when the site does not have it.
-     */
-    suspend fun find(ctx: Context, title: String, artist: String): String? {
-        val name = title.replace(Regex("\\s*\\((Tab|Baixo)\\)$"), "")
-        val key = Source.loose(artist) + "|" + Source.loose(name)
-        if (key in notThere) return null
-        val body = runCatching {
-            text(ctx, "$SITE/api/songs?size=20&pattern=" + URLEncoder.encode("$artist $name", "UTF-8"))
-        }.getOrNull() ?: return null
-        val found = runCatching { JSONArray(body) }.getOrNull() ?: return null
-        val song = (0 until found.length()).map { found.getJSONObject(it) }.firstOrNull { s ->
-            Source.sameSong(s.optString("title"), name) && Source.sameArtistName(s.optString("artist"), artist)
+    suspend fun searchSongs(ctx: Context, query: String, limit: Int = 20): List<SongRef> {
+        val url = "$SITE/api/songs?size=$limit&pattern=" + URLEncoder.encode(query.trim(), "UTF-8")
+        return searches.get(url) {
+            val (status, body) = Source.searchRequest(ctx, url)
+            if (status != 200) error(ctx.getString(R.string.error_search_unavailable, status))
+            parseSearch(body)
         }
-        if (song == null) { notThere += key; return null }
-        val id = song.optLong("songId")
-        val slug = slug(song.optString("artist"), song.optString("title"))
-        return if (song.optBoolean("hasChords")) "$SITE/a/wsa/$slug-chords-s$id" else "$SITE/a/wsa/$slug-tab-s$id"
+    }
+
+    internal fun parseSearch(body: String): List<SongRef> {
+        val results = JSONArray(body)
+        return (0 until results.length()).mapNotNull { i ->
+            val hit = results.optJSONObject(i) ?: return@mapNotNull null
+            val id = hit.optLong("songId").takeIf { it > 0 } ?: return@mapNotNull null
+            val title = hit.optString("title").takeIf(String::isNotBlank) ?: return@mapNotNull null
+            val artist = hit.optString("artist")
+            val kind = if (hit.optBoolean("hasChords")) "chords" else "tab"
+            val url = hit.optString("url").takeIf { isSongsterr(it) && parse(it)?.id == id }
+                ?: "$SITE/a/wsa/${slug(artist, title)}-$kind-s$id"
+            SongRef.fromLink(url, title, artist).copy(providerId = id.toString())
+        }.distinctBy { it.externalId }
     }
 }

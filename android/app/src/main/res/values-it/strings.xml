@@ -414,4 +414,24 @@
     <string name="sort_modified">Modificate di recente</string>
     <string name="sort_count">Più brani</string>
     <string name="sort_added">Aggiunti di recente</string>
+    <string name="recording_selector">Registrazione</string>
+    <string name="source_selector">Fonte</string>
+    <string name="transcription_selector">Trascrizione</string>
+    <string name="recording_unknown">Registrazione non specificata</string>
+    <string name="recording_studio">Studio</string>
+    <string name="recording_live">Dal vivo</string>
+    <string name="recording_live_acoustic">Acustica dal vivo</string>
+    <string name="recording_acoustic">Registrazione acustica</string>
+    <string name="recording_demo">Demo</string>
+    <string name="recording_other">Altra registrazione</string>
+    <string name="transcription_full">Brano completo</string>
+    <string name="transcription_intro">Introduzione</string>
+    <string name="transcription_solo">Assolo</string>
+    <string name="transcription_outro">Finale</string>
+    <string name="transcription_jam">Jam</string>
+    <string name="transcription_acoustic_arrangement">Arrangiamento acustico</string>
+    <string name="search_more_recordings">Cerca altre registrazioni</string>
+    <string name="searching_recordings">Ricerca delle registrazioni…</string>
+    <string name="no_more_recordings">Nessuna altra registrazione trovata</string>
+    <string name="search_more_results">Altri risultati</string>
 </resources>

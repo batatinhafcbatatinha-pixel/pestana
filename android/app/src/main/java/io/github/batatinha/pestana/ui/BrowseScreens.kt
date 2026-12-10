@@ -47,6 +47,13 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
+import io.github.batatinha.pestana.CatalogSearch
+import io.github.batatinha.pestana.SheetSource
+import io.github.batatinha.pestana.Transcription
+import io.github.batatinha.pestana.preferredTranscription
+import io.github.batatinha.pestana.searchOrNull
+import io.github.batatinha.pestana.searchSongGroups
+import io.github.batatinha.pestana.searchRepresentative
 import io.github.batatinha.pestana.R
 import io.github.batatinha.pestana.AlbumRef
 import io.github.batatinha.pestana.AppState
@@ -83,34 +90,43 @@ fun HomeScreen(state: AppState) {
     var error by remember { mutableStateOf<String?>(null) }
     val recents = remember(state.dataVersion) { state.db.recents() }
 
-    LaunchedEffect(query) {
-        if (query.isBlank()) {
-            results = SearchResults(); error = null; loading = false; return@LaunchedEffect
+    val catalog = remember(ctx) { CatalogSearch(ctx) }
+    var page by remember(query) { mutableStateOf(1) }
+    var nextSources by remember(query) { mutableStateOf(CatalogSearch.providers) }
+    var seenBySource by remember(query) { mutableStateOf<Map<SheetSource, Set<String>>>(emptyMap()) }
+
+    LaunchedEffect(query, page) {
+        if (page == 1) {
+            results = SearchResults()
+            error = null
         }
-        delay(280)
-        loading = true
-        error = null
-        // Asked for more than shown, so songs and albums each reach 10 even when the other kind fills the answer.
-        results = runCatching { Source.search(ctx, query, limit = 50).let { it.copy(songs = it.songs.take(10), albums = it.albums.take(10)) } }.getOrElse { error = ctx.getString(R.string.error_search_offline); SearchResults() }
+        loading = query.isNotBlank()
+        if (!loading) return@LaunchedEffect
+        if (page == 1) delay(280)
+        val requested = nextSources
+        val pages = catalog.page(query, page, requested)
+        val cc = pages[SheetSource.CIFRA_CLUB]?.results
+        val added = pages.values.flatMap { it.results.songs }
+        results = SearchResults(
+            artists = (results.artists + cc?.artists.orEmpty()).distinctBy { it.slug },
+            songs = (results.songs + added).distinctBy { it.id },
+            albums = (results.albums + cc?.albums.orEmpty()).distinctBy { it.key },
+        )
+        nextSources = pages.filter { (source, answer) ->
+            answer.hasMore && (page == 1 || answer.results.songs.any { it.id !in seenBySource[source].orEmpty() })
+        }.keys
+        seenBySource = seenBySource + pages.mapValues { (source, answer) ->
+            seenBySource[source].orEmpty() + answer.results.songs.map { it.id }
+        }
+        if (pages.isEmpty() && results.isEmpty) error = ctx.getString(R.string.error_search_offline)
         loading = false
-        // Up to 10 artists: the search seldom names more than one or two.
-        if (error == null) {
+        if (page == 1 && cc != null) {
             val shown = results
-            val more = runCatching { Source.moreArtists(ctx, query, shown) }.getOrNull()
+            val more = searchOrNull { Source.moreArtists(ctx, query, shown) }
             if (more != null && results === shown && more.size > shown.artists.size) results = shown.copy(artists = more)
         }
     }
-    // Ultimate Guitar answers on its own, usually a little later; a failure there only leaves its songs out.
-    var ugSongs by remember { mutableStateOf<List<SongRef>>(emptyList()) }
-    var ugLoading by remember { mutableStateOf(false) }
-    LaunchedEffect(query) {
-        ugSongs = emptyList()
-        if (query.isBlank()) { ugLoading = false; return@LaunchedEffect }
-        delay(280)
-        ugLoading = true
-        ugSongs = runCatching { Source.ugSongs(ctx, query) }.getOrDefault(emptyList())
-        ugLoading = false
-    }
+    val groups = remember(results.songs) { searchSongGroups(results.songs) }
 
     Column(Modifier.fillMaxSize()) {
         Row(
@@ -147,7 +163,7 @@ fun HomeScreen(state: AppState) {
             }
         }
         Box(Modifier.height(3.dp).fillMaxWidth().padding(horizontal = 32.dp)) {
-            if (loading || ugLoading) LinearProgressIndicator(Modifier.fillMaxWidth(), color = t.chord, trackColor = t.bg)
+            if (loading) LinearProgressIndicator(Modifier.fillMaxWidth(), color = t.chord, trackColor = t.bg)
         }
         UpdateNotice(state)
         LazyColumn(Modifier.fillMaxSize(), contentPadding = ListPadding) {
@@ -164,12 +180,22 @@ fun HomeScreen(state: AppState) {
                     items(recents, key = { "r" + it.id }) { SongRow(state, it) }
                 }
             } else {
-                // One list of songs from both sites; each opens on the site chosen in the sheet.
-                val songs = Source.mergeSongs(results.songs, ugSongs)
-                if (error != null && songs.isEmpty()) item { EmptyState(stringResource(R.string.oops), error!!) }
-                if (songs.isNotEmpty()) {
+                if (error != null && groups.isEmpty()) item { EmptyState(stringResource(R.string.oops), error!!) }
+                if (groups.isNotEmpty()) {
                     item { SectionTitle(stringResource(R.string.songs)) }
-                    items(songs, key = { "s" + it.id }) { SongRow(state, it) }
+                    items(groups, key = { "s" + it.first().id }) { hits ->
+                        val choices = remember(hits) { hits.map(::Transcription) }
+                        val first = searchRepresentative(choices, query)
+                        val chosen = preferredTranscription(first, choices, state.settings.source) ?: first
+                        SongRow(state, chosen.ref, matches = hits)
+                    }
+                }
+                if (!loading && page < CatalogSearch.MAX_PAGES && nextSources.isNotEmpty()) {
+                    item {
+                        Box(Modifier.padding(horizontal = 16.dp, vertical = 8.dp)) {
+                            Pill(stringResource(R.string.search_more_results), false) { page++ }
+                        }
+                    }
                 }
                 if (results.artists.isNotEmpty()) {
                     item { SectionTitle(stringResource(R.string.artists)) }
@@ -185,7 +211,7 @@ fun HomeScreen(state: AppState) {
                         }
                     }
                 }
-                if (!loading && !ugLoading && error == null && results.isEmpty && songs.isEmpty()) {
+                if (!loading && error == null && results.isEmpty) {
                     item { EmptyState(stringResource(R.string.nothing_found), stringResource(R.string.nothing_found_body)) }
                 }
             }

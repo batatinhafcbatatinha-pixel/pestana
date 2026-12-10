@@ -398,4 +398,24 @@
     <string name="sort_modified">Laatst gewijzigd</string>
     <string name="sort_count">Meeste nummers</string>
     <string name="sort_added">Recent toegevoegd</string>
+    <string name="recording_selector">Opname</string>
+    <string name="source_selector">Bron</string>
+    <string name="transcription_selector">Transcriptie</string>
+    <string name="recording_unknown">Opname niet vermeld</string>
+    <string name="recording_studio">Studio</string>
+    <string name="recording_live">Live</string>
+    <string name="recording_live_acoustic">Live akoestisch</string>
+    <string name="recording_acoustic">Akoestische opname</string>
+    <string name="recording_demo">Demo</string>
+    <string name="recording_other">Andere opname</string>
+    <string name="transcription_full">Hele nummer</string>
+    <string name="transcription_intro">Intro</string>
+    <string name="transcription_solo">Solo</string>
+    <string name="transcription_outro">Outro</string>
+    <string name="transcription_jam">Jam</string>
+    <string name="transcription_acoustic_arrangement">Akoestisch arrangement</string>
+    <string name="search_more_recordings">Meer opnamen zoeken</string>
+    <string name="searching_recordings">Opnamen zoeken…</string>
+    <string name="no_more_recordings">Geen andere opnamen gevonden</string>
+    <string name="search_more_results">Meer resultaten</string>
 </resources>

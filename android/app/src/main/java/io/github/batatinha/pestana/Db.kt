@@ -12,7 +12,7 @@ import org.json.JSONObject
  * downloaded sheets (offline cache), favorites, playlists, per-song settings
  * and history. No account, no server.
  */
-class Db(context: Context) : SQLiteOpenHelper(context, "pestana.db", null, 12) {
+class Db(context: Context) : SQLiteOpenHelper(context, "pestana.db", null, 13) {
 
     override fun onCreate(db: SQLiteDatabase) {
         db.execSQL(
@@ -35,6 +35,17 @@ class Db(context: Context) : SQLiteOpenHelper(context, "pestana.db", null, 12) {
         createAlbumSongs(db)
         createSongInfo(db)
         createUserVersions(db)
+        createCatalog(db)
+    }
+
+    private fun createCatalog(db: SQLiteDatabase) {
+        db.execSQL(
+            """CREATE TABLE song_refs(id TEXT PRIMARY KEY, title TEXT NOT NULL, artist TEXT NOT NULL,
+               artist_slug TEXT, album TEXT, album_slug TEXT, url TEXT NOT NULL, external_id TEXT NOT NULL,
+               edition TEXT, variant_label TEXT, work_artist TEXT NOT NULL, work_title TEXT NOT NULL,
+               seen INTEGER NOT NULL, kept INTEGER NOT NULL DEFAULT 0)""",
+        )
+        db.execSQL("CREATE INDEX song_refs_work ON song_refs(work_artist, work_title)")
     }
 
     /**
@@ -96,7 +107,56 @@ class Db(context: Context) : SQLiteOpenHelper(context, "pestana.db", null, 12) {
             db.execSQL("ALTER TABLE playlists ADD COLUMN modified INTEGER")
             db.execSQL("UPDATE playlists SET modified = created")
         }
+        if (oldVersion < 13) createCatalog(db)
     }
+
+    fun saveReferences(songs: List<SongRef>, keep: Boolean = false) {
+        if (songs.isEmpty()) return
+        val db = writableDatabase
+        db.beginTransaction()
+        try {
+            for (s in songs.distinctBy { it.id }) {
+                if (s.isLocal || s.title.isBlank() || s.artist.isBlank()) continue
+                val work = Transcription(s).song
+                val values = ContentValues().apply {
+                    put("id", s.id); put("title", s.title); put("artist", s.artist)
+                    put("artist_slug", s.artistSlug); put("album", s.album); put("album_slug", s.albumSlug)
+                    put("url", s.url); put("external_id", s.externalId); put("edition", s.edition)
+                    put("variant_label", s.variantLabel); put("work_artist", work.artist); put("work_title", work.title)
+                    put("seen", System.currentTimeMillis())
+                }
+                if (keep) values.put("kept", 1)
+                if (db.update("song_refs", values, "id = ?", arrayOf(s.id)) == 0) db.insertOrThrow("song_refs", null, values)
+            }
+            db.execSQL("DELETE FROM song_refs WHERE id IN (SELECT id FROM song_refs WHERE kept = 0 ORDER BY seen DESC LIMIT -1 OFFSET 2000)")
+            db.setTransactionSuccessful()
+        } finally {
+            db.endTransaction()
+        }
+    }
+
+    private fun references(where: String, args: Array<String>): List<SongRef> = readableDatabase.query(
+        "song_refs", arrayOf("id", "title", "artist", "artist_slug", "album", "album_slug", "url", "external_id", "edition", "variant_label"),
+        where, args, null, null, "seen DESC, rowid", "250",
+    ).use { c ->
+        buildList {
+            while (c.moveToNext()) add(SongRef(
+                c.getString(0), c.getString(1), c.getString(2), c.getString(3), c.getString(4), c.getString(5),
+                c.getString(6), c.getString(7), c.getString(8), c.getString(9),
+            ))
+        }
+    }
+
+    fun reference(id: String): SongRef? = references("id = ?", arrayOf(id)).firstOrNull()
+    fun references(work: SongIdentity): List<SongRef> =
+        references("work_artist = ? AND work_title = ?", arrayOf(work.artist, work.title))
+
+    /** Earlier releases cached sheets from other sites under the original song id. */
+    fun linkedSheets(songId: String): List<SongRef> = readableDatabase.rawQuery(
+        "SELECT url, title, artist FROM sheets WHERE song_id = ? ORDER BY fetched DESC", arrayOf(songId),
+    ).use { c -> buildList {
+        while (c.moveToNext()) add(SongRef.fromLink(c.getString(0), c.getString(1).orEmpty(), c.getString(2).orEmpty()))
+    } }
 
     private fun dropBadges(db: SQLiteDatabase) {
         for ((table, column) in listOf("playlist_items" to "title", "recents" to "title", "favs" to "title", "sheets" to "title", "album_songs" to "title")) {
@@ -520,6 +580,7 @@ class Db(context: Context) : SQLiteOpenHelper(context, "pestana.db", null, 12) {
         put("prefs", dump("SELECT * FROM prefs"))
         put("album_songs", dump("SELECT * FROM album_songs"))
         put("user_versions", dump("SELECT * FROM user_versions"))
+        put("song_refs", dump("SELECT * FROM song_refs WHERE kept = 1"))
         put("local", dump("SELECT * FROM sheets WHERE url LIKE 'local:%'"))
     }.toString()
 
@@ -560,6 +621,7 @@ class Db(context: Context) : SQLiteOpenHelper(context, "pestana.db", null, 12) {
             load("prefs", "prefs")
             load("album_songs", "album_songs")
             load("user_versions", "user_versions")
+            load("song_refs", "song_refs")
             load("sheets", "local")
             load("playlist_items", "playlist_items") { r ->
                 values(r).apply { put("playlist", idMap[r.getLong("playlist")] ?: r.getLong("playlist")) }

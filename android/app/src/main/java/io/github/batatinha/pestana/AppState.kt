@@ -23,7 +23,7 @@ sealed interface Screen {
     data class Artist(val artist: ArtistRef) : Screen
     data class Album(val album: AlbumRef) : Screen
     data class PlaylistDetail(val id: Long, val name: String) : Screen
-    data class Song(val song: SongRef, val queue: List<SongRef> = emptyList()) : Screen
+    data class Song(val song: SongRef, val queue: List<SongRef> = emptyList(), val matches: List<SongRef> = emptyList()) : Screen
     data class Import(val text: String = "", val link: String = "") : Screen
     data class ImportPlaylist(val link: String = "") : Screen
 }
@@ -194,7 +194,7 @@ class AppState(context: Context) {
         // The visible download takes over from the quiet one.
         saveJob?.cancel()
         saving.clear()
-        val todo = songs.filter { !it.isLocal && !db.hasSheet(it.url) }
+        val todo = songs.map { db.reference(it.id) ?: it }.filter { !it.isLocal && !db.hasSheet(it.url) }
         if (todo.isEmpty()) {
             toast = app.getString(R.string.toast_all_offline)
             return
@@ -210,7 +210,7 @@ class AppState(context: Context) {
                 if (Source.ccBlocked && Source.isCc(s.url)) break
                 runCatching { Source.fetchSheet(app, s.url, s.id, s.title, s.artist, background = true) }.onSuccess { sheet ->
                     db.saveSheet(sheet)
-                    db.updateSongMeta(s.id, sheet.title, sheet.artist)
+                    db.updateSongMeta(s.id, s.title.takeIf { s.providerId != null } ?: sheet.title, sheet.artist)
                     savedVersion++
                     ok++
                 }
@@ -267,7 +267,8 @@ class AppState(context: Context) {
             while (true) {
                 // A profile being imported goes first: its lists are what the person is waiting for.
                 while (importJob?.isActive == true) delay(2_000)
-                val s = saving.removeFirstOrNull() ?: break
+                val queuedSong = saving.removeFirstOrNull() ?: break
+                val s = db.reference(queuedSong.id) ?: queuedSong
                 if (db.hasSheet(s.url)) continue
                 // Cifra Club refuses this connection for now: its sheet is fetched once the
                 // pause is over; meanwhile the song gets its Ultimate Guitar one, once.
@@ -282,10 +283,14 @@ class AppState(context: Context) {
                 // One page at a time, spaced out at each site's pace, so no site has a reason to refuse.
                 if (blocked) {
                     Source.paceBackground(Source.Site.UG)
-                    val u = runCatching { Source.counterpart(app, s.artist, s.title, ug = true) }.getOrNull()
-                    val ug = if (u == null) null else runCatching { Source.fetchSheet(app, u, s.id, s.title, s.artist, background = true) }.getOrNull()
+                    val match = searchOrNull { Source.counterpart(app, s, ug = true) }
+                    val ug = match?.let { searchOrNull { Source.fetchSheet(app, it.url, s.id, it.title, it.artist, background = true) } }
                     // Not found (rather than refused): not looked for there again for a while.
-                    if (ug != null) { db.saveSheet(ug); savedVersion++ } else if (!Source.refused(Source.Site.UG)) noteUgMissing(s.id)
+                    if (ug != null) {
+                        db.saveSheet(ug)
+                        db.saveReferences(listOfNotNull(match))
+                        savedVersion++
+                    } else if (!Source.refused(Source.Site.UG)) noteUgMissing(s.id)
                     continue
                 }
                 Source.paceBackground(s.url)
@@ -294,7 +299,7 @@ class AppState(context: Context) {
                 runCatching { Source.fetchSheet(app, s.url, s.id, s.title, s.artist, background = true) }
                     .onSuccess { sheet ->
                         db.saveSheet(sheet)
-                        db.updateSongMeta(s.id, sheet.title, sheet.artist)
+                        db.updateSongMeta(s.id, s.title.takeIf { s.providerId != null } ?: sheet.title, sheet.artist)
                         savedVersion++
                     }
                     .onFailure {

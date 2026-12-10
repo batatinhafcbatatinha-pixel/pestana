@@ -228,8 +228,9 @@ fun LibraryScreen(state: AppState) {
                                 }
                             },
                         ) {
-                            state.db.savePrefs(uv.songId, state.db.prefs(uv.songId).copy(section = uv.label))
-                            state.go(Screen.Song(ref))
+                            val version = state.db.reference(SongRef.fromLink(uv.url, uv.title, uv.artist).id)
+                                ?: SongRef.fromLink(uv.url, uv.title, uv.artist).copy(edition = uv.label, variantLabel = uv.label)
+                            state.go(Screen.Song(version, matches = listOf(ref)))
                         }
                     }
                 }
@@ -468,11 +469,11 @@ fun ImportScreen(state: AppState, initialText: String, initialLink: String) {
                     val label = Source.versionNameOf(s.title).ifBlank { if (Source.isUg(l)) "" else Source.versionNameOfLink(l) }.ifBlank {
                         if (Source.isUg(l)) Source.UG_LABEL + " " + Source.ugKind(l).ifBlank { "chords" } else ctx.getString(R.string.my_version)
                     }.replaceFirstChar { it.uppercase() }
-                    state.db.saveSheet(s.copy(songId = main.id, title = main.title.ifBlank { s.title }))
+                    state.db.saveSheet(s.copy(songId = main.id))
                     state.db.addUserVersion(io.github.batatinha.pestana.Db.UserVersion(main.id, s.url, label, main.title.ifBlank { s.title }, main.artist.ifBlank { s.artist }))
-                    state.db.savePrefs(main.id, state.db.prefs(main.id).copy(section = label))
                     state.changed()
-                    state.replace(Screen.Song(main))
+                    val version = SongRef.fromLink(s.url, s.title, s.artist).copy(edition = label, variantLabel = label)
+                    state.replace(Screen.Song(version, matches = listOf(main)))
                 } else {
                     state.db.saveSheet(s)
                     state.replace(Screen.Song(SongRef.fromLink(l, s.title.ifBlank { ctx.getString(R.string.untitled) }, s.artist)))

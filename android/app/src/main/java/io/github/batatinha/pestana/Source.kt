@@ -278,9 +278,19 @@ object Source {
         if ((ccPlainRefused || ccBlocked) && isCc(url)) return 403 to ""
         val site = siteOf(url)
         if (site != null && refused(site)) return 429 to ""
-        // Never two requests to the same site at once or right after each other.
-        if (site != null) waitFor(site, site.minGap).let { if (it > 0) Thread.sleep(it) }
-        noteAsked(url)
+        if (site != null) {
+            val times = asked.getValue(site)
+            while (true) {
+                val wait = synchronized(times) {
+                    waitFor(site, site.minGap).also {
+                        if (it == 0L) times.addLast(android.os.SystemClock.elapsedRealtime())
+                    }
+                }
+                if (wait == 0L) break
+                Thread.sleep(wait)
+                if (refused(site)) return 429 to ""
+            }
+        }
         val c = URL(url).openConnection() as HttpURLConnection
         try {
             c.connectTimeout = timeout
@@ -306,22 +316,34 @@ object Source {
         }
     }
 
-    /** `limit` is how many results (artists, songs and albums together) the endpoint sends; it sends 10 by default. */
-    suspend fun search(ctx: Context, query: String, limit: Int = 10): SearchResults = withContext(Dispatchers.IO) {
-        // connectTimeout does not cover DNS; bound the whole request.
-        val (code, body) = kotlinx.coroutines.withTimeout(15_000) {
-            kotlinx.coroutines.runInterruptible { get(ctx, SEARCH + URLEncoder.encode(query.trim(), "UTF-8") + "&limit=$limit") }
+    private val ccSearches = SearchCache<SearchResults>()
+    private val searchGates = Site.entries.associateWith { kotlinx.coroutines.sync.Mutex() }
+
+    /** The search endpoint returns a bounded prefix of artists, songs and albums. */
+    suspend fun search(ctx: Context, query: String, limit: Int = 10): SearchResults {
+        val url = SEARCH + URLEncoder.encode(query.trim(), "UTF-8") + "&limit=$limit"
+        return ccSearches.get(url) {
+            val (code, body) = searchRequest(ctx, url)
+            if (code != 200) error(ctx.getString(R.string.error_search_unavailable, code))
+            parseSearch(body)
         }
-        if (code != 200) error(ctx.getString(R.string.error_search_unavailable, code))
-        parseSearch(body)
     }
+
+    internal suspend fun searchRequest(ctx: Context, url: String, agent: String? = null): Pair<Int, String> =
+        withContext(Dispatchers.IO) {
+            kotlinx.coroutines.withTimeout(15_000) {
+                val gate = searchGates.getValue(requireNotNull(siteOf(url)))
+                gate.withLock { kotlinx.coroutines.runInterruptible { get(ctx, url, agent = agent) } }
+            }
+        }
 
     fun parseSearch(body: String): SearchResults {
         // The endpoint may answer JSON or JSONP; keep what is between the outer braces.
         val start = body.indexOf('{')
         val end = body.lastIndexOf('}')
-        if (start < 0 || end <= start) return SearchResults()
-        val docs = JSONObject(body.substring(start, end + 1)).optJSONObject("response")?.optJSONArray("docs") ?: JSONArray()
+        require(start >= 0 && end > start) { "Invalid Cifra Club search response" }
+        val response = JSONObject(body.substring(start, end + 1)).getJSONObject("response")
+        val docs = response.getJSONArray("docs")
         val artists = ArrayList<ArtistRef>()
         val songs = ArrayList<SongRef>()
         val albums = ArrayList<AlbumRef>()
@@ -336,6 +358,8 @@ object Source {
                     if (url.isNotEmpty()) songs += SongRef(
                         id = "$dns/$url", title = d.optString("txt"), artist = d.optString("art"),
                         artistSlug = dns, album = d.optString("album_name"), albumSlug = d.optString("url_album"),
+                        providerId = d.optString("id_song").takeIf { it.isNotBlank() && it != "0" },
+                        edition = d.optString("album_name").takeIf(Recording::isRecordingCredit).orEmpty(),
                     )
                 }
                 "6" -> albums += AlbumRef(
@@ -355,21 +379,7 @@ object Source {
             }
         }
         Images.remember(pics)
-        return SearchResults(artists, onePagePerSong(songs), albums)
-    }
-
-    /**
-     * Cifra Club keeps some songs under two addresses ("cant-stop" and
-     * "cant-stop-2", "Can't Stop" and "Cant Stop"): each once, where it first
-     * shows, as its main page: the one on an album, else the one without a
-     * number added to its address.
-     */
-    private fun onePagePerSong(songs: List<SongRef>): List<SongRef> {
-        // "Lovin'" is "Loving" written short.
-        fun key(s: SongRef) = loose(s.artist) + "\u0000" + loose(s.title.replace(Regex("""(?i)in'(?=\s|$)"""), "ing"))
-        fun rank(s: SongRef) = (if (s.album.isNotBlank()) 0 else 2) + (if (Regex("""-\d+$""").containsMatchIn(s.id)) 1 else 0)
-        val best = songs.groupBy(::key).mapValues { (_, same) -> same.minBy(::rank) }
-        return songs.map(::key).distinct().map { best.getValue(it) }
+        return SearchResults(artists, songs.distinctBy { it.id }, albums, response.optInt("numFound", -1).takeIf { it >= 0 })
     }
 
     private const val LETRAS_SEARCH = "https://solr.sscdn.co/letras/m1/?q="
@@ -825,19 +835,25 @@ object Source {
 
     /** A Spotify track on Cifra Club (or Ultimate Guitar): matched by artist and title. */
     private suspend fun matchTrack(ctx: Context, title: String, artist: String): SongRef? {
-        val t = loose(title)
+        if (title.isBlank() || artist.isBlank()) return null
+        val original = Transcription(SongRef("spotify/track", title, artist))
         val a = bare(artist)
-        if (t.isEmpty()) return null
-        val cc = runCatching { search(ctx, "$artist $title", limit = 30).songs }.getOrDefault(emptyList())
-        fun sameArtist(x: String) = bare(x) == a || (a.length >= 4 && (bare(x).contains(a) || a.contains(bare(x))))
-        cc.firstOrNull { loose(it.title) == t && sameArtist(it.artist) }?.let { return it }
-        // "Song (Remastered)" on Spotify is "Song" there, or the other way round.
-        cc.firstOrNull { sameArtist(it.artist) && (loose(it.title).startsWith(t) || t.startsWith(loose(it.title))) && loose(it.title).length >= 3 }?.let { return it }
-        val ug = runCatching { ugSearch(ctx, "$artist $title") }.getOrDefault(emptyList())
-        val order = listOf("chords", "tab", "bass")
-        return ug.filter { loose(it.title) == t && sameArtist(it.artist) && it.kind in order }
-            .minWithOrNull(compareBy<UgTab> { order.indexOf(it.kind) }.thenByDescending { it.votes })
-            ?.let { SongRef.fromLink(it.url, it.title, it.artist) }
+        fun matches(ref: SongRef): Boolean {
+            if (bare(ref.artist) != a) return false
+            val candidate = Transcription(ref)
+            if (candidate.info.scope != original.info.scope ||
+                candidate.info.acousticArrangement != original.info.acousticArrangement) return false
+            if (original.recording.unidentified == null) {
+                return candidate.recording == original.recording && candidate.song.title == original.song.title
+            }
+            // A nominal title match is useful only if neither catalog names a recording.
+            return original.info.kind == Recording.Kind.UNKNOWN && candidate.info.kind == Recording.Kind.UNKNOWN &&
+                loose(title) == loose(ref.title)
+        }
+        val query = "$artist $title"
+        val cc = searchOrNull { search(ctx, query, limit = 30).songs }.orEmpty()
+        cc.firstOrNull(::matches)?.let { return it }
+        return searchOrNull { ugSongs(ctx, query) }.orEmpty().firstOrNull(::matches)
     }
 
     /**
@@ -885,7 +901,16 @@ object Source {
     private const val DESKTOP_UA = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/130.0.0.0 Safari/537.36"
 
     /** One sheet on Ultimate Guitar. `kind` is "chords", "tab" or "bass"; `rating` in stars. */
-    class UgTab(val title: String, val artist: String, val kind: String, val url: String, val rating: Float, val votes: Int)
+    class UgTab(
+        val title: String, val artist: String, val kind: String, val url: String,
+        val rating: Float, val votes: Int, val version: Int, val providerId: String?,
+    ) {
+        fun ref() = SongRef.fromLink(url, title, artist).copy(
+            providerId = providerId,
+            variantLabel = when (kind) { "bass" -> "Baixo"; "tab" -> "Tab"; else -> "Cifra" } +
+                if (version > 1) " #$version" else "",
+        )
+    }
 
     fun isUg(url: String) = "ultimate-guitar.com/tab/" in url
 
@@ -905,41 +930,30 @@ object Source {
     /** The site's codes for a kind of sheet, to search only for it. */
     private val UG_TYPES = mapOf("tab" to 200, "chords" to 300, "bass" to 400)
 
-    /** `kind` ("chords", "tab", "bass") searches only that kind: a song's bass tabs are seldom on the first page of all. */
-    /** Searches already answered on this run: opening a song asks the same one twice (the other site, its versions). */
-    private val ugSearches = object : LinkedHashMap<String, List<UgTab>>(32, 0.75f, true) {
-        override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, List<UgTab>>?) = size > 50
-    }
+    private val ugSearches = SearchCache<List<UgTab>>()
 
-    suspend fun ugSearch(ctx: Context, query: String, kind: String? = null): List<UgTab> = withContext(Dispatchers.IO) {
+    suspend fun ugSearch(ctx: Context, query: String, kind: String? = null, page: Int = 1): List<UgTab> {
         val type = UG_TYPES[kind]?.let { "&type=$it" } ?: ""
-        val url = UG_SEARCH + URLEncoder.encode(query.trim(), "UTF-8") + type
-        synchronized(ugSearches) { ugSearches[url] }?.let { return@withContext it }
-        val (code, body) = kotlinx.coroutines.withTimeout(15_000) {
-            kotlinx.coroutines.runInterruptible { get(ctx, url, agent = DESKTOP_UA) }
-        }
-        if (code != 200) error(ctx.getString(R.string.error_ug_search_unavailable, code))
-        val rs = JSONObject(Native.ugSearch(body)).getJSONArray("results")
-        (0 until rs.length()).map { i ->
-            rs.getJSONObject(i).let {
-                UgTab(it.getString("title"), it.getString("artist"), it.getString("kind"), it.getString("url"), it.optInt("rating100") / 100f, it.optInt("votes"))
+        val url = UG_SEARCH + URLEncoder.encode(query.trim(), "UTF-8") + type +
+            if (page > 1) "&page=$page" else ""
+        return ugSearches.get(url) {
+            val (code, body) = searchRequest(ctx, url, DESKTOP_UA)
+            if (code != 200) error(ctx.getString(R.string.error_ug_search_unavailable, code))
+            val rs = JSONObject(Native.ugSearch(body)).getJSONArray("results")
+            (0 until rs.length()).map { i ->
+                rs.getJSONObject(i).let {
+                    UgTab(it.getString("title"), it.getString("artist"), it.getString("kind"), it.getString("url"),
+                        it.optInt("rating100") / 100f, it.optInt("votes"), it.optInt("version", 1),
+                        it.optString("id").takeIf(String::isNotBlank))
+                }
             }
-        }.also { found -> synchronized(ugSearches) { ugSearches[url] = found } }
+        }
     }
 
-    /**
-     * Ultimate Guitar's songs for a search, one entry per song: its best rated
-     * chord sheet (a tab or bass tab when the song has no chords). The other
-     * sheets of a song show up as its versions once it is opened.
-     */
-    suspend fun ugSongs(ctx: Context, query: String, limit: Int = 10): List<SongRef> {
-        val order = listOf("chords", "tab", "bass")
-        return ugSearch(ctx, query)
-            .groupBy { it.artist.lowercase() to it.title.lowercase() }.values
-            .mapNotNull { tabs -> tabs.minWithOrNull(compareBy<UgTab> { order.indexOf(it.kind) }.thenByDescending { it.votes }) }
-            .take(limit)
-            .map { SongRef.fromLink(it.url, it.title, it.artist) }
-    }
+    suspend fun ugSongs(ctx: Context, query: String, page: Int = 1): List<SongRef> =
+        ugSearch(ctx, query, page = page)
+            .sortedWith(compareBy<UgTab> { listOf("chords", "tab", "bass").indexOf(it.kind) }.thenByDescending { it.votes })
+            .map(UgTab::ref)
 
     // The same song on the other site is kept among a sheet's versions under these labels.
     const val UG_LABEL = "Ultimate Guitar"
@@ -970,58 +984,13 @@ object Source {
     fun distinctSongs(songs: List<SongRef>): List<SongRef> =
         songs.distinctBy { it.id }.distinctBy { loose(it.title) + "\u0000" + loose(it.artist).ifEmpty { it.id } }
 
-    /** Songs looked for on the other site and not found there, on this run. */
-    private val notOnOther = HashSet<String>()
-
-    /**
-     * The same song on the other site: Ultimate Guitar's best voted chord sheet
-     * (a tab when it has no chords) when `ug`, Cifra Club's song page otherwise.
-     * Matched by artist and title. Null when the site does not have it.
-     */
-    private val guests = Regex("\\s*[(\\[][^)\\]]*[)\\]]")
-    private val pair = Regex("(?i)\\s+(e|&|and|y)\\s+")
-    private fun withoutGuests(title: String) = title.replace(guests, "").trim().ifEmpty { title }
-    /** The same artist, written either way ("Zezé Di Camargo E Luciano", "Zeze Di Camargo & Luciano"). */
-    private fun sameArtist(a: String, b: String): Boolean {
-        val x = loose(a.replace(pair, " "))
-        val y = loose(b.replace(pair, " "))
-        return x == y || (minOf(x.length, y.length) >= 5 && (x.contains(y) || y.contains(x)))
-    }
-
-    /** The same song by name, guests ("(part. ...)") and accents aside. */
-    fun sameSong(a: String, b: String) = loose(withoutGuests(a)) == loose(withoutGuests(b))
-    /** The same artist, written as either site writes it ("&" / "E", "The" ...). */
-    fun sameArtistName(a: String, b: String) = sameArtist(a, b)
-
-    suspend fun counterpart(ctx: Context, artist: String, title: String, ug: Boolean): String? {
-        val name = title.replace(Regex("\\s*\\((Tab|Baixo)\\)$"), "")
-        val key = "$ug|${loose(artist)}|${loose(name)}"
-        if (key in notOnOther) return null
-        val query = "$artist $name"
-        val url = if (ug) {
-            val order = listOf("chords", "tab")
-            // Ultimate Guitar names a song without its guests ("(part. ...)") and a
-            // pair of artists with "&" where Cifra Club writes "E".
-            val bare = withoutGuests(name)
-            ugSearch(ctx, "$artist $bare")
-                .filter { it.kind in order && loose(withoutGuests(it.title)) == loose(bare) && sameArtist(it.artist, artist) }
-                .minWithOrNull(compareBy<UgTab> { order.indexOf(it.kind) }.thenByDescending { it.votes })?.url
-        } else {
-            search(ctx, query, limit = 30).songs
-                .firstOrNull { loose(it.title) == loose(name) && loose(it.artist) == loose(artist) }?.url
-        }
-        if (url == null) notOnOther += key
-        return url
-    }
-
-    /**
-     * One list of songs for a search: Cifra Club's, then those only Ultimate
-     * Guitar has. A song on both sites shows once; it opens on the site chosen
-     * in the sheet.
-     */
-    fun mergeSongs(cc: List<SongRef>, ug: List<SongRef>, extra: Int = 5): List<SongRef> {
-        val known = cc.map { loose(it.artist) to loose(it.title) }.toHashSet()
-        return cc + ug.filter { (loose(it.artist) to loose(it.title)) !in known }.take(extra)
+    suspend fun counterpart(ctx: Context, song: SongRef, ug: Boolean): SongRef? {
+        val original = Transcription(song)
+        if (original.recording.unidentified != null) return null
+        val query = "${song.artist} ${song.title}"
+        val candidates = if (ug) ugSongs(ctx, query) else search(ctx, query, limit = 30).songs
+        return preferredTranscription(original, candidates.map(::Transcription),
+            if (ug) SheetSource.ULTIMATE_GUITAR.preference else SheetSource.CIFRA_CLUB.preference)?.ref
     }
 
     /** Songs whose versions were looked up on this run, found or not. */
@@ -1036,19 +1005,23 @@ object Source {
      * many more versions; they are left out. The sheet's own page names only a
      * few of them, so the site's search is asked.
      */
-    suspend fun ugVersions(ctx: Context, sheet: Sheet): List<Version> {
+    suspend fun ugVersions(ctx: Context, sheet: Sheet, original: Transcription): List<Version> {
+        if (original.recording.unidentified != null) return emptyList()
         // A version's title reads "Song (Tab)": the search knows the song's own name.
         val title = sheet.title.replace(Regex("\\s*\\((Tab|Baixo)\\)$"), "")
-        val found = runCatching { ugSearch(ctx, "${sheet.artist} $title") }.getOrNull()
+        val found = searchOrNull { ugSearch(ctx, "${sheet.artist} $title") }
         ugLooked += sheet.url
         if (found == null) return emptyList()
-        fun same(a: String, b: String) = a.trim().equals(b.trim(), ignoreCase = true)
         val own = ugKind(sheet.url)
         val names = mapOf("chords" to "Cifra", "tab" to "Tab", "bass" to "Baixo")
         return listOf("chords", "tab", "bass").filter { it != own && sheet.versions.none { v -> isUg(v.url) && ugKind(v.url) == it } }.mapNotNull { kind ->
-            fun best(tabs: List<UgTab>) = tabs.filter { it.kind == kind && same(it.title, title) && same(it.artist, sheet.artist) }.maxByOrNull { it.votes }
+            fun best(tabs: List<UgTab>) = tabs.filter {
+                val candidate = Transcription(it.ref())
+                it.kind == kind && original.confirmedMatch(candidate) && original.info.scope == candidate.info.scope &&
+                    original.info.acousticArrangement == candidate.info.acousticArrangement
+            }.maxByOrNull { it.votes }
             // Not on the first page of all kinds: search that kind alone.
-            (best(found) ?: runCatching { best(ugSearch(ctx, "${sheet.artist} $title", kind)) }.getOrNull())
+            (best(found) ?: searchOrNull { best(ugSearch(ctx, "${sheet.artist} $title", kind)) })
                 ?.let { Version(names.getValue(kind), it.url) }
         }
     }
@@ -1074,14 +1047,13 @@ object Source {
         val u = link.substringAfter("://").substringBefore('#').substringBefore('?')
         val host = u.substringBefore('/')
         val segs = u.substringAfter('/', "").trim('/').split('/').filter { it.isNotEmpty() }
-        val name = sheet.title.replace(Regex("""\s*\([^()]*\)\s*$"""), "").trim()
+        val name = sheet.title.replace(Regex("""\s*\((?:Tab|Baixo)\)\s*$"""), "").trim()
         if (host.endsWith("cifraclub.com.br")) {
             if (segs.size == 3 && segs[2].endsWith(".html")) return SongRef("${segs[0]}/${segs[1]}", name, sheet.artist)
             return null
         }
         if (!isUg(link) || name.isBlank() || sheet.artist.isBlank()) return null
-        val cc = runCatching { counterpart(ctx, sheet.artist, name, ug = false) }.getOrNull() ?: return null
-        val ref = SongRef.fromLink(cc, name, sheet.artist)
+        val ref = searchOrNull { counterpart(ctx, SongRef.fromLink(link, name, sheet.artist), ug = false) } ?: return null
         return ref.takeIf { !it.id.startsWith("web/") }
     }
 

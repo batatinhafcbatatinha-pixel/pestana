@@ -3,7 +3,7 @@ package io.github.batatinha.pestana
 import org.json.JSONArray
 import org.json.JSONObject
 
-/** A song as the search knows it. `id` is "artist-slug/song-slug" (or "local/<n>" for imports). */
+/** Navigable sheet reference. The legacy id also keys favorites, history and playlists. */
 data class SongRef(
     val id: String,
     val title: String,
@@ -11,14 +11,25 @@ data class SongRef(
     val artistSlug: String = artistOf(id),
     val album: String = "",
     val albumSlug: String = "",
+    val originalUrl: String? = null,
+    val providerId: String? = null,
+    val edition: String = "",
+    val variantLabel: String = "",
 ) {
     val isLocal get() = id.startsWith("local/")
     val url
-        get() = when {
+        get() = originalUrl ?: when {
             isLocal -> "local:$id"
             id.startsWith("web/") -> "https://" + id.removePrefix("web/")
             else -> "${Source.SITE}/$id/"
         }
+
+    val sheetSource get() = if (isLocal) SheetSource.LOCAL else SheetSource.forUrl(url)
+    val externalId get() = providerId ?: when (sheetSource) {
+        SheetSource.SONGSTERR -> Songsterr.parse(url)?.id?.toString() ?: id
+        SheetSource.ULTIMATE_GUITAR -> Regex("""-(\d+)/?$""").find(url.substringBefore('?').substringBefore('#'))?.groupValues?.get(1) ?: id
+        else -> id
+    }
 
     companion object {
         /** The artist's address out of a song id; a version kept by its own link ("web/host/artist/song/x.html") has it too. */
@@ -39,11 +50,12 @@ data class SongRef(
             val u = link.substringAfter("://").substringBefore('#').substringBefore('?')
             val host = u.substringBefore('/')
             val path = u.substringAfter('/', "").trim('/')
-            return if (host.endsWith("cifraclub.com.br") && path.count { it == '/' } == 1) {
-                SongRef(path, title, artist)
+            return if (SheetSource.forUrl(link) == SheetSource.CIFRA_CLUB && path.count { it == '/' } == 1) {
+                SongRef(path, title, artist, originalUrl = link)
             } else {
                 // One version of a song ("/artist/song/sjgsmzp.html") is kept as a song of its own, under its artist.
-                SongRef("web/$u", title, artist)
+                val track = if (host == "www.songsterr.com" && Songsterr.parse(link)?.lead == true) "?leadSheet=true" else ""
+                SongRef("web/$u$track", title, artist, originalUrl = link)
             }
         }
     }
@@ -68,6 +80,7 @@ data class SearchResults(
     val artists: List<ArtistRef> = emptyList(),
     val songs: List<SongRef> = emptyList(),
     val albums: List<AlbumRef> = emptyList(),
+    val total: Int? = null,
 ) {
     val isEmpty get() = artists.isEmpty() && songs.isEmpty() && albums.isEmpty()
 }

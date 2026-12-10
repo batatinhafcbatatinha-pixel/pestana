@@ -155,9 +155,9 @@ fn origin(u: &str) -> &str {
     }
 }
 
-const VERSION_WORDS: [&str; 16] = [
+const VERSION_WORDS: [&str; 21] = [
     "simplificada", "principal", "versão", "versao", "version", "tab", "violão", "violao", "guitarra", "cavaco",
-    "ukulele", "baixo", "teclado", "viola", "acústic", "acustic",
+    "ukulele", "baixo", "teclado", "viola", "acústic", "acustic", "acoustic", "ao vivo", "ao-vivo", "live", "unplugged",
 ];
 
 /// The address the page gives as its own (`<link rel="canonical">`). A site
@@ -356,7 +356,10 @@ pub fn ug_search(html: &str) -> String {
         }
         let field = |k: &str| r.get(k).map(|v| v.str().trim().to_string()).unwrap_or_default();
         j.begin_object();
-        j.key("title").string(&field("song_name"));
+        if let Some(id) = r.get("id").map(|v| v.num() as i64).filter(|id| *id > 0) {
+            j.key("id").string(&id.to_string());
+        }
+        j.key("title").string(r.get("song_name").map(|v| v.str()).unwrap_or(""));
         j.key("artist").string(&field("artist_name"));
         j.key("kind").string(kind);
         j.key("version").int(r.get("version").map_or(1, |v| v.num() as i64).max(1));
@@ -948,7 +951,7 @@ null,
     fn ultimate_guitar_search() {
         let json = r#"{"store":{"page":{"data":{"results":[
 {"type":null,"song_name":"Wonderwall","artist_name":"Oasis","tab_url":"https://www.ultimate-guitar.com/pro/?tab_id=1","marketing_type":"TabPro"},
-{"type":"Chords","song_name":"Wonderwall","artist_name":"Oasis","tab_url":"https://tabs.ultimate-guitar.com/tab/oasis/wonderwall-chords-27596","rating":4.77197,"votes":232,"version":1,"tab_access_type":"public"},
+{"id":27596,"type":"Chords","song_name":"Wonderwall","artist_name":"Oasis","tab_url":"https://tabs.ultimate-guitar.com/tab/oasis/wonderwall-chords-27596","rating":4.77197,"votes":232,"version":1,"tab_access_type":"public"},
 {"type":"Tabs","song_name":"Wonderwall ","artist_name":"Oasis","tab_url":"https://tabs.ultimate-guitar.com/tab/oasis/wonderwall-tabs-1","rating":0,"votes":0,"version":2,"tab_access_type":"public"},
 {"type":"Bass Tabs","song_name":"Wonderwall","artist_name":"Oasis","tab_url":"https://tabs.ultimate-guitar.com/tab/oasis/wonderwall-bass-2","rating":4.5,"votes":3,"version":1},
 {"type":"Official","song_name":"Wonderwall","artist_name":"Oasis","tab_url":"https://tabs.ultimate-guitar.com/tab/oasis/wonderwall-official-3","tab_access_type":"public"},
@@ -959,8 +962,8 @@ null,
         assert_eq!(
             j,
             concat!(
-                r#"{"results":[{"title":"Wonderwall","artist":"Oasis","kind":"chords","version":1,"url":"https://tabs.ultimate-guitar.com/tab/oasis/wonderwall-chords-27596","rating100":477,"votes":232},"#,
-                r#"{"title":"Wonderwall","artist":"Oasis","kind":"tab","version":2,"url":"https://tabs.ultimate-guitar.com/tab/oasis/wonderwall-tabs-1","rating100":0,"votes":0},"#,
+                r#"{"results":[{"id":"27596","title":"Wonderwall","artist":"Oasis","kind":"chords","version":1,"url":"https://tabs.ultimate-guitar.com/tab/oasis/wonderwall-chords-27596","rating100":477,"votes":232},"#,
+                r#"{"title":"Wonderwall ","artist":"Oasis","kind":"tab","version":2,"url":"https://tabs.ultimate-guitar.com/tab/oasis/wonderwall-tabs-1","rating100":0,"votes":0},"#,
                 r#"{"title":"Wonderwall","artist":"Oasis","kind":"bass","version":1,"url":"https://tabs.ultimate-guitar.com/tab/oasis/wonderwall-bass-2","rating100":450,"votes":3}]}"#
             )
         );

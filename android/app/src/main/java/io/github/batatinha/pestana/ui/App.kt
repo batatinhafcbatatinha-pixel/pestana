@@ -59,6 +59,8 @@ import androidx.compose.ui.res.stringResource
 import io.github.batatinha.pestana.R
 import io.github.batatinha.pestana.AppState
 import io.github.batatinha.pestana.Screen
+import io.github.batatinha.pestana.Recording
+import io.github.batatinha.pestana.Transcription
 import io.github.batatinha.pestana.SongRef
 import kotlinx.coroutines.delay
 
@@ -85,7 +87,7 @@ fun AppRoot(state: AppState) {
                         is Screen.Artist -> ArtistScreen(state, s.artist)
                         is Screen.Album -> AlbumScreen(state, s.album)
                         is Screen.PlaylistDetail -> PlaylistScreen(state, s.id, s.name)
-                        is Screen.Song -> SongScreen(state, s.song, s.queue)
+                        is Screen.Song -> SongScreen(state, s.song, s.queue, s.matches)
                         is Screen.Import -> ImportScreen(state, s.text, s.link)
                         is Screen.ImportPlaylist -> ImportPlaylistScreen(state, s.link)
                     }
@@ -362,12 +364,24 @@ fun DownloadBanner(state: AppState) {
 }
 
 @Composable
-fun SongRow(state: AppState, s: SongRef, queue: List<SongRef> = emptyList(), trailing: @Composable (() -> Unit)? = null) {
+fun SongRow(
+    state: AppState,
+    s: SongRef,
+    queue: List<SongRef> = emptyList(),
+    matches: List<SongRef> = emptyList(),
+    trailing: @Composable (() -> Unit)? = null,
+) {
+    val chosen = remember(s) { Transcription(s) }
+    val detail = if (matches.isEmpty()) s.artist else listOfNotNull(
+        s.artist, chosen.source.label.takeIf(String::isNotBlank),
+        recordingLabel(chosen).takeUnless { chosen.info.kind == Recording.Kind.UNKNOWN },
+        scopeLabel(chosen.info.scope).takeUnless { chosen.info.scope == Recording.Scope.FULL },
+    ).joinToString(" · ")
     ListRow(
-        s.title, s.artist,
+        if (matches.isEmpty()) s.title else chosen.info.baseTitle, detail,
         leading = { SongThumb(s) },
         trailing = trailing,
-    ) { state.go(Screen.Song(s, queue)) }
+    ) { state.go(Screen.Song(s, queue, matches)) }
 }
 
 @Composable
