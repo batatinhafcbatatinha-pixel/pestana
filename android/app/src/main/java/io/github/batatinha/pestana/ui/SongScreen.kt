@@ -600,12 +600,21 @@ fun SongScreen(state: AppState, entry: SongRef, queue: List<SongRef>, matches: L
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
                         if (!song.isLocal) {
-                            SelectChip(sources.keys.map { it.name to it.label.ifBlank { Uri.parse(song.url).host.orEmpty() } }, original.source.name) { key ->
-                                val choices = sources.getValue(SheetSource.valueOf(key))
+                            // The three sites, always: the song may be found on any of
+                            // them, in this recording or in another one.
+                            val sites = listOf(SheetSource.CIFRA_CLUB, SheetSource.ULTIMATE_GUITAR, SheetSource.SONGSTERR)
+                            val siteValue = original.source.takeIf { it in sites } ?: SheetSource.CIFRA_CLUB
+                            SelectChip(sites.map { it.name to it.label }, siteValue.name) { key ->
+                                val target = SheetSource.valueOf(key)
+                                val choices = recordings.flatten().filter { it.source == target }
                                 val choice = choices.firstOrNull { it.info.scope == original.info.scope &&
-                                    it.info.acousticArrangement == original.info.acousticArrangement } ?: choices.first()
-                                settings.putSource(choice.source.preference)
-                                select(choice)
+                                    it.info.acousticArrangement == original.info.acousticArrangement } ?: choices.firstOrNull()
+                                if (choice != null) {
+                                    settings.putSource(choice.source.preference)
+                                    select(choice)
+                                } else {
+                                    state.toast = ctx.getString(R.string.error_sheet_not_found)
+                                }
                             }
                         }
                         val instruments = io.github.batatinha.pestana.Instruments.all.filter { (id, _) ->
