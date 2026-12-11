@@ -28,7 +28,8 @@
     <string name="decrease">Diminuer</string>
     <string name="increase">Augmenter</string>
     <string name="less">Moins</string>
-    <string name="more">Plus</string>
+    <string name="more">Plus...</string>
+    <string name="version_lead_sheet">Lead sheet</string>
     <string name="play">Lancer</string>
     <string name="stop">Arrêter</string>
     <string name="pause">Pause</string>

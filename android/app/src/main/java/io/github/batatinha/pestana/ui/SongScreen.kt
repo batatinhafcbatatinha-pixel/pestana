@@ -640,16 +640,27 @@ fun SongScreen(state: AppState, entry: SongRef, queue: List<SongRef>, matches: L
                             selected = i; picked = true
                             prefs = prefs.copy(section = if (i == 0) "" else sections[i].label)
                         }
-                        // Buttons for the first sheet of each kind on this site (the chords, the tab, the lead sheet…),
-                        // the simplified version, the solos and the riffs. Every other version is under "More":
-                        // the site's other sheets of a kind (Ultimate Guitar's "Tab #2", "Tab #3"…), acoustic, version 2…
-                        val kinds = mutableSetOf<String>()
-                        val sheetButtons = variants.indices.filter { i -> !Regex("#\\d").containsMatchIn(labels[i]) && kinds.add(labels[i]) }
-                        val buttons = sections.indices.drop(1).filter { sections[it].simplified || sections[it].view == 2 || sections[it].view == 3 }
                         fun pickItem(item: Transcription) = if (item.ref.id == song.id) pickSection(0) else select(item)
-                        val rest = variants.indices.filter { it !in sheetButtons }.map { i ->
-                            VersionChoice(distinguishLabel(labels, i), variants[i].ref.id == song.id && selected == 0) { pickItem(variants[i]) }
-                        } + sections.indices.drop(1).filter { it !in buttons }.map { i ->
+                        fun isLeadSheet(item: Transcription) = Songsterr.parse(item.url)?.lead == true ||
+                            item.ref.variantLabel.equals("Lead sheet", true)
+                        // Buttons: main, simplified (if any), solo (if any), riff (if any),
+                        // lead sheet when Songsterr is selected. Everything else goes to "More...".
+                        val mainItem = variants.firstOrNull { it.ref.id == song.id && isPlainTranscription(it) }
+                            ?: variants.firstOrNull(::isPlainTranscription)
+                            ?: variants.firstOrNull { it.ref.id == song.id }
+                            ?: variants.firstOrNull()
+                        val leadItem = variants.firstOrNull { it !== mainItem && isLeadSheet(it) }
+                        val simpIndex = sections.indexOfFirst { it.simplified }.takeIf { it > 0 }
+                        val solosIndex = sections.indexOfFirst { it.view == 2 }.takeIf { it > 0 }
+                        val riffsIndex = sections.indexOfFirst { it.view == 3 }.takeIf { it > 0 }
+                        // No solos section in the sheet: a solo-only transcription stands for it.
+                        val soloItem = if (solosIndex != null) null
+                            else variants.firstOrNull { it !== mainItem && it !== leadItem && it.info.scope == Recording.Scope.SOLO }
+                        val usedVariants = setOfNotNull(mainItem, leadItem, soloItem)
+                        val rest = variants.mapIndexedNotNull { index, item ->
+                            if (item in usedVariants) null
+                            else VersionChoice(distinguishLabel(labels, index), item.ref.id == song.id && selected == 0) { pickItem(item) }
+                        } + sections.indices.drop(1).filter { it != simpIndex && it != solosIndex && it != riffsIndex }.map { i ->
                             VersionChoice(versionLabel(sections[i].label), selected == i) { pickSection(i) }
                         }
                         // Wraps on a narrow phone, so "More" is never scrolled out of sight.
@@ -658,11 +669,18 @@ fun SongScreen(state: AppState, entry: SongRef, queue: List<SongRef>, matches: L
                             horizontalArrangement = Arrangement.spacedBy(8.dp),
                             verticalArrangement = Arrangement.spacedBy(8.dp),
                         ) {
-                            sheetButtons.forEach { i ->
-                                Pill(labels[i], variants[i].ref.id == song.id && selected == 0) { pickItem(variants[i]) }
+                            if (mainItem != null) {
+                                Pill(stringResource(R.string.version_main), mainItem.ref.id == song.id && selected == 0) { pickItem(mainItem) }
                             }
-                            buttons.forEach { i -> Pill(versionLabel(sections[i].label), selected == i) { pickSection(i) } }
-                            // A single other version needs no list: a button of its own.
+                            simpIndex?.let { i -> Pill(versionLabel(sections[i].label), selected == i) { pickSection(i) } }
+                            when {
+                                solosIndex != null -> Pill(stringResource(R.string.version_solos), selected == solosIndex) { pickSection(solosIndex) }
+                                soloItem != null -> Pill(stringResource(R.string.version_solos), soloItem.ref.id == song.id && selected == 0) { pickItem(soloItem) }
+                            }
+                            riffsIndex?.let { i -> Pill(stringResource(R.string.version_riffs), selected == i) { pickSection(i) } }
+                            if (original.source == SheetSource.SONGSTERR && leadItem != null) {
+                                Pill(stringResource(R.string.version_lead_sheet), leadItem.ref.id == song.id && selected == 0) { pickItem(leadItem) }
+                            }
                             when (rest.size) {
                                 0 -> {}
                                 1 -> rest[0].let { Pill(it.label, it.active, it.pick) }
@@ -1118,6 +1136,10 @@ private fun SelectChip(options: List<Pair<String, String>>, value: String, displ
         }
     }
 }
+
+/** The transcription a song is read in by default: whole, not a tab, a bass or an acoustic arrangement of it. */
+private fun isPlainTranscription(item: Transcription) =
+    item.ref.variantLabel.isBlank() && item.info.scope == Recording.Scope.FULL && !item.info.acousticArrangement
 
 /** A version offered in the reader's "More" list. */
 private class VersionChoice(val label: String, val active: Boolean, val pick: () -> Unit)

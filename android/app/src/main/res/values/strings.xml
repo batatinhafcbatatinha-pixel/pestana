@@ -38,7 +38,8 @@
     <string name="decrease">Decrease</string>
     <string name="increase">Increase</string>
     <string name="less">Less</string>
-    <string name="more">More</string>
+    <string name="more">More...</string>
+    <string name="version_lead_sheet">Lead sheet</string>
     <string name="play">Play</string>
     <string name="stop">Stop</string>
     <string name="pause">Pause</string>
