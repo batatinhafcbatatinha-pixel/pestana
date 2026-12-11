@@ -92,7 +92,10 @@ fun HomeScreen(state: AppState) {
 
     val catalog = remember(ctx) { CatalogSearch(ctx) }
     var page by remember(query) { mutableStateOf(1) }
-    var nextSources by remember(query) { mutableStateOf(CatalogSearch.providers) }
+    var nextSources by remember(query) {
+        mutableStateOf(if (state.settings.source == SheetSource.SONGSTERR.preference) CatalogSearch.providers
+            else CatalogSearch.providers - SheetSource.SONGSTERR)
+    }
     var seenBySource by remember(query) { mutableStateOf<Map<SheetSource, Set<String>>>(emptyMap()) }
 
     LaunchedEffect(query, page) {

@@ -10,6 +10,43 @@ import org.junit.Assert.*
 import org.junit.Test
 
 class CatalogTest {
+    @Test fun dosedNumberedTabsStayInTheMainRecording() {
+        val song = Transcription(SongRef("red-hot-chili-peppers/dosed", "Dosed", "Red Hot Chili Peppers"))
+        assertTrue(nativeVariant(song, "https://www.cifraclub.com.br/red-hot-chili-peppers/dosed/abc.html", "Versão 2"))
+        assertTrue(nativeVariant(song, "https://www.cifraclub.com.br/red-hot-chili-peppers/dosed/xyz.html", "Versão 3"))
+        assertFalse(nativeVariant(song, "https://www.cifraclub.com.br/red-hot-chili-peppers/otherside/xyz.html", "Versão 3"))
+    }
+
+    @Test fun dontForgetMeLaCigale() {
+        val artist = "Red Hot Chili Peppers"
+        val main = Transcription(cc("Don't Forget Me", artist = artist))
+        val intro = Transcription(Source.UgTab(
+            "Dont Forget Me", artist, "tab",
+            "https://tabs.ultimate-guitar.com/tab/red-hot-chili-peppers/dont-forget-me-tabs-4426868",
+            0f, 0, 1, "4426868", "La Cigale", "intro",
+        ).ref())
+        assertTrue(main.sameSong(intro))
+        assertEquals("La Cigale", intro.info.venue)
+        assertEquals(Recording.Kind.LIVE, intro.info.kind)
+        assertEquals(Recording.Scope.INTRO, intro.info.scope)
+        assertEquals(2, readerGroups(listOf(main, intro)).size)
+    }
+
+    @Test fun californicationSlaneCastle() {
+        fun tab(id: String, show: String, part: String = "") = Transcription(Source.UgTab(
+            "Californication", "Red Hot Chili Peppers", "tab",
+            "https://tabs.ultimate-guitar.com/tab/red-hot-chili-peppers/californication-tabs-$id",
+            0f, 0, 1, id, show, part,
+        ).ref())
+        val main = tab("202766", "")
+        val live = tab("844926", "Slane Castle 2003")
+        val solo = tab("1444473", "Slane Castle 2003", "solo")
+        assertEquals("Slane Castle", live.info.venue)
+        assertEquals(Recording.Kind.LIVE, live.info.kind)
+        assertEquals(Recording.Scope.SOLO, solo.info.scope)
+        assertEquals(listOf(listOf(main), listOf(live, solo)), readerGroups(listOf(main, live, solo)))
+    }
+
     private fun cc(title: String, id: String = "one", artist: String = "Banda Exemplo") =
         SongRef("banda/$id", title, artist)
 
@@ -145,26 +182,6 @@ class CatalogTest {
         release.complete(Unit)
         assertEquals(setOf(SheetSource.CIFRA_CLUB, SheetSource.SONGSTERR), task.await().keys)
         assertTrue(search.page("test", CatalogSearch.MAX_PAGES + 1).isEmpty())
-    }
-
-    @Test fun supplementIsBoundedPerSourceAndFiltersOtherWorks() = runBlocking {
-        val anchor = Transcription(cc("Canção"))
-        val requests = mutableListOf<Pair<SheetSource, String>>()
-        val search = CatalogSearch { source, query, page ->
-            assertEquals(1, page)
-            requests += source to query
-            val songs = when {
-                source == SheetSource.ULTIMATE_GUITAR && query.endsWith("acoustic") -> listOf(ug("Canção (Acoustic)"))
-                source == SheetSource.SONGSTERR && query.endsWith("ao vivo") -> listOf(ss("Canção (Ao vivo no Teatro Azul)"), ss("Outra", 41))
-                else -> emptyList()
-            }
-            ProviderPage(SearchResults(songs = songs), false)
-        }
-        val primary = listOf(cc("Canção (Live at Teatro Sul)", "live"), cc("Canção (Acoustic)", "acoustic"))
-        assertEquals(setOf(SheetSource.ULTIMATE_GUITAR, SheetSource.SONGSTERR),
-            search.supplement(anchor, primary).map { it.sheetSource }.toSet())
-        assertEquals(6, requests.size)
-        assertTrue(requests.none { it.first == SheetSource.CIFRA_CLUB })
     }
 
     @Test fun cacheCoalescesMissesExpiresAndRetriesFailedRequests() = runBlocking {

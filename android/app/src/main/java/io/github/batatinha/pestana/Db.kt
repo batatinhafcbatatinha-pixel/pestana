@@ -196,7 +196,9 @@ class Db(context: Context) : SQLiteOpenHelper(context, "pestana.db", null, 13) {
         Sheet(
             c.getString(0), c.getString(1), c.getString(2) ?: "", c.getString(3) ?: "", c.getString(4) ?: "",
             c.getInt(5), c.getString(6) ?: "", c.getString(7) ?: "",
-            (0 until vs.length()).map { vs.getJSONObject(it).let { v -> Version(v.getString("label"), v.getString("url")) } },
+            (0 until vs.length()).map { vs.getJSONObject(it).let { v ->
+                Version(v.getString("label"), v.getString("url"), v.optBoolean("fromMenu"))
+            } },
         )
     }
 

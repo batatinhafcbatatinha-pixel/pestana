@@ -904,9 +904,14 @@ object Source {
     class UgTab(
         val title: String, val artist: String, val kind: String, val url: String,
         val rating: Float, val votes: Int, val version: Int, val providerId: String?,
+        val performance: String = "", val part: String = "",
     ) {
         fun ref() = SongRef.fromLink(url, title, artist).copy(
             providerId = providerId,
+            edition = listOfNotNull(
+                performance.takeIf { it.isNotBlank() }?.let { if (it.startsWith("Live ", true)) it else "Live at $it" },
+                part.takeIf { it.lowercase() in setOf("intro", "solo", "outro", "jam") },
+            ).joinToString(" "),
             variantLabel = when (kind) { "bass" -> "Baixo"; "tab" -> "Tab"; else -> "Cifra" } +
                 if (version > 1) " #$version" else "",
         )
@@ -944,7 +949,7 @@ object Source {
                 rs.getJSONObject(i).let {
                     UgTab(it.getString("title"), it.getString("artist"), it.getString("kind"), it.getString("url"),
                         it.optInt("rating100") / 100f, it.optInt("votes"), it.optInt("version", 1),
-                        it.optString("id").takeIf(String::isNotBlank))
+                        it.optString("id").takeIf(String::isNotBlank), it.optString("performance"), it.optString("part"))
                 }
             }
         }
@@ -1006,7 +1011,7 @@ object Source {
      * few of them, so the site's search is asked.
      */
     suspend fun ugVersions(ctx: Context, sheet: Sheet, original: Transcription): List<Version> {
-        if (original.recording.unidentified != null) return emptyList()
+        if (original.recording.unidentified != null && original.info.kind != Recording.Kind.UNKNOWN) return emptyList()
         // A version's title reads "Song (Tab)": the search knows the song's own name.
         val title = sheet.title.replace(Regex("\\s*\\((Tab|Baixo)\\)$"), "")
         val found = searchOrNull { ugSearch(ctx, "${sheet.artist} $title") }
@@ -1017,7 +1022,9 @@ object Source {
         return listOf("chords", "tab", "bass").filter { it != own && sheet.versions.none { v -> isUg(v.url) && ugKind(v.url) == it } }.mapNotNull { kind ->
             fun best(tabs: List<UgTab>) = tabs.filter {
                 val candidate = Transcription(it.ref())
-                it.kind == kind && original.confirmedMatch(candidate) && original.info.scope == candidate.info.scope &&
+                val sameDefault = original.info.kind == Recording.Kind.UNKNOWN &&
+                    candidate.info.kind == Recording.Kind.UNKNOWN && original.sameSong(candidate)
+                it.kind == kind && (original.confirmedMatch(candidate) || sameDefault) && original.info.scope == candidate.info.scope &&
                     original.info.acousticArrangement == candidate.info.acousticArrangement
             }.maxByOrNull { it.votes }
             // Not on the first page of all kinds: search that kind alone.
@@ -1079,7 +1086,48 @@ object Source {
  * browser, and returns the HTML once the chord block is there.
  */
 internal object WebFetcher {
-    enum class Wait { CHORDS, LINKS }
+    enum class Wait { CHORDS, LINKS, VERSIONS }
+
+    // The public version menu is rendered only after "Mais" is opened.
+    private const val VERSION_MENU = """
+        (function(){
+            if(document.readyState !== 'complete') return null;
+            if(!window.readerReady) { window.readerReady = Date.now(); return null; }
+            if(Date.now() - window.readerReady < 1200) return null;
+            const menu = document.getElementById('chips-title')?.parentElement;
+            if(!menu) return null;
+            if(!window.readerOpened) {
+                const more = Array.from(menu.querySelectorAll('button')).find(b => b.textContent.trim() === 'Mais');
+                if(!more) return [];
+                window.readerPrevious = new Set(document.links);
+                more.click();
+                window.readerOpened = Date.now();
+                return null;
+            }
+            // Ignore links already on the page (lessons, contributors and the default tabs).
+            const links = Array.from(document.links).filter(a =>
+                !window.readerPrevious.has(a) && a.origin === location.origin &&
+                a.pathname.startsWith(location.pathname) && a.pathname.endsWith('.html') &&
+                a.innerText.trim());
+            if(links.length && Date.now() - window.readerOpened > 1200)
+                return links.map(a => [a.innerText.trim().split('\n')[0].trim(), a.pathname]);
+            if(Date.now() - window.readerOpened > 4500 && document.body.innerText.includes('Cifras e transcrições')) return [];
+            return null;
+        })()
+    """
+
+    suspend fun versions(ctx: Context, url: String): List<Version>? {
+        if (!url.startsWith(Source.SITE + "/") || !Source.isMainSheet(url)) return null
+        val data = withContext(Dispatchers.Main) {
+            gate.withLock { load(ctx, url, Wait.VERSIONS, 15_000) }
+        } ?: return null
+        val rows = JSONArray(data)
+        return (0 until rows.length()).mapNotNull { index ->
+            val row = rows.getJSONArray(index)
+            val link = Source.SITE + row.getString(1)
+            if (link.startsWith(url)) Version(row.getString(0), link, fromMenu = true) else null
+        }.distinctBy { it.url }
+    }
 
     /** Answers "denied" on the bot wall's refusal page, else what follows it does. */
     private const val DENIED = "document.title.indexOf('Access Denied')==0?'denied':"
@@ -1121,17 +1169,29 @@ internal object WebFetcher {
             listOf(suspendCancellableCoroutine<String?> { cont ->
                 val handler = Handler(Looper.getMainLooper())
                 val wv = WebView(ctx.applicationContext)
+                // The responsive version picker needs a real viewport for layout.
+                val host = if (wait == Wait.VERSIONS) (ctx as? android.app.Activity)
+                    ?.findViewById<android.view.ViewGroup>(android.R.id.content) else null
+                if (wait == Wait.VERSIONS) {
+                    wv.importantForAccessibility = android.view.View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS
+                    wv.isFocusable = false
+                    val metrics = ctx.resources.displayMetrics
+                    wv.layout(0, 0, metrics.widthPixels, metrics.heightPixels)
+                    host?.addView(wv, 0, android.view.ViewGroup.LayoutParams(-1, -1))
+                }
                 var done = false
                 fun finish(result: String?) {
                     if (done) return
                     done = true
                     handler.removeCallbacksAndMessages(null)
+                    host?.removeView(wv)
                     wv.stopLoading()
                     // Destroyed once it has stopped reporting the page's loading, which it still does for a moment.
                     handler.postDelayed({ wv.destroy() }, 1_000)
                     cont.resume(result)
                 }
                 wv.settings.apply {
+                    if (wait == Wait.VERSIONS) cacheMode = android.webkit.WebSettings.LOAD_CACHE_ELSE_NETWORK
                     javaScriptEnabled = true
                     domStorageEnabled = true
                     loadsImagesAutomatically = false
@@ -1159,6 +1219,7 @@ internal object WebFetcher {
                         // The bot wall's refusal ("Access Denied") never turns into the page: stop
                         // now, and leave the site alone for a while.
                         val js = DENIED + when (wait) {
+                            Wait.VERSIONS -> VERSION_MENU
                             // "done" once the page has finished loading without chords (a song taken down by the site).
                             Wait.CHORDS -> "(function(){var h=document.documentElement.outerHTML;return (document.querySelector('pre')||h.indexOf('wiki_tab')>=0)?h:(document.readyState=='complete'?'done':null)})()"
                             // Lists render late, after the page says it is complete: wait
@@ -1170,7 +1231,10 @@ internal object WebFetcher {
                                 if (cc) Source.noteCcBlocked()
                                 finish(null)
                             } else if (v == null || v == "null") {
+
                                 handler.postDelayed(this, 600)
+                            } else if (wait == Wait.VERSIONS) {
+                                finish(v)
                             } else if (v == "\"done\"") {
                                 // Loaded, and still no chords a few seconds later: there are none ("", not null: the page answered).
                                 if (++steady >= 5) finish("") else handler.postDelayed(this, 600)

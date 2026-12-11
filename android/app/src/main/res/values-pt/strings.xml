@@ -180,8 +180,8 @@
     <!-- Version and section names (display only; the stored labels stay as they are) -->
     <string name="version_main">Principal</string>
     <string name="version_simplified">Simplificada</string>
-    <string name="version_solos">Solos</string>
-    <string name="version_riffs">Riffs</string>
+    <string name="version_solos">Solo</string>
+    <string name="version_riffs">Riff</string>
     <string name="version_acoustic">Acústica</string>
     <string name="version_chords">Cifra</string>
     <string name="version_tab">Tab</string>

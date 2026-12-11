@@ -361,6 +361,16 @@ pub fn ug_search(html: &str) -> String {
         }
         j.key("title").string(r.get("song_name").map(|v| v.str()).unwrap_or(""));
         j.key("artist").string(&field("artist_name"));
+        if let Some(show) = r.get("recording").and_then(|v| v.get("performance")) {
+            let name = show.get("name").map_or("", |v| v.str().trim());
+            if !name.is_empty() && name != "Unknown performance" {
+                j.key("performance").string(name);
+            }
+        }
+        let part = field("part");
+        if !part.is_empty() {
+            j.key("part").string(&part);
+        }
         j.key("kind").string(kind);
         j.key("version").int(r.get("version").map_or(1, |v| v.num() as i64).max(1));
         j.key("url").string(url);
@@ -945,6 +955,14 @@ null,
             r#"{"title":"Ensaio & show","songs":[{"url":"https://tabs.ultimate-guitar.com/tab/oasis/wonderwall-chords-27596","title":"Wonderwall","artist":"Oasis","kind":"chords"},{"url":"https://tabs.ultimate-guitar.com/tab/the-beatles/hey-jude-tabs-1","title":"Hey Jude","artist":"The Beatles","kind":"tab"}]}"#
         );
         assert_eq!(ug_playlist("<html></html>"), r#"{"title":"","songs":[]}"#);
+    }
+
+    #[test]
+    fn californication_live() {
+        let json = r#"{"store":{"page":{"data":{"results":[{"type":"Tabs","song_name":"Californication","part":"solo","recording":{"performance":{"name":"Slane Castle 2003"}},"tab_url":"https://tabs.ultimate-guitar.com/tab/red-hot-chili-peppers/californication-tabs-1444473"}]}}}}"#;
+        let page = format!(r#"<div class="js-store" data-content="{}"></div>"#, json.replace('"', "&quot;"));
+        let result = ug_search(&page);
+        assert!(result.contains(r#""performance":"Slane Castle 2003","part":"solo""#));
     }
 
     #[test]

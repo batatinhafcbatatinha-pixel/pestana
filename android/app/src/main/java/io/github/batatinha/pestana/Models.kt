@@ -85,7 +85,7 @@ data class SearchResults(
     val isEmpty get() = artists.isEmpty() && songs.isEmpty() && albums.isEmpty()
 }
 
-data class Version(val label: String, val url: String)
+data class Version(val label: String, val url: String, val fromMenu: Boolean = false)
 
 /** A downloaded (or imported) chord sheet. */
 data class Sheet(
@@ -121,7 +121,7 @@ data class Sheet(
     }
 
     fun versionsJson(): String = JSONArray().apply {
-        versions.forEach { put(JSONObject().put("label", it.label).put("url", it.url)) }
+        versions.forEach { put(JSONObject().put("label", it.label).put("url", it.url).put("fromMenu", it.fromMenu)) }
     }.toString()
 }
 

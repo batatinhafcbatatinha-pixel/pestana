@@ -18,8 +18,6 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.ExperimentalLayoutApi
-import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -138,7 +136,6 @@ private fun shiftKey(key: String, semis: Int): String {
     return (if (flats) FLAT_KEYS else SHARP_KEYS)[n] + if (minor) "m" else ""
 }
 
-@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun SongScreen(state: AppState, entry: SongRef, queue: List<SongRef>, matches: List<SongRef>) {
     val song = remember(entry) { state.db.reference(entry.id)?.takeIf { entry.originalUrl == null && entry.providerId == null } ?: entry }
@@ -233,16 +230,11 @@ fun SongScreen(state: AppState, entry: SongRef, queue: List<SongRef>, matches: L
             }
         }
         found = (matches + saved + found).distinctBy { it.id }
+        if (anchor.source != SheetSource.ULTIMATE_GUITAR || matches.count { it.sheetSource == anchor.source } > 1) return@LaunchedEffect
         val query = anchor.ref.artist + " " + anchor.info.baseTitle
-        val pages = catalog.page(query, 1)
-        val mainHits = catalog.forSong(anchor, pages)
+        val mainHits = catalog.forSong(anchor, catalog.page(query, 1, setOf(anchor.source)))
         found = (mainHits + found).distinctBy { it.id }
         withContext(Dispatchers.IO) { state.db.saveReferences(mainHits.filter { it.id != song.id }) }
-        if (pages.isNotEmpty()) {
-            val more = catalog.supplement(anchor, found)
-            withContext(Dispatchers.IO) { state.db.saveReferences(more.filter { it.id != song.id }) }
-            found = (found + more).distinctBy { it.id }
-        }
     }
     // A sheet saved by an older version of the app: read the page again quietly, keep the old one offline.
     LaunchedEffect(main?.url) {
@@ -295,7 +287,8 @@ fun SongScreen(state: AppState, entry: SongRef, queue: List<SongRef>, matches: L
     val bassUrl: String? = main?.let { m ->
         if (Source.ugKind(m.url) == "bass" || Songsterr.parse(m.url)?.kind == Songsterr.Kind.BASS) m.url
         else if (Source.isUg(m.url) && !ugChecked) ""
-        else m.versions.firstOrNull { isBassVersion(it) && nativeVariant(original, it.url, it.label) }?.url
+        else m.versions.firstOrNull { isBassVersion(it) && (nativeVariant(original, it.url, it.label) ||
+            (original.source == SheetSource.ULTIMATE_GUITAR && original.info.kind == Recording.Kind.UNKNOWN && Source.isUg(it.url))) }?.url
             ?: Source.bassUrl(m.url).takeIf { original.source == SheetSource.CIFRA_CLUB && Source.isMainSheet(m.url) }
     }
     // Keyed on the address, not the sheet: the sheet changes as links are added to it, which must
@@ -405,10 +398,11 @@ fun SongScreen(state: AppState, entry: SongRef, queue: List<SongRef>, matches: L
         })
     }
     val currentRecording = recordings.first()
-    val sources = currentRecording.groupBy { it.source }
-    fun select(item: Transcription) {
+    val siteRecordings = recordings.map { group -> group.filter { it.source == original.source } }
+        .filter { it.isNotEmpty() }
+    fun select(item: Transcription, additional: List<SongRef> = emptyList()) {
         val nextQueue = queue.map { if (it.id == song.id) item.ref else it }
-        state.replace(Screen.Song(item.ref, nextQueue, (found + linked + original.ref).distinctBy { it.id }))
+        state.replace(Screen.Song(item.ref, nextQueue, (additional + found + linked + original.ref).distinctBy { it.id }))
     }
     val ccArtist = if (original.source == SheetSource.CIFRA_CLUB) song.artistSlug else
         found.firstOrNull { it.sheetSource == SheetSource.CIFRA_CLUB && original.sameSong(Transcription(it)) }?.artistSlug.orEmpty()
@@ -421,7 +415,8 @@ fun SongScreen(state: AppState, entry: SongRef, queue: List<SongRef>, matches: L
             add(Section("Principal", m.url, 0))
             // Only when the song has one ("Simplificar acordes" covers the rest).
             val variants = m.versions.filter { nativeVariant(original, it.url, it.label) }
-            val simp = variants.firstOrNull { it.label.contains("simplif", true) || it.url.contains("simplificada") }
+            val simp = variants.firstOrNull { it.label.equals("Simplificada", true) || it.url.endsWith("/simplificada.html") }
+                ?: variants.firstOrNull { it.label.contains("simplif", true) }
             if (simp != null) add(Section("Simplificada", simp.url, 0, simplified = true))
             // The solo guitar's solos before those of the guitar shown (Songsterr's rhythm one plays along under them).
             if (!chordsView && ssSolo != null && ssTabFlags?.hasSolos == true) add(Section("Solos", ssSolo, 2))
@@ -429,7 +424,7 @@ fun SongScreen(state: AppState, entry: SongRef, queue: List<SongRef>, matches: L
             else if (!chordsView && ssTab != null && ssTabFlags?.hasSolos == true) add(Section("Solos", ssTab, 2))
             if (f != null && f.hasRiffs) add(Section("Riffs", m.url, 3))
             variants.filter { v ->
-                !v.label.contains("simplif", true) && !v.url.contains("simplificada") && !v.label.contains("principal", true) &&
+                v.url != simp?.url && !v.label.equals("principal", true) &&
                     !isBassVersion(v) && !Source.isOtherSite(v) && !(chordsView && isTabVersion(v))
             }.forEach { add(Section(it.label.replaceFirstChar { c -> c.uppercase() }, it.url, 0)) }
             // Versions the user opened by their own link, whichever site the song is read on.
@@ -606,44 +601,67 @@ fun SongScreen(state: AppState, entry: SongRef, queue: List<SongRef>, matches: L
                             val siteValue = original.source.takeIf { it in sites } ?: SheetSource.CIFRA_CLUB
                             SelectChip(sites.map { it.name to it.label }, siteValue.name) { key ->
                                 val target = SheetSource.valueOf(key)
-                                val choices = recordings.flatten().filter { it.source == target }
+                                val choices = currentRecording.filter { it.source == target }.ifEmpty {
+                                    recordings.flatten().filter { it.source == target }
+                                }
                                 val choice = choices.firstOrNull { it.info.scope == original.info.scope &&
                                     it.info.acousticArrangement == original.info.acousticArrangement } ?: choices.firstOrNull()
                                 if (choice != null) {
                                     settings.putSource(choice.source.preference)
                                     select(choice)
                                 } else {
-                                    state.toast = ctx.getString(R.string.error_sheet_not_found)
+                                    scope.launch {
+                                        val query = original.ref.artist + " " + original.info.baseTitle
+                                        val pages = catalog.page(query, 1, setOf(target))
+                                        val hits = catalog.forSong(original, pages)
+                                        val options = hits.map(::Transcription)
+                                        val next = options.firstOrNull { original.confirmedMatch(it) }
+                                            ?: options.firstOrNull { it.info.kind == Recording.Kind.UNKNOWN && it.info.scope == Recording.Scope.FULL }
+                                            ?: options.firstOrNull()
+                                        if (next == null) state.toast = when {
+                                            target == SheetSource.SONGSTERR && Source.refused(Source.Site.SONGSTERR) ->
+                                                ctx.getString(R.string.error_search_unavailable, 429)
+                                            pages.isEmpty() -> ctx.getString(R.string.error_search_offline)
+                                            else -> ctx.getString(R.string.error_sheet_not_found)
+                                        }
+                                        else {
+                                            settings.putSource(target.preference)
+                                            select(next, hits)
+                                        }
+                                    }
                                 }
                             }
                         }
-                        val instruments = io.github.batatinha.pestana.Instruments.all.filter { (id, _) ->
-                            when (id) {
-                                // Offered while its page is still looked for, too: picked, it is read at once.
-                                "bass" -> bassSheet != null || (!bassMissing && !bassUrl.isNullOrEmpty())
-                                "ukulele", "cavaquinho" -> mainChords == true
-                                else -> true
-                            }
-                        }.map { (id, name) -> id to stringResource(name) }
+                        val instruments = io.github.batatinha.pestana.Instruments.all.map { (id, name) ->
+                            id to stringResource(name)
+                        }
+
                         // Bass picked and its page on its way: shown as picked meanwhile.
-                        SelectChip(instruments, if (wantBass && !bassMissing) "bass" else instrument) { settings.putInstrument(it) }
-                        if (!song.isLocal && recordings.size > 1) {
-                            val labels = recordings.map { group ->
+                        SelectChip(instruments, if (wantBass && !bassMissing) "bass" else instrument,
+                            enabledOption = { id ->
+                                when (id) {
+                                    "bass" -> bassSheet != null || (!bassMissing && !bassUrl.isNullOrEmpty())
+                                    "ukulele", "cavaquinho" -> mainChords == true
+                                    else -> true
+                                }
+                            }) { settings.putInstrument(it) }
+                        if (!song.isLocal) {
+                            val labels = siteRecordings.map { group ->
                                 val item = group.first()
                                 if (item.info.kind == Recording.Kind.UNKNOWN) stringResource(R.string.version_main)
                                 else recordingLabel(item)
                             }
-                            SelectChip(recordings.mapIndexed { i, group ->
+                            SelectChip(siteRecordings.mapIndexed { i, group ->
                                 group.first().ref.id to distinguishLabel(labels, i)
                             }, song.id) { id ->
-                                val group = recordings.first { it.first().ref.id == id }
-                                select(group.firstOrNull { it.source == original.source && it.info.scope == Recording.Scope.FULL }
+                                val group = siteRecordings.first { it.first().ref.id == id }
+                                select(group.firstOrNull(::isPlainTranscription)
                                     ?: group.firstOrNull { it.info.scope == Recording.Scope.FULL } ?: group.first())
                             }
                         }
                     }
-                    val variants = sources.getValue(original.source).sortedBy { it.ref.id }
-                    if (sections.size > 1 || variants.size > 1) {
+                    val variants = siteRecordings.first().sortedBy { it.ref.id }
+                    if (sections.isNotEmpty() || variants.size > 1) {
                         val labels = variants.map { transcriptionLabel(it) }
                         fun pickSection(i: Int) {
                             selected = i; picked = true
@@ -656,9 +674,17 @@ fun SongScreen(state: AppState, entry: SongRef, queue: List<SongRef>, matches: L
                         // lead sheet when Songsterr is selected. Everything else goes to "More...".
                         val mainItem = variants.firstOrNull { it.ref.id == song.id && isPlainTranscription(it) }
                             ?: variants.firstOrNull(::isPlainTranscription)
+                            ?: variants.firstOrNull { it.info.scope == Recording.Scope.FULL && it.ref.variantLabel == "Cifra" }
+                            ?: variants.firstOrNull { it.info.scope == Recording.Scope.FULL && it.ref.variantLabel == "Tab" }
+                            ?: variants.firstOrNull { it.info.scope == Recording.Scope.FULL && !isLeadSheet(it) }
                             ?: variants.firstOrNull { it.ref.id == song.id }
                             ?: variants.firstOrNull()
-                        val leadItem = variants.firstOrNull { it !== mainItem && isLeadSheet(it) }
+                        val leadIndex = sections.indexOfFirst {
+                            original.source == SheetSource.SONGSTERR && it.url?.let { url -> Songsterr.parse(url)?.lead } == true
+                        }.takeIf { it > 0 }
+                        val leadItem = variants.firstOrNull {
+                            original.source == SheetSource.SONGSTERR && it !== mainItem && isLeadSheet(it)
+                        }
                         val simpIndex = sections.indexOfFirst { it.simplified }.takeIf { it > 0 }
                         val solosIndex = sections.indexOfFirst { it.view == 2 }.takeIf { it > 0 }
                         val riffsIndex = sections.indexOfFirst { it.view == 3 }.takeIf { it > 0 }
@@ -669,14 +695,13 @@ fun SongScreen(state: AppState, entry: SongRef, queue: List<SongRef>, matches: L
                         val rest = variants.mapIndexedNotNull { index, item ->
                             if (item in usedVariants) null
                             else VersionChoice(distinguishLabel(labels, index), item.ref.id == song.id && selected == 0) { pickItem(item) }
-                        } + sections.indices.drop(1).filter { it != simpIndex && it != solosIndex && it != riffsIndex }.map { i ->
+                        } + sections.indices.drop(1).filter { it != leadIndex && it != simpIndex && it != solosIndex && it != riffsIndex }.map { i ->
                             VersionChoice(versionLabel(sections[i].label), selected == i) { pickSection(i) }
                         }
-                        // Wraps on a narrow phone, so "More" is never scrolled out of sight.
-                        FlowRow(
-                            Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp),
+                        Row(
+                            Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 16.dp, vertical = 4.dp),
                             horizontalArrangement = Arrangement.spacedBy(8.dp),
-                            verticalArrangement = Arrangement.spacedBy(8.dp),
+                            verticalAlignment = Alignment.CenterVertically,
                         ) {
                             if (mainItem != null) {
                                 Pill(stringResource(R.string.version_main), mainItem.ref.id == song.id && selected == 0) { pickItem(mainItem) }
@@ -687,13 +712,30 @@ fun SongScreen(state: AppState, entry: SongRef, queue: List<SongRef>, matches: L
                                 soloItem != null -> Pill(stringResource(R.string.version_solos), soloItem.ref.id == song.id && selected == 0) { pickItem(soloItem) }
                             }
                             riffsIndex?.let { i -> Pill(stringResource(R.string.version_riffs), selected == i) { pickSection(i) } }
-                            if (original.source == SheetSource.SONGSTERR && leadItem != null) {
+                            if (leadIndex != null) {
+                                Pill(stringResource(R.string.version_lead_sheet), selected == leadIndex) { pickSection(leadIndex) }
+                            } else if (leadItem != null) {
                                 Pill(stringResource(R.string.version_lead_sheet), leadItem.ref.id == song.id && selected == 0) { pickItem(leadItem) }
                             }
-                            when (rest.size) {
-                                0 -> {}
-                                1 -> rest[0].let { Pill(it.label, it.active, it.pick) }
-                                else -> VersionMenu(rest)
+                            val parent = main
+                            var checkedMenu by remember(parent?.url) { mutableStateOf(false) }
+                            val discover = parent != null && original.source == SheetSource.CIFRA_CLUB &&
+                                !checkedMenu && !usingBass && Source.isMainSheet(parent.url) &&
+                                parent.versions.none { it.fromMenu }
+                            VersionMenu(rest, discover) {
+                                if (parent == null) return@VersionMenu
+                                val links = io.github.batatinha.pestana.WebFetcher.versions(ctx, parent.url)
+                                checkedMenu = links != null
+                                if (links == null) {
+                                    state.toast = ctx.getString(R.string.error_search_offline)
+                                } else if (links.isEmpty()) {
+                                    state.toast = ctx.getString(R.string.nothing_here)
+                                } else {
+                                    val current = main ?: return@VersionMenu
+                                    val updated = current.copy(versions = (links + current.versions).distinctBy { it.url })
+                                    state.db.saveSheet(updated)
+                                    main = updated
+                                }
                             }
                         }
                     }
@@ -1119,18 +1161,21 @@ private fun tuningName(offset: Int): String = when (offset) {
 
 /** A pill that opens a short list of choices: "Cifra Club ▾". */
 @Composable
-private fun SelectChip(options: List<Pair<String, String>>, value: String, display: String? = null, onSelect: (String) -> Unit) {
+private fun SelectChip(
+    options: List<Pair<String, String>>, value: String,
+    enabledOption: (String) -> Boolean = { true }, onSelect: (String) -> Unit,
+) {
     val t = LocalReading.current
     var open by remember { mutableStateOf(false) }
-    // With nothing else to choose, it is only a label.
-    val choice = options.size > 1
+    val choice = options.isNotEmpty()
+
     Box {
         Row(
             Modifier.clip(RoundedCornerShape(50)).background(t.surface).clickable(enabled = choice) { open = true }
                 .padding(start = 14.dp, end = if (choice) 10.dp else 14.dp, top = 7.dp, bottom = 7.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            Text(display ?: options.firstOrNull { it.first == value }?.second ?: options.firstOrNull()?.second.orEmpty(),
+            Text(options.firstOrNull { it.first == value }?.second ?: options.firstOrNull()?.second.orEmpty(),
                 modifier = Modifier.widthIn(max = 190.dp), color = t.text, fontSize = 14.sp,
                 fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
             if (choice) Text(" ▾", color = t.muted, fontSize = 13.sp)
@@ -1138,7 +1183,8 @@ private fun SelectChip(options: List<Pair<String, String>>, value: String, displ
         androidx.compose.material3.DropdownMenu(open, { open = false }, containerColor = t.surface) {
             options.forEach { (id, label) ->
                 androidx.compose.material3.DropdownMenuItem(
-                    text = { Text(label, color = t.text, fontWeight = if (id == value) FontWeight.SemiBold else FontWeight.Normal) },
+                    enabled = enabledOption(id),
+                    text = { Text(label, color = if (enabledOption(id)) t.text else t.muted, fontWeight = if (id == value) FontWeight.SemiBold else FontWeight.Normal) },
                     onClick = { open = false; if (id != value) onSelect(id) },
                 )
             }
@@ -1155,23 +1201,32 @@ private class VersionChoice(val label: String, val active: Boolean, val pick: ()
 
 /** "More ▾" with the other versions; it shows, marked like a picked button, the one chosen among them. */
 @Composable
-private fun VersionMenu(choices: List<VersionChoice>) {
+private fun VersionMenu(choices: List<VersionChoice>, discover: Boolean, load: suspend () -> Unit) {
     val t = LocalReading.current
     var open by remember { mutableStateOf(false) }
+    var loading by remember { mutableStateOf(false) }
+    val scope = rememberCoroutineScope()
+    val enabled = choices.isNotEmpty() || discover
     val active = choices.firstOrNull { it.active }
     Box {
         Row(
-            Modifier.clip(RoundedCornerShape(50)).background(if (active != null) t.text else t.surface).clickable { open = true }
+            Modifier.clip(RoundedCornerShape(50)).background(if (active != null) t.text else t.surface).clickable(enabled = enabled && !loading) {
+                open = true
+                if (discover) scope.launch {
+                    loading = true
+                    try { load() } finally { loading = false }
+                }
+            }
                 .padding(start = 14.dp, end = 10.dp, top = 7.dp, bottom = 7.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            Text(active?.label ?: stringResource(R.string.more), modifier = Modifier.widthIn(max = 190.dp),
-                color = if (active != null) t.bg else t.text, fontSize = 14.sp,
+            Text(stringResource(R.string.more), modifier = Modifier.widthIn(max = 190.dp),
+                color = if (!enabled) t.muted else if (active != null) t.bg else t.text, fontSize = 14.sp,
                 fontWeight = if (active != null) FontWeight.SemiBold else FontWeight.Normal,
                 maxLines = 1, overflow = TextOverflow.Ellipsis)
-            Text(" ▾", color = if (active != null) t.bg else t.muted, fontSize = 13.sp)
+            Text(if (loading) " …" else " ▾", color = if (active != null) t.bg else t.muted, fontSize = 13.sp)
         }
-        androidx.compose.material3.DropdownMenu(open, { open = false }, containerColor = t.surface) {
+        androidx.compose.material3.DropdownMenu(open && choices.isNotEmpty(), { open = false }, containerColor = t.surface) {
             choices.forEach { choice ->
                 androidx.compose.material3.DropdownMenuItem(
                     text = { Text(choice.label, color = t.text, fontWeight = if (choice.active) FontWeight.SemiBold else FontWeight.Normal) },

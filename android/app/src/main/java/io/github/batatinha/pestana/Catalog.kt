@@ -80,38 +80,6 @@ internal class CatalogSearch(
     fun forSong(anchor: Transcription, pages: Map<SheetSource, ProviderPage>): List<SongRef> =
         pages.values.flatMap { it.results.songs }.filter { anchor.sameSong(Transcription(it)) }
 
-    /**
-     * At most three supplemental searches per provider, in sequence. Each provider
-     * gets a chance to contribute results even if another already has both kinds.
-     */
-    suspend fun supplement(anchor: Transcription, primary: List<SongRef>): List<SongRef> = coroutineScope {
-        val query = anchor.ref.artist + " " + anchor.info.baseTitle
-        providers.map { source ->
-            async {
-                val known = primary.map(::Transcription).filter { it.source == source && anchor.sameSong(it) }
-                val results = mutableListOf<SongRef>()
-                suspend fun add(term: String): Boolean {
-                    val page = searchOrNull { request(source, "$query $term", 1) } ?: return false
-                    results += page.results.songs.filter { anchor.sameSong(Transcription(it)) }
-                    return true
-                }
-                if (known.none { it.info.kind == Recording.Kind.LIVE && it.info.venue != null }) {
-                    if (source == SheetSource.CIFRA_CLUB) {
-                        if (!add("ao vivo")) return@async results
-                        if (results.none { Transcription(it).info.kind == Recording.Kind.LIVE } && !add("live")) return@async results
-                    } else {
-                        if (!add("live")) return@async results
-                        if (results.none { Transcription(it).info.kind == Recording.Kind.LIVE } && !add("ao vivo")) return@async results
-                    }
-                }
-                if ((known + results.map(::Transcription)).none { it.info.acousticRecording || it.info.acousticArrangement }) {
-                    add("acoustic")
-                }
-                results
-            }
-        }.awaitAll().flatten().distinctBy { it.id }
-    }
-
     companion object {
         const val MAX_PAGES = 3
         val providers = setOf(SheetSource.CIFRA_CLUB, SheetSource.ULTIMATE_GUITAR, SheetSource.SONGSTERR)
