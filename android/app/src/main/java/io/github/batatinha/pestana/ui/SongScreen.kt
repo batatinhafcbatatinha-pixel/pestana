@@ -641,7 +641,7 @@ fun SongScreen(state: AppState, entry: SongRef, queue: List<SongRef>, matches: L
                             prefs = prefs.copy(section = if (i == 0) "" else sections[i].label)
                         }
                         fun pickItem(item: Transcription) = if (item.ref.id == song.id) pickSection(0) else select(item)
-                        fun isLeadSheet(item: Transcription) = Songsterr.parse(item.url)?.lead == true ||
+                        fun isLeadSheet(item: Transcription) = Songsterr.parse(item.ref.url)?.lead == true ||
                             item.ref.variantLabel.equals("Lead sheet", true)
                         // Buttons: main, simplified (if any), solo (if any), riff (if any),
                         // lead sheet when Songsterr is selected. Everything else goes to "More...".
