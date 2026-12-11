@@ -18,6 +18,8 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -136,6 +138,7 @@ private fun shiftKey(key: String, semis: Int): String {
     return (if (flats) FLAT_KEYS else SHARP_KEYS)[n] + if (minor) "m" else ""
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun SongScreen(state: AppState, entry: SongRef, queue: List<SongRef>, matches: List<SongRef>) {
     val song = remember(entry) { state.db.reference(entry.id)?.takeIf { entry.originalUrl == null && entry.providerId == null } ?: entry }
@@ -632,25 +635,47 @@ fun SongScreen(state: AppState, entry: SongRef, queue: List<SongRef>, matches: L
                     }
                     val variants = sources.getValue(original.source).sortedBy { it.ref.id }
                     if (sections.size > 1 || variants.size > 1) {
-                        Row(
-                            Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 16.dp, vertical = 4.dp),
+                        val labels = variants.map { transcriptionLabel(it) }
+                        fun pickSection(i: Int) {
+                            selected = i; picked = true
+                            prefs = prefs.copy(section = if (i == 0) "" else sections[i].label)
+                        }
+                        fun pickItem(item: Transcription) = if (item.ref.id == song.id) pickSection(0) else select(item)
+                        // Buttons for the main version, the simplified one, the solos and the riffs, each only
+                        // when the song has it; every other version (a tab, the bass, the acoustic one…) in "More".
+                        val mainItem = variants.firstOrNull { it.ref.id == song.id && isPlainTranscription(it) }
+                            ?: variants.firstOrNull(::isPlainTranscription)
+                            ?: variants.firstOrNull { it.ref.id == song.id } ?: variants.first()
+                        val simpIndex = sections.indexOfFirst { it.simplified }.takeIf { it > 0 }
+                        val solosIndex = sections.indexOfFirst { it.view == 2 }.takeIf { it > 0 }
+                        val riffsIndex = sections.indexOfFirst { it.view == 3 }.takeIf { it > 0 }
+                        // No solos read from the sheet: a transcription of the solo alone stands for them.
+                        val soloItem = if (solosIndex != null) null
+                            else variants.firstOrNull { it !== mainItem && it.info.scope == Recording.Scope.SOLO }
+                        val rest = variants.mapIndexedNotNull { index, item ->
+                            if (item === mainItem || item === soloItem) null
+                            else VersionChoice(distinguishLabel(labels, index), item.ref.id == song.id && selected == 0) { pickItem(item) }
+                        } + sections.indices.drop(1).filter { it != simpIndex && it != solosIndex && it != riffsIndex }.map { i ->
+                            VersionChoice(versionLabel(sections[i].label), selected == i) { pickSection(i) }
+                        }
+                        // Wraps on a narrow phone, so "More" is never scrolled out of sight.
+                        FlowRow(
+                            Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp),
                             horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            verticalArrangement = Arrangement.spacedBy(8.dp),
                         ) {
-                            val labels = variants.map { transcriptionLabel(it) }
-                            variants.forEachIndexed { index, item ->
-                                val current = item.ref.id == song.id
-                                Pill(distinguishLabel(labels, index), current && selected == 0) {
-                                    if (current) {
-                                        selected = 0; picked = true
-                                        prefs = prefs.copy(section = "")
-                                    } else select(item)
-                                }
+                            Pill(stringResource(R.string.version_main), mainItem.ref.id == song.id && selected == 0) { pickItem(mainItem) }
+                            simpIndex?.let { i -> Pill(versionLabel(sections[i].label), selected == i) { pickSection(i) } }
+                            when {
+                                solosIndex != null -> Pill(stringResource(R.string.version_solos), selected == solosIndex) { pickSection(solosIndex) }
+                                soloItem != null -> Pill(stringResource(R.string.version_solos), soloItem.ref.id == song.id && selected == 0) { pickItem(soloItem) }
                             }
-                            sections.drop(1).forEachIndexed { index, section ->
-                                Pill(versionLabel(section.label), selected == index + 1) {
-                                    selected = index + 1; picked = true
-                                    prefs = prefs.copy(section = section.label)
-                                }
+                            riffsIndex?.let { i -> Pill(stringResource(R.string.version_riffs), selected == i) { pickSection(i) } }
+                            // A single other version needs no list: a button of its own.
+                            when (rest.size) {
+                                0 -> {}
+                                1 -> rest[0].let { Pill(it.label, it.active, it.pick) }
+                                else -> VersionMenu(rest)
                             }
                         }
                     }
@@ -1097,6 +1122,42 @@ private fun SelectChip(options: List<Pair<String, String>>, value: String, displ
                 androidx.compose.material3.DropdownMenuItem(
                     text = { Text(label, color = t.text, fontWeight = if (id == value) FontWeight.SemiBold else FontWeight.Normal) },
                     onClick = { open = false; if (id != value) onSelect(id) },
+                )
+            }
+        }
+    }
+}
+
+/** A version offered in the reader's "More" list. */
+private class VersionChoice(val label: String, val active: Boolean, val pick: () -> Unit)
+
+/** The transcription a song is read in by default: whole, not a tab, a bass or an acoustic arrangement of it. */
+private fun isPlainTranscription(item: Transcription) =
+    item.ref.variantLabel.isBlank() && item.info.scope == Recording.Scope.FULL && !item.info.acousticArrangement
+
+/** "More ▾" with the other versions; it shows, marked like a picked button, the one chosen among them. */
+@Composable
+private fun VersionMenu(choices: List<VersionChoice>) {
+    val t = LocalReading.current
+    var open by remember { mutableStateOf(false) }
+    val active = choices.firstOrNull { it.active }
+    Box {
+        Row(
+            Modifier.clip(RoundedCornerShape(50)).background(if (active != null) t.text else t.surface).clickable { open = true }
+                .padding(start = 14.dp, end = 10.dp, top = 7.dp, bottom = 7.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Text(active?.label ?: stringResource(R.string.more), modifier = Modifier.widthIn(max = 190.dp),
+                color = if (active != null) t.bg else t.text, fontSize = 14.sp,
+                fontWeight = if (active != null) FontWeight.SemiBold else FontWeight.Normal,
+                maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text(" ▾", color = if (active != null) t.bg else t.muted, fontSize = 13.sp)
+        }
+        androidx.compose.material3.DropdownMenu(open, { open = false }, containerColor = t.surface) {
+            choices.forEach { choice ->
+                androidx.compose.material3.DropdownMenuItem(
+                    text = { Text(choice.label, color = t.text, fontWeight = if (choice.active) FontWeight.SemiBold else FontWeight.Normal) },
+                    onClick = { open = false; if (!choice.active) choice.pick() },
                 )
             }
         }
