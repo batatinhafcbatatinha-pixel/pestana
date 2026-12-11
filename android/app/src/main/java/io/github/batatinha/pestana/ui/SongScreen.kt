@@ -640,10 +640,16 @@ fun SongScreen(state: AppState, entry: SongRef, queue: List<SongRef>, matches: L
                             selected = i; picked = true
                             prefs = prefs.copy(section = if (i == 0) "" else sections[i].label)
                         }
-                        // Buttons for the song's sheets on this site (the lead sheet, the tabs…), the simplified
-                        // version, the solos and the riffs; every other version (acoustic, version 2…) under "More".
+                        // Buttons for the first sheet of each kind on this site (the chords, the tab, the lead sheet…),
+                        // the simplified version, the solos and the riffs. Every other version is under "More":
+                        // the site's other sheets of a kind (Ultimate Guitar's "Tab #2", "Tab #3"…), acoustic, version 2…
+                        val kinds = mutableSetOf<String>()
+                        val sheetButtons = variants.indices.filter { i -> !Regex("#\\d").containsMatchIn(labels[i]) && kinds.add(labels[i]) }
                         val buttons = sections.indices.drop(1).filter { sections[it].simplified || sections[it].view == 2 || sections[it].view == 3 }
-                        val rest = sections.indices.drop(1).filter { it !in buttons }.map { i ->
+                        fun pickItem(item: Transcription) = if (item.ref.id == song.id) pickSection(0) else select(item)
+                        val rest = variants.indices.filter { it !in sheetButtons }.map { i ->
+                            VersionChoice(distinguishLabel(labels, i), variants[i].ref.id == song.id && selected == 0) { pickItem(variants[i]) }
+                        } + sections.indices.drop(1).filter { it !in buttons }.map { i ->
                             VersionChoice(versionLabel(sections[i].label), selected == i) { pickSection(i) }
                         }
                         // Wraps on a narrow phone, so "More" is never scrolled out of sight.
@@ -652,11 +658,8 @@ fun SongScreen(state: AppState, entry: SongRef, queue: List<SongRef>, matches: L
                             horizontalArrangement = Arrangement.spacedBy(8.dp),
                             verticalArrangement = Arrangement.spacedBy(8.dp),
                         ) {
-                            variants.forEachIndexed { index, item ->
-                                val current = item.ref.id == song.id
-                                Pill(distinguishLabel(labels, index), current && selected == 0) {
-                                    if (current) pickSection(0) else select(item)
-                                }
+                            sheetButtons.forEach { i ->
+                                Pill(labels[i], variants[i].ref.id == song.id && selected == 0) { pickItem(variants[i]) }
                             }
                             buttons.forEach { i -> Pill(versionLabel(sections[i].label), selected == i) { pickSection(i) } }
                             // A single other version needs no list: a button of its own.
