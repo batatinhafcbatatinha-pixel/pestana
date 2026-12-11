@@ -414,7 +414,6 @@
     <string name="sort_modified">Alteradas recentemente</string>
     <string name="sort_count">Mais músicas</string>
     <string name="sort_added">Adicionadas recentemente</string>
-    <string name="recording_selector">Gravação</string>
     <string name="source_selector">Fonte</string>
     <string name="transcription_selector">Transcrição</string>
     <string name="recording_unknown">Gravação não informada</string>

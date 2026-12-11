@@ -593,9 +593,11 @@ fun SongScreen(state: AppState, entry: SongRef, queue: List<SongRef>, matches: L
                             fav = state.toggleFavSong(original.ref)
                         }
                     }
+                    // Where the sheet comes from, the instrument and the recording, side by side.
                     Row(
-                        Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp),
+                        Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 16.dp, vertical = 4.dp),
                         horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalAlignment = Alignment.CenterVertically,
                     ) {
                         if (!song.isLocal) {
                             SelectChip(sources.keys.map { it.name to it.label.ifBlank { Uri.parse(song.url).host.orEmpty() } }, original.source.name) { key ->
@@ -616,14 +618,12 @@ fun SongScreen(state: AppState, entry: SongRef, queue: List<SongRef>, matches: L
                         }.map { (id, name) -> id to stringResource(name) }
                         // Bass picked and its page on its way: shown as picked meanwhile.
                         SelectChip(instruments, if (wantBass && !bassMissing) "bass" else instrument) { settings.putInstrument(it) }
-                    }
-                    if (!song.isLocal && recordings.size > 1) {
-                        val labels = recordings.map { group ->
-                            val item = group.first()
-                            if (item.info.kind == Recording.Kind.UNKNOWN) stringResource(R.string.version_main)
-                            else recordingLabel(item)
-                        }
-                        SelectorRow(stringResource(R.string.recording_selector)) {
+                        if (!song.isLocal && recordings.size > 1) {
+                            val labels = recordings.map { group ->
+                                val item = group.first()
+                                if (item.info.kind == Recording.Kind.UNKNOWN) stringResource(R.string.version_main)
+                                else recordingLabel(item)
+                            }
                             SelectChip(recordings.mapIndexed { i, group ->
                                 group.first().ref.id to distinguishLabel(labels, i)
                             }, song.id) { id ->
@@ -640,22 +640,10 @@ fun SongScreen(state: AppState, entry: SongRef, queue: List<SongRef>, matches: L
                             selected = i; picked = true
                             prefs = prefs.copy(section = if (i == 0) "" else sections[i].label)
                         }
-                        fun pickItem(item: Transcription) = if (item.ref.id == song.id) pickSection(0) else select(item)
-                        // Buttons for the main version, the simplified one, the solos and the riffs, each only
-                        // when the song has it; every other version (a tab, the bass, the acoustic one…) in "More".
-                        val mainItem = variants.firstOrNull { it.ref.id == song.id && isPlainTranscription(it) }
-                            ?: variants.firstOrNull(::isPlainTranscription)
-                            ?: variants.firstOrNull { it.ref.id == song.id } ?: variants.first()
-                        val simpIndex = sections.indexOfFirst { it.simplified }.takeIf { it > 0 }
-                        val solosIndex = sections.indexOfFirst { it.view == 2 }.takeIf { it > 0 }
-                        val riffsIndex = sections.indexOfFirst { it.view == 3 }.takeIf { it > 0 }
-                        // No solos read from the sheet: a transcription of the solo alone stands for them.
-                        val soloItem = if (solosIndex != null) null
-                            else variants.firstOrNull { it !== mainItem && it.info.scope == Recording.Scope.SOLO }
-                        val rest = variants.mapIndexedNotNull { index, item ->
-                            if (item === mainItem || item === soloItem) null
-                            else VersionChoice(distinguishLabel(labels, index), item.ref.id == song.id && selected == 0) { pickItem(item) }
-                        } + sections.indices.drop(1).filter { it != simpIndex && it != solosIndex && it != riffsIndex }.map { i ->
+                        // Buttons for the song's sheets on this site (the lead sheet, the tabs…), the simplified
+                        // version, the solos and the riffs; every other version (acoustic, version 2…) under "More".
+                        val buttons = sections.indices.drop(1).filter { sections[it].simplified || sections[it].view == 2 || sections[it].view == 3 }
+                        val rest = sections.indices.drop(1).filter { it !in buttons }.map { i ->
                             VersionChoice(versionLabel(sections[i].label), selected == i) { pickSection(i) }
                         }
                         // Wraps on a narrow phone, so "More" is never scrolled out of sight.
@@ -664,13 +652,13 @@ fun SongScreen(state: AppState, entry: SongRef, queue: List<SongRef>, matches: L
                             horizontalArrangement = Arrangement.spacedBy(8.dp),
                             verticalArrangement = Arrangement.spacedBy(8.dp),
                         ) {
-                            Pill(stringResource(R.string.version_main), mainItem.ref.id == song.id && selected == 0) { pickItem(mainItem) }
-                            simpIndex?.let { i -> Pill(versionLabel(sections[i].label), selected == i) { pickSection(i) } }
-                            when {
-                                solosIndex != null -> Pill(stringResource(R.string.version_solos), selected == solosIndex) { pickSection(solosIndex) }
-                                soloItem != null -> Pill(stringResource(R.string.version_solos), soloItem.ref.id == song.id && selected == 0) { pickItem(soloItem) }
+                            variants.forEachIndexed { index, item ->
+                                val current = item.ref.id == song.id
+                                Pill(distinguishLabel(labels, index), current && selected == 0) {
+                                    if (current) pickSection(0) else select(item)
+                                }
                             }
-                            riffsIndex?.let { i -> Pill(stringResource(R.string.version_riffs), selected == i) { pickSection(i) } }
+                            buttons.forEach { i -> Pill(versionLabel(sections[i].label), selected == i) { pickSection(i) } }
                             // A single other version needs no list: a button of its own.
                             when (rest.size) {
                                 0 -> {}
@@ -1131,10 +1119,6 @@ private fun SelectChip(options: List<Pair<String, String>>, value: String, displ
 /** A version offered in the reader's "More" list. */
 private class VersionChoice(val label: String, val active: Boolean, val pick: () -> Unit)
 
-/** The transcription a song is read in by default: whole, not a tab, a bass or an acoustic arrangement of it. */
-private fun isPlainTranscription(item: Transcription) =
-    item.ref.variantLabel.isBlank() && item.info.scope == Recording.Scope.FULL && !item.info.acousticArrangement
-
 /** "More ▾" with the other versions; it shows, marked like a picked button, the one chosen among them. */
 @Composable
 private fun VersionMenu(choices: List<VersionChoice>) {
@@ -1161,19 +1145,6 @@ private fun VersionMenu(choices: List<VersionChoice>) {
                 )
             }
         }
-    }
-}
-
-@Composable
-private fun SelectorRow(label: String, content: @Composable () -> Unit) {
-    val t = LocalReading.current
-    Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 2.dp), verticalAlignment = Alignment.CenterVertically) {
-        Text(label, color = t.muted, fontSize = 12.sp, modifier = Modifier.widthIn(min = 90.dp).padding(end = 8.dp))
-        Row(
-            Modifier.horizontalScroll(rememberScrollState()),
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) { content() }
     }
 }
 

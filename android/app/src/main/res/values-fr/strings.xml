@@ -414,7 +414,6 @@
     <string name="sort_modified">Modifiées récemment</string>
     <string name="sort_count">Le plus de titres</string>
     <string name="sort_added">Ajoutés récemment</string>
-    <string name="recording_selector">Enregistrement</string>
     <string name="source_selector">Source</string>
     <string name="transcription_selector">Transcription</string>
     <string name="recording_unknown">Enregistrement non précisé</string>

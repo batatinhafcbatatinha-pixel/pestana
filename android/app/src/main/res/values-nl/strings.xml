@@ -398,7 +398,6 @@
     <string name="sort_modified">Laatst gewijzigd</string>
     <string name="sort_count">Meeste nummers</string>
     <string name="sort_added">Recent toegevoegd</string>
-    <string name="recording_selector">Opname</string>
     <string name="source_selector">Bron</string>
     <string name="transcription_selector">Transcriptie</string>
     <string name="recording_unknown">Opname niet vermeld</string>

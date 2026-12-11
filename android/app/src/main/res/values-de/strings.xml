@@ -398,7 +398,6 @@
     <string name="sort_modified">Zuletzt geändert</string>
     <string name="sort_count">Meiste Songs</string>
     <string name="sort_added">Zuletzt hinzugefügt</string>
-    <string name="recording_selector">Aufnahme</string>
     <string name="source_selector">Quelle</string>
     <string name="transcription_selector">Transkription</string>
     <string name="recording_unknown">Aufnahme ohne Angabe</string>
