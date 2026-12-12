@@ -55,6 +55,8 @@ import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.input.key.KeyEventType
@@ -995,9 +997,14 @@ private fun Controls(
                         Pill("♯", s.accidentals == 1) { s.putAccidentals(1) }
                         Pill("♭", s.accidentals == 2) { s.putAccidentals(2) }
                     }
-                    if (prefs.transpose != 0 || prefs.capo > 0 || playTuning != songTuning) {
-                        Spacer(Modifier.height(6.dp))
-                        Pill(stringResource(R.string.back_to_original), false) { onPrefs(prefs.copy(transpose = 0, capo = 0, tuning = 0)) }
+                    // Always laid out: the panel grows upwards, so a row appearing after the
+                    // first tap would move the steppers under the finger (the next tap on Key + hit Capo +).
+                    val changed = prefs.transpose != 0 || prefs.capo > 0 || playTuning != songTuning
+                    Spacer(Modifier.height(6.dp))
+                    Box(if (changed) Modifier else Modifier.alpha(0f).clearAndSetSemantics {}) {
+                        Pill(stringResource(R.string.back_to_original), false) {
+                            if (changed) onPrefs(prefs.copy(transpose = 0, capo = 0, tuning = 0))
+                        }
                     }
                 }
                 Panel.TEXT -> Column(Modifier.padding(horizontal = 20.dp, vertical = 12.dp)) {
@@ -1066,7 +1073,8 @@ fun Stepper(label: String, value: String, onMinus: () -> Unit, onPlus: () -> Uni
     Row(Modifier.fillMaxWidth().height(48.dp), verticalAlignment = Alignment.CenterVertically) {
         Text(label, color = t.text, modifier = Modifier.weight(1f))
         IconButton(onClick = onMinus) { Icon(Ic.Minus, stringResource(R.string.decrease), tint = t.text) }
-        Text(value, color = t.chord, fontWeight = FontWeight.Bold, fontSize = 17.sp, modifier = Modifier.width(56.dp), textAlign = androidx.compose.ui.text.style.TextAlign.Center)
+        // At least as wide as a short value, wider for "440 Hz" rather than wrapping it onto two lines.
+        Text(value, color = t.chord, fontWeight = FontWeight.Bold, fontSize = 17.sp, maxLines = 1, softWrap = false, modifier = Modifier.widthIn(min = 56.dp), textAlign = androidx.compose.ui.text.style.TextAlign.Center)
         IconButton(onClick = onPlus) { Icon(Ic.Plus, stringResource(R.string.increase), tint = t.text) }
     }
 }
@@ -1078,7 +1086,7 @@ fun ToggleRow(label: String, value: Boolean, sub: String? = null, onChange: (Boo
         Modifier.fillMaxWidth().clickable { onChange(!value) }.padding(vertical = 6.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Column(Modifier.weight(1f)) {
+        Column(Modifier.weight(1f).padding(end = 12.dp)) {
             Text(label, color = t.text, fontSize = 15.sp)
             if (sub != null) Text(sub, color = t.muted, fontSize = 12.sp)
         }

@@ -66,8 +66,11 @@ fun ImportPlaylistScreen(state: AppState, initialLink: String) {
     var name by rememberSaveable { mutableStateOf("") }
     var offline by rememberSaveable { mutableStateOf(true) }
     val picked = remember { mutableStateListOf<String>() }
+    val focus = androidx.compose.ui.platform.LocalFocusManager.current
 
     fun read() {
+        // The keyboard would cover the songs and playlists the link turns into.
+        focus.clearFocus()
         val l = link.trim()
         if (!l.startsWith("http")) { status = ctx.getString(R.string.paste_playlist_link); return }
         busy = true; status = ctx.getString(R.string.reading_page); page = null
@@ -115,7 +118,15 @@ fun ImportPlaylistScreen(state: AppState, initialLink: String) {
                         color = t.muted, fontSize = 14.sp, modifier = Modifier.padding(vertical = 8.dp),
                     )
                     Row(verticalAlignment = Alignment.CenterVertically) {
-                        OutlinedTextField(link, { link = it }, Modifier.weight(1f), singleLine = true, placeholder = { Text("cifraclub.com.br/… · open.spotify.com/…") })
+                        OutlinedTextField(
+                            link, { link = it }, Modifier.weight(1f), singleLine = true,
+                            placeholder = { Text("cifraclub.com.br/… · open.spotify.com/…") },
+                            keyboardOptions = androidx.compose.foundation.text.KeyboardOptions(
+                                keyboardType = androidx.compose.ui.text.input.KeyboardType.Uri,
+                                imeAction = androidx.compose.ui.text.input.ImeAction.Go,
+                            ),
+                            keyboardActions = androidx.compose.foundation.text.KeyboardActions(onGo = { if (!busy) read() }),
+                        )
                         Spacer(Modifier.size(8.dp))
                         Button(onClick = ::read, enabled = !busy, colors = ButtonDefaults.buttonColors(containerColor = t.chord, contentColor = t.bg)) { Text(stringResource(R.string.read)) }
                     }
