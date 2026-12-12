@@ -434,4 +434,11 @@
     <string name="searching_recordings">Buscando gravações…</string>
     <string name="no_more_recordings">Nenhuma outra gravação encontrada</string>
     <string name="search_more_results">Mais resultados</string>
+    <string name="site_check_title">Verificação do %1$s</string>
+    <string name="site_check_subtitle">Fica salva no Pestana para as próximas vezes</string>
+    <string name="site_check_text">O %1$s está pedindo para confirmar que você é uma pessoa (captcha) antes de responder de novo. Abrir a verificação aqui no Pestana? Depois disso o app volta a usar o %1$s normalmente.</string>
+    <string name="site_check_open">Abrir</string>
+    <string name="not_now">Agora não</string>
+    <string name="site_check_done">Verificado: o %1$s voltou a responder</string>
+    <string name="error_site_check">O %1$s pede para confirmar que você é uma pessoa. Abra a verificação para continuar.</string>
 </resources>

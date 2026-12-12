@@ -48,7 +48,8 @@ internal class CatalogSearch(
     private val request: suspend (SheetSource, String, Int) -> ProviderPage,
 ) {
     constructor(ctx: Context) : this({ source, query, page ->
-        when (source) {
+        // A search the person asked for, refused by a site's captcha: its check is offered.
+        try { when (source) {
             SheetSource.CIFRA_CLUB -> {
                 val size = 50 * page
                 val results = Source.search(ctx, query, size)
@@ -66,6 +67,9 @@ internal class CatalogSearch(
                 ProviderPage(SearchResults(songs = results), results.size >= size)
             }
             else -> error("Not a search provider")
+        } } catch (e: Exception) {
+            Source.offerChallenge(source)
+            throw e
         }
     })
 

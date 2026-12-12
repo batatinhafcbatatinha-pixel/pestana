@@ -96,6 +96,7 @@ fun AppRoot(state: AppState) {
             if (showNav) BottomNav(state)
         }
         Toast(state)
+        SiteCheck(state)
     }
 }
 

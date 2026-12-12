@@ -9,6 +9,8 @@ import android.webkit.WebResourceResponse
 import android.webkit.WebSettings
 import android.webkit.WebView
 import android.webkit.WebViewClient
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.setValue
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.withContext
@@ -64,15 +66,77 @@ object Source {
      * more than [perWindow] pages in [WINDOW]. Any request waits [minGap] after
      * the one before it on the same site, which a person never notices.
      */
-    enum class Site(val bulkGap: Long, val perWindow: Int, val minGap: Long) {
-        CC(30_000, 20, 1_000),
-        UG(8_000, 40, 500),
-        SPOTIFY(3_000, 30, 500),
+    enum class Site(val bulkGap: Long, val perWindow: Int, val minGap: Long, val label: String) {
+        CC(30_000, 20, 1_000, "Cifra Club"),
+        UG(8_000, 40, 500, "Ultimate Guitar"),
+        SPOTIFY(3_000, 30, 500, "Spotify"),
         /** Songsterr's API, its CDN and its ChordPro files. */
-        SONGSTERR(5_000, 40, 300),
+        SONGSTERR(5_000, 40, 300, "Songsterr"),
         /** Cifra Club's search (another host, which has never refused). */
-        SEARCH(0, Int.MAX_VALUE, 150),
+        SEARCH(0, Int.MAX_VALUE, 150, "Cifra Club"),
     }
+
+    /**
+     * A site asking the person to show they are human (a captcha) before it
+     * answers again: Songsterr's "Quick check" for networks it flags, a
+     * Cloudflare or reCAPTCHA page. No app can pass one, the person can: the
+     * page opens in the app (see ui/SiteCheck.kt), and the cookie the site
+     * gives back is kept in the WebView's cookie store, which every request
+     * here sends. `url` is the page of the check.
+     */
+    class Challenge(val site: Site, val url: String)
+    private val challenged = java.util.concurrent.ConcurrentHashMap<Site, String>()
+    /** The check offered to the person right now, over every screen. */
+    var challenge by androidx.compose.runtime.mutableStateOf<Challenge?>(null)
+        private set
+    /** Counts the checks passed: what failed for want of one is asked again. */
+    var verified by androidx.compose.runtime.mutableIntStateOf(0)
+        private set
+    fun challenged(site: Site) = challenged.containsKey(site)
+    fun challengedUrl(url: String) = siteOf(url)?.let(::challenged) == true
+
+    /** A search or sheet the person asked for failed: the site's check, if it asks one, is offered. */
+    fun offerChallenge(source: SheetSource): Boolean {
+        val sites = when (source) {
+            SheetSource.SONGSTERR -> listOf(Site.SONGSTERR)
+            SheetSource.ULTIMATE_GUITAR -> listOf(Site.UG)
+            SheetSource.CIFRA_CLUB -> listOf(Site.SEARCH, Site.CC)
+            else -> emptyList()
+        }
+        val site = sites.firstOrNull(::challenged) ?: return false
+        challenge = Challenge(site, challenged.getValue(site))
+        return true
+    }
+
+    /** Not now: the site stays unasked until something the person opens needs it again. */
+    fun dismissChallenge() { challenge = null }
+
+    /** The person passed the site's check. */
+    fun passed(site: Site) {
+        challenged.remove(site)
+        refusedUntil.remove(site)
+        blockPrefs?.edit()?.remove("refused.$site")?.apply()
+        runCatching { android.webkit.CookieManager.getInstance().flush() }
+        log("check passed: $site")
+        challenge = null
+        verified++
+    }
+
+
+    private fun noteChallenge(site: Site, url: String, body: String) {
+        val origin = URL(url).let { "${it.protocol}://${it.host}" }
+        // Songsterr answers its API with {"error":"challenge_required","challenge_url":"/__gate/..."};
+        // a page that is the check itself is opened as it is.
+        val page = runCatching { JSONObject(body).optString("challenge_url") }.getOrNull()
+            ?.takeIf { it.startsWith("/") }?.let { origin + it } ?: if (body.trimStart().startsWith("{")) "$origin/" else url
+        challenged[site] = page
+        log("check asked by $site: $page")
+        if (foreground.get() > 0) challenge = Challenge(site, page)
+    }
+
+    /** The message for a request that failed: the site's check, when that is why. */
+    internal fun failure(ctx: Context, url: String, otherwise: String): String =
+        siteOf(url)?.takeIf(::challenged)?.let { ctx.getString(R.string.error_site_check, it.label) } ?: otherwise
     private const val WINDOW = 10 * 60_000L
     /** After a refusal, for this long, the site is asked at half the pace. */
     private const val CAUTION = 24 * 60 * 60_000L
@@ -277,6 +341,10 @@ object Source {
         // Not asked again what it refused: no request at all.
         if ((ccPlainRefused || ccBlocked) && isCc(url)) return 403 to ""
         val site = siteOf(url)
+        if (site != null && challenged(site)) {
+            if (foreground.get() > 0) challenge = Challenge(site, challenged.getValue(site))
+            return 429 to ""
+        }
         if (site != null && refused(site)) return 429 to ""
         if (site != null) {
             val times = asked.getValue(site)
@@ -296,7 +364,12 @@ object Source {
             c.connectTimeout = timeout
             c.readTimeout = timeout
             c.instanceFollowRedirects = true
-            c.setRequestProperty("User-Agent", agent ?: userAgent(ctx))
+            // The cookies the sites gave, here or in the WebView (a check passed among them).
+            val cookies = runCatching { android.webkit.CookieManager.getInstance().getCookie(url) }.getOrNull()
+            if (!cookies.isNullOrBlank()) c.setRequestProperty("Cookie", cookies)
+            // Cloudflare's pass holds for the browser that earned it only: the WebView's.
+            val pass = cookies?.contains("cf_clearance") == true
+            c.setRequestProperty("User-Agent", if (pass) userAgent(ctx) else agent ?: userAgent(ctx))
             c.setRequestProperty("Accept-Language", "pt-BR,pt;q=0.9,en;q=0.6")
             c.setRequestProperty("Accept-Encoding", "gzip")
             val t0 = android.os.SystemClock.elapsedRealtime()
@@ -306,11 +379,19 @@ object Source {
                 ccPlainRefused = true
                 blockPrefs?.edit()?.putLong("ccPlainRefusedAt", System.currentTimeMillis())?.apply()
             }
-            // Too many requests (or, there, refused outright): the site is left alone for a while.
-            if (site != null && site != Site.CC && (code == 429 || (code == 403 && site != Site.SEARCH))) noteRefused(site)
-            val stream = (if (code >= 400) c.errorStream else c.inputStream) ?: return code to ""
-            val input = if (c.contentEncoding == "gzip") GZIPInputStream(stream) else stream
-            return code to input.bufferedReader(Charsets.UTF_8).use { it.readText() }
+            // A renewed pass, a session: kept with the WebView's cookies.
+            c.headerFields["Set-Cookie"]?.forEach { runCatching { android.webkit.CookieManager.getInstance().setCookie(url, it) } }
+            val stream = (if (code >= 400) c.errorStream else c.inputStream)
+            val body = stream?.let { s ->
+                (if (c.contentEncoding == "gzip") GZIPInputStream(s) else s).bufferedReader(Charsets.UTF_8).use { it.readText() }
+            }.orEmpty()
+            when {
+                // A captcha: the person can pass it, so the site is not left alone for a set time.
+                site != null && SiteChallenge.isChallenge(code, body) -> noteChallenge(site, url, body)
+                // Too many requests (or, there, refused outright): the site is left alone for a while.
+                site != null && site != Site.CC && (code == 429 || (code == 403 && site != Site.SEARCH)) -> noteRefused(site)
+            }
+            return code to body
         } finally {
             c.disconnect()
         }
@@ -324,7 +405,7 @@ object Source {
         val url = SEARCH + URLEncoder.encode(query.trim(), "UTF-8") + "&limit=$limit"
         return ccSearches.get(url) {
             val (code, body) = searchRequest(ctx, url)
-            if (code != 200) error(ctx.getString(R.string.error_search_unavailable, code))
+            if (code != 200) error(failure(ctx, url, ctx.getString(R.string.error_search_unavailable, code)))
             parseSearch(body)
         }
     }
@@ -943,7 +1024,7 @@ object Source {
             if (page > 1) "&page=$page" else ""
         return ugSearches.get(url) {
             val (code, body) = searchRequest(ctx, url, DESKTOP_UA)
-            if (code != 200) error(ctx.getString(R.string.error_ug_search_unavailable, code))
+            if (code != 200) error(failure(ctx, url, ctx.getString(R.string.error_ug_search_unavailable, code)))
             val rs = JSONObject(Native.ugSearch(body)).getJSONArray("results")
             (0 until rs.length()).map { i ->
                 rs.getJSONObject(i).let {

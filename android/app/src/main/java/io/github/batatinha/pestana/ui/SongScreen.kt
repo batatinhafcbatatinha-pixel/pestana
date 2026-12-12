@@ -222,6 +222,9 @@ fun SongScreen(state: AppState, entry: SongRef, queue: List<SongRef>, matches: L
         }
         load(false)
     }
+    // A site's check passed (ui/SiteCheck.kt): the sheet it kept from opening is asked again.
+    val verified = Source.verified
+    LaunchedEffect(verified) { if (verified > 0 && error != null && main == null) load(true) }
 
     LaunchedEffect(song.id, original.song) {
         val anchor = original
@@ -620,7 +623,8 @@ fun SongScreen(state: AppState, entry: SongRef, queue: List<SongRef>, matches: L
                                         val next = options.firstOrNull { original.confirmedMatch(it) }
                                             ?: options.firstOrNull { it.info.kind == Recording.Kind.UNKNOWN && it.info.scope == Recording.Scope.FULL }
                                             ?: options.firstOrNull()
-                                        if (next == null) state.toast = when {
+                                        if (next == null && Source.challenged(Source.Site.SONGSTERR) && target == SheetSource.SONGSTERR) Unit
+                                        else if (next == null) state.toast = when {
                                             target == SheetSource.SONGSTERR && Source.refused(Source.Site.SONGSTERR) ->
                                                 ctx.getString(R.string.error_search_unavailable, 429)
                                             pages.isEmpty() -> ctx.getString(R.string.error_search_offline)

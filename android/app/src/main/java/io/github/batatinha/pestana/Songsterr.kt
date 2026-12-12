@@ -64,7 +64,7 @@ object Songsterr {
 
     private suspend fun text(ctx: Context, url: String): String = withContext(Dispatchers.IO) {
         val (code, body) = withTimeout(20_000) { runInterruptible { Source.get(ctx, url, timeout = 15_000) } }
-        if (code != 200 || body.isBlank()) error(ctx.getString(R.string.error_open_sheet))
+        if (code != 200 || body.isBlank()) error(Source.failure(ctx, url, ctx.getString(R.string.error_open_sheet)))
         body
     }
 
@@ -187,7 +187,7 @@ object Songsterr {
         val url = "$SITE/api/songs?size=$limit&pattern=" + URLEncoder.encode(query.trim(), "UTF-8")
         return searches.get(url) {
             val (status, body) = Source.searchRequest(ctx, url)
-            if (status != 200) error(ctx.getString(R.string.error_search_unavailable, status))
+            if (status != 200) error(Source.failure(ctx, url, ctx.getString(R.string.error_search_unavailable, status)))
             parseSearch(body)
         }
     }

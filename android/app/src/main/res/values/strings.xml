@@ -429,4 +429,11 @@
     <string name="searching_recordings">Looking for recordings…</string>
     <string name="no_more_recordings">No more recordings found</string>
     <string name="search_more_results">More results</string>
+    <string name="site_check_title">%1$s check</string>
+    <string name="site_check_subtitle">Saved in Pestana for the next times</string>
+    <string name="site_check_text">%1$s is asking to confirm you are a person (a captcha) before it answers again. Open its check here in Pestana? Once passed, the app uses %1$s normally.</string>
+    <string name="site_check_open">Open</string>
+    <string name="not_now">Not now</string>
+    <string name="site_check_done">Verified: %1$s answers again</string>
+    <string name="error_site_check">%1$s asks to confirm you are a person. Open the check to continue.</string>
 </resources>
