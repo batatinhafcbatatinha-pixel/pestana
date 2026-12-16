@@ -161,7 +161,7 @@ fn rejoin_next_part(lines: &mut Vec<String>, start: usize, end: usize) -> bool {
     let continues = |k: usize, line: &str| {
         let c = chars(line);
         let p = prefixes[k];
-        c.len() >= p && c[..p] == rows[k][..p] && c[p..].iter().all(|ch| TAB_CHARS.contains(*ch))
+        c.len() >= p && c[..p] == rows[k][..p] && c[p..].iter().all(|ch| is_tab_char(*ch))
     };
     let mut first = sep + 1;
     while first < lines.len() && !continues(0, &lines[first]) {
@@ -254,38 +254,51 @@ fn clean_lines(text: &str) -> Vec<String> {
         .collect()
 }
 
-const TAB_CHARS: &str = "-0123456789|hpbr/\\~x()<>^.svtPHBRX*= :";
+/// Characters a tablature row is drawn with: "-0123456789|hpbr/\\~x()<>^.svtPHBRX*= :".
+fn is_tab_char(c: char) -> bool {
+    matches!(
+        c,
+        '-' | '0'..='9' | '|' | 'h' | 'p' | 'b' | 'r' | '/' | '\\' | '~' | 'x' | '(' | ')' | '<' | '>' | '^' | '.' | 's'
+            | 'v' | 't' | 'P' | 'H' | 'B' | 'R' | 'X' | '*' | '=' | ' ' | ':'
+    )
+}
 
+/// Called several times for every line of a sheet, so it reads the line in
+/// place instead of copying it into a `Vec<char>`.
 pub fn is_tab_line(line: &str) -> bool {
     let t = line.trim();
     if t.len() < 6 {
         return false;
     }
-    let cs = chars(t);
     // "e|--3--" / "E ---" / "D#|--"
-    let mut body_start = 0;
-    if matches!(cs[0], 'E' | 'A' | 'D' | 'G' | 'B' | 'e' | 'a' | 'd' | 'g' | 'b' | 'C' | 'F' | 'c' | 'f') {
-        let mut i = 1;
-        if i < cs.len() && (cs[i] == '#' || cs[i] == 'b') && cs.get(i + 1).is_some_and(|c| *c == '|' || *c == ':' || *c == '-') {
-            i += 1;
+    let mut body = t;
+    let mut named = false;
+    let mut cs = t.chars();
+    if matches!(cs.next(), Some('E' | 'A' | 'D' | 'G' | 'B' | 'e' | 'a' | 'd' | 'g' | 'b' | 'C' | 'F' | 'c' | 'f')) {
+        let mut rest = &t[1..];
+        let mut ahead = rest.chars();
+        if matches!(ahead.next(), Some('#' | 'b')) && matches!(ahead.next(), Some('|' | ':' | '-')) {
+            rest = &rest[1..];
         }
-        while i < cs.len() && cs[i] == ' ' {
-            i += 1;
-        }
-        if i < cs.len() && (cs[i] == '|' || cs[i] == ':' || cs[i] == '-') {
-            body_start = i;
+        let rest = rest.trim_start_matches(' ');
+        if matches!(rest.chars().next(), Some('|' | ':' | '-')) {
+            body = rest;
+            named = true;
         }
     }
-    let body = &cs[body_start..];
-    let dashes = body.iter().filter(|c| **c == '-').count();
+    let (mut len, mut dashes, mut tabby) = (0usize, 0usize, 0usize);
+    for c in body.chars() {
+        len += 1;
+        dashes += (c == '-') as usize;
+        tabby += is_tab_char(c) as usize;
+    }
     if dashes < 3 {
         return false;
     }
-    let tabby = body.iter().filter(|c| TAB_CHARS.contains(**c)).count();
-    if body_start > 0 {
-        tabby * 10 >= body.len() * 8
+    if named {
+        tabby * 10 >= len * 8
     } else {
-        dashes >= 6 && tabby * 10 >= body.len() * 9 && dashes * 2 >= body.len()
+        dashes >= 6 && tabby * 10 >= len * 9 && dashes * 2 >= len
     }
 }
 
@@ -540,10 +553,7 @@ fn classify(lines: &[String]) -> Vec<Item> {
                 !n.trim().is_empty() && !is_tab_line(n) && chord_segments(n, 0).is_none() && split_header(n).is_none()
             });
             if !(only_ambiguous && prev_text && !next_is_lyric) {
-                let next = lines.get(i + 1);
-                let lyric = next.filter(|n| {
-                    !n.trim().is_empty() && !is_tab_line(n) && chord_segments(n, 0).is_none() && split_header(n).is_none()
-                });
+                let lyric = if next_is_lyric { lines.get(i + 1) } else { None };
                 if let Some(l) = lyric {
                     items.push(Item::Chords(segs, Some(l.clone())));
                     i += 2;
@@ -938,20 +948,28 @@ fn is_played(cs: &[char], i: usize) -> bool {
 }
 
 fn body_spans(cs: &[char], prefix: usize) -> Vec<(u8, String)> {
-    let mut out: Vec<(u8, String)> = Vec::new();
-    for (i, c) in cs.iter().enumerate() {
-        let style = if i < prefix || matches!(c, '-' | '|' | ':' | ' ' | '=') || is_row_label(cs, i) {
+    let style = |i: usize, c: char| {
+        if i < prefix || matches!(c, '-' | '|' | ':' | ' ' | '=') || is_row_label(cs, i) {
             ST_TAB
         } else if c.is_ascii_digit() {
             ST_TAB_NOTE
         } else {
             // h p b r / \ ~ x ( ) ^ v t s . * : hammer-on, pull-off, bend, slide...
             ST_TAB_TECH
-        };
-        match out.last_mut() {
-            Some((st, text)) if *st == style => text.push(*c),
-            _ => out.push((style, c.to_string())),
         }
+    };
+    // Each run of one style becomes a string allocated once at its size, not
+    // grown a character at a time: tablature is most of a long tab's output.
+    let mut out: Vec<(u8, String)> = Vec::new();
+    let mut start = 0;
+    while start < cs.len() {
+        let st = style(start, cs[start]);
+        let mut end = start + 1;
+        while end < cs.len() && style(end, cs[end]) == st {
+            end += 1;
+        }
+        out.push((st, cs[start..end].iter().collect()));
+        start = end;
     }
     out
 }
