@@ -23,29 +23,29 @@ pub fn decode_entities(s: &str) -> String {
             continue;
         };
         let ent = &rest[1..end];
-        let rep: Option<String> = match ent {
-            "amp" => Some("&".into()),
-            "lt" => Some("<".into()),
-            "gt" => Some(">".into()),
-            "quot" => Some("\"".into()),
-            "apos" => Some("'".into()),
-            "nbsp" => Some(" ".into()),
-            "ndash" => Some("–".into()),
-            "mdash" => Some("—".into()),
-            "hellip" => Some("…".into()),
-            "ordf" => Some("ª".into()),
-            "ordm" => Some("º".into()),
-            "deg" => Some("°".into()),
-            "sharp" => Some("♯".into()),
-            _ if ent.starts_with("#x") || ent.starts_with("#X") => {
-                u32::from_str_radix(&ent[2..], 16).ok().and_then(char::from_u32).map(|c| c.to_string())
-            }
-            _ if ent.starts_with('#') => ent[1..].parse::<u32>().ok().and_then(char::from_u32).map(|c| c.to_string()),
+        // A char, not a String: Ultimate Guitar's data store holds tens of
+        // thousands of "&quot;", and an allocation each made decoding slow.
+        let rep: Option<char> = match ent {
+            "amp" => Some('&'),
+            "lt" => Some('<'),
+            "gt" => Some('>'),
+            "quot" => Some('"'),
+            "apos" => Some('\''),
+            "nbsp" => Some(' '),
+            "ndash" => Some('–'),
+            "mdash" => Some('—'),
+            "hellip" => Some('…'),
+            "ordf" => Some('ª'),
+            "ordm" => Some('º'),
+            "deg" => Some('°'),
+            "sharp" => Some('♯'),
+            _ if ent.starts_with("#x") || ent.starts_with("#X") => u32::from_str_radix(&ent[2..], 16).ok().and_then(char::from_u32),
+            _ if ent.starts_with('#') => ent[1..].parse::<u32>().ok().and_then(char::from_u32),
             _ => None,
         };
         match rep {
             Some(r) => {
-                out.push_str(&r);
+                out.push(r);
                 rest = &rest[end + 1..];
             }
             None => {
@@ -220,13 +220,13 @@ fn json_field<'a>(json: &'a str, from: usize, key: &str) -> Option<(usize, &'a s
 /// (`<div class="js-store" data-content="...">`) using [ch]Am[/ch] and
 /// [tab]...[/tab] markup. Returns the same JSON as `extract`.
 fn ultimate_guitar(html: &str) -> Option<String> {
-    let data = if let Some(i) = html.find("js-store") {
+    let (data, in_store) = if let Some(i) = html.find("js-store") {
         let rest = &html[i..];
         let start = rest.find("data-content=\"")? + "data-content=\"".len();
         let end = rest[start..].find('"')?;
-        decode_entities(&rest[start..start + end])
+        (decode_entities(&rest[start..start + end]), true)
     } else if html.contains("\"wiki_tab\"") {
-        html.to_string()
+        (html.to_string(), false)
     } else {
         return None;
     };
@@ -257,7 +257,9 @@ fn ultimate_guitar(html: &str) -> Option<String> {
     j.key("key").string(if Chord::parse(&key).is_some() { &key } else { "" });
     j.key("capo").int(capo);
     j.key("tuning").string(if tuning == "E A D G B E" { "" } else { &tuning });
-    j.key("version").string(ug_version_name(html));
+    // The store is already decoded: parsed from `data`, not decoded a second time.
+    let store = if in_store { crate::json::parse(&data) } else { None };
+    j.key("version").string(ug_version_name(store.as_ref()));
     j.key("text").string(text.trim_matches('\n'));
     j.key("versions").begin_array();
     j.end_array();
@@ -266,9 +268,8 @@ fn ultimate_guitar(html: &str) -> Option<String> {
 
 /// What an Ultimate Guitar page is next to the song's chords: "Tab" or
 /// "Baixo"; empty for a chord sheet.
-fn ug_version_name(html: &str) -> &'static str {
-    let store = ug_store(html);
-    let kind = store.as_ref().and_then(|s| s.get("store")?.get("page")?.get("data")?.get("tab")?.get("type"));
+fn ug_version_name(store: Option<&crate::json::Value>) -> &'static str {
+    let kind = store.and_then(|s| s.get("store")?.get("page")?.get("data")?.get("tab")?.get("type"));
     match kind.map(|k| k.str()) {
         Some("Tabs") => "Tab",
         Some("Bass Tabs") => "Baixo",
