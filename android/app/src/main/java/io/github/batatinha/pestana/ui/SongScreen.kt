@@ -174,6 +174,7 @@ fun SongScreen(state: AppState, entry: SongRef, queue: List<SongRef>, matches: L
     var auto by remember { mutableStateOf(false) }
     var chordPopup by remember { mutableStateOf<String?>(null) }
     var addToList by remember { mutableStateOf(false) }
+    var deleting by remember { mutableStateOf(false) }
     val scroll = rememberScrollState()
     @Suppress("DEPRECATION") val clipboard = androidx.compose.ui.platform.LocalClipboardManager.current
 
@@ -860,9 +861,7 @@ fun SongScreen(state: AppState, entry: SongRef, queue: List<SongRef>, matches: L
                     scope.launch { load(true); refreshing = false }
                 },
                 onOpenWeb = { runCatching { ctx.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(sec?.url ?: song.url))) } },
-                onDelete = {
-                    state.db.deleteSong(song.id); state.changed(); state.back()
-                },
+                onDelete = { deleting = true },
                 onDiagnostic = {
                     val s = source
                     if (s != null) {
@@ -911,6 +910,20 @@ fun SongScreen(state: AppState, entry: SongRef, queue: List<SongRef>, matches: L
     }
     if (addToList) {
         AddToPlaylistDialog(state, original.ref) { addToList = false }
+    }
+    // A sheet typed by hand cannot be downloaded again.
+    if (deleting) {
+        androidx.compose.material3.AlertDialog(
+            onDismissRequest = { deleting = false }, containerColor = t.surface,
+            title = { Text(stringResource(R.string.delete_named_q, main?.title?.ifBlank { null } ?: song.title)) },
+            confirmButton = {
+                androidx.compose.material3.TextButton(onClick = {
+                    deleting = false
+                    state.db.deleteSong(song.id); state.changed(); state.back()
+                }) { Text(stringResource(R.string.delete)) }
+            },
+            dismissButton = { androidx.compose.material3.TextButton(onClick = { deleting = false }) { Text(stringResource(R.string.cancel)) } },
+        )
     }
 }
 
