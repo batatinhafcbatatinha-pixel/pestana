@@ -146,3 +146,30 @@ internal fun readerGroups(items: List<Transcription>): List<List<Transcription>>
     items.distinctBy { it.ref.id }.groupBy {
         it.song to it.recording.takeUnless { recording -> recording.kind == Recording.Kind.UNKNOWN }
     }.values.toList()
+
+/** What Cifra Club's search box suggests, read when its search is down; plain Kotlin, tested on the JVM. */
+internal object Suggestions {
+    private const val PHOTOS = "https://akamai.sscdn.co/letras/250x250/fotos/"
+
+    fun parse(body: String): SearchResults {
+        val start = body.indexOf('{')
+        val end = body.lastIndexOf('}')
+        require(start >= 0 && end > start) { "Invalid Cifra Club suggestions" }
+        val docs = org.json.JSONObject(body.substring(start, end + 1)).getJSONObject("response").getJSONArray("docs")
+        val artists = ArrayList<ArtistRef>()
+        val songs = ArrayList<SongRef>()
+        for (i in 0 until docs.length()) {
+            val d = docs.getJSONObject(i)
+            val dns = d.optString("d")
+            if (dns.isEmpty()) continue
+            when (d.optString("t")) {
+                "1" -> artists += ArtistRef(dns, d.optString("a").ifBlank { d.optString("m") },
+                    d.optString("i").takeIf { it.isNotEmpty() }?.let { PHOTOS + it.replace("-tb.", ".") }.orEmpty())
+                "2" -> d.optString("u").takeIf { it.isNotEmpty() }?.let {
+                    songs += SongRef(id = "$dns/$it", title = d.optString("m"), artist = d.optString("a"), artistSlug = dns)
+                }
+            }
+        }
+        return SearchResults(artists.distinctBy { it.slug }, songs.distinctBy { it.id })
+    }
+}

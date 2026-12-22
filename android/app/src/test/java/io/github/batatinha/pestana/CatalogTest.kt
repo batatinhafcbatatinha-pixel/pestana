@@ -47,6 +47,17 @@ class CatalogTest {
         assertEquals(listOf(listOf(main), listOf(live, solo)), readerGroups(listOf(main, live, solo)))
     }
 
+    @Test fun cifraClubSuggestionsStandInForItsSearch() {
+        val body = """({"response":{"numFound":148,"docs":[
+            {"t":"1","m":"Legião Urbana","a":"Legião Urbana","i":"a/4/x-tb.jpg","d":"legiao-urbana"},
+            {"t":"2","m":"Tempo Perdido","a":"Legião Urbana","i":"","d":"legiao-urbana","u":"tempo-perdido"},
+            {"t":"2","m":"Sem endereço","a":"X","d":"x"}]}})"""
+        val found = Suggestions.parse(body)
+        assertEquals(listOf(ArtistRef("legiao-urbana", "Legião Urbana", "https://akamai.sscdn.co/letras/250x250/fotos/a/4/x.jpg")), found.artists)
+        assertEquals(listOf("legiao-urbana/tempo-perdido"), found.songs.map { it.id })
+        assertTrue(Suggestions.parse("""({"response":{"numFound":0,"docs":[]}})""").isEmpty)
+    }
+
     private fun cc(title: String, id: String = "one", artist: String = "Banda Exemplo") =
         SongRef("banda/$id", title, artist)
 

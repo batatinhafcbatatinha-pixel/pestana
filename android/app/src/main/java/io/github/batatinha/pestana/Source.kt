@@ -405,9 +405,25 @@ object Source {
         val url = SEARCH + URLEncoder.encode(query.trim(), "UTF-8") + "&limit=$limit"
         return ccSearches.get(url) {
             val (code, body) = searchRequest(ctx, url)
-            if (code != 200) error(failure(ctx, url, ctx.getString(R.string.error_search_unavailable, code)))
-            parseSearch(body)
+            if (code == 200) parseSearch(body)
+            // The search itself is broken there (its ranking model gone, for one): the site's suggestions still answer.
+            else (if (challenged(Site.SEARCH)) null else suggestions(ctx, query))
+                ?: error(failure(ctx, url, ctx.getString(R.string.error_search_unavailable, code)))
         }
+    }
+
+    // What the site's own search box suggests: fewer answers (about ten), and no albums, which Letras has at the same address.
+    private const val SUGGESTIONS = "https://solr.sscdn.co/cc/h2/?q="
+
+    private suspend fun suggestions(ctx: Context, query: String): SearchResults? {
+        val answer = searchOrNull { searchRequest(ctx, SUGGESTIONS + URLEncoder.encode(query.trim(), "UTF-8")) }
+        if (answer == null || answer.first != 200) return null
+        val found = runCatching { Suggestions.parse(answer.second) }.getOrNull() ?: return null
+        Images.remember(found.artists.filter { it.img.isNotEmpty() }.associate { it.slug to it.img })
+        val albums = letrasDocs(ctx, query).filter { it.optString("t") == "3" && it.optString("urlal").isNotBlank() }.map {
+            AlbumRef(it.optString("urlal"), it.optString("txt").trim(), it.optString("art"), it.optString("dns"), it.optString("lanc"), it.optString("imgm"))
+        }.distinctBy { it.key }
+        return found.copy(albums = albums)
     }
 
     internal suspend fun searchRequest(ctx: Context, url: String, agent: String? = null): Pair<Int, String> =
@@ -1024,7 +1040,8 @@ object Source {
             if (page > 1) "&page=$page" else ""
         return ugSearches.get(url) {
             val (code, body) = searchRequest(ctx, url, DESKTOP_UA)
-            if (code != 200) error(failure(ctx, url, ctx.getString(R.string.error_ug_search_unavailable, code)))
+            // With nothing found the site answers its page, empty, as a 404.
+            if (code != 200 && !(code == 404 && "js-store" in body)) error(failure(ctx, url, ctx.getString(R.string.error_ug_search_unavailable, code)))
             val rs = JSONObject(Native.ugSearch(body)).getJSONArray("results")
             (0 until rs.length()).map { i ->
                 rs.getJSONObject(i).let {
@@ -1096,8 +1113,9 @@ object Source {
         // A version's title reads "Song (Tab)": the search knows the song's own name.
         val title = sheet.title.replace(Regex("\\s*\\((Tab|Baixo)\\)$"), "")
         val found = searchOrNull { ugSearch(ctx, "${sheet.artist} $title") }
-        ugLooked += sheet.url
+        // A search that failed is asked again the next time the song opens.
         if (found == null) return emptyList()
+        ugLooked += sheet.url
         val own = ugKind(sheet.url)
         val names = mapOf("chords" to "Cifra", "tab" to "Tab", "bass" to "Baixo")
         return listOf("chords", "tab", "bass").filter { it != own && sheet.versions.none { v -> isUg(v.url) && ugKind(v.url) == it } }.mapNotNull { kind ->
