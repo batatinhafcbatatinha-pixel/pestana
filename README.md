@@ -36,7 +36,7 @@ O app de Mac e o de iPhone são gerados automaticamente pelo CI, mas **ainda nã
 Todo arquivo de release tem um atestado assinado de proveniência. Para conferir: `gh attestation verify <arquivo> -R batatinhafcbatatinha-pixel/pestana`. O [SECURITY.md](SECURITY.md) explica isso em detalhe.
 
 - **Rápido e pequeno:** no Android usa Kotlin + Jetpack Compose e, no Mac e no iPhone, SwiftUI. Os três usam o mesmo núcleo em Rust, por JNI e por ABI C. O APK tem cerca de 2,4 MB.
-- **Duas fontes:** Cifra Club e Ultimate Guitar. A busca junta os dois numa lista só (músicas, artistas e álbuns), e dentro da cifra um seletor troca de site; a escolha vale para as próximas cifras.
+- **Três fontes:** Cifra Club, Ultimate Guitar e, no Android, Songsterr. A busca junta os sites numa lista só (músicas, artistas e álbuns), e dentro da cifra um seletor troca de site; a escolha vale para as próximas cifras. O Songsterr entra na busca quando é o site escolhido.
 - **Instrumentos:** violão/guitarra, baixo, ukulele e cavaquinho, à escolha em Ajustes ou dentro da cifra (só aparecem os que a música tem). Os diagramas mudam para o instrumento, a versão para baixo da cifra abre primeiro e o afinador muda junto. Há também modo **canhoto**.
 - **8 idiomas:** português, inglês, espanhol, francês, alemão, italiano, holandês e polonês. O app abre no idioma do aparelho.
 - **Tudo local:** favoritos (músicas, artistas e álbuns), playlists, histórico e ajustes por música ficam num SQLite no aparelho. Não existe conta nem servidor. Em Ajustes dá para fazer backup num arquivo e restaurar (o mesmo arquivo serve no Android, no iPhone e no Mac).
@@ -44,6 +44,7 @@ Todo arquivo de release tem um atestado assinado de proveniência. Para conferir
 - **Fixar e reordenar:** playlists e músicas favoritas podem ser fixadas no topo e colocadas na ordem que você quiser.
 - **Offline:** toda cifra aberta fica salva. Dá para baixar uma playlist inteira de uma vez para usar sem internet.
 - **Ordenar e filtrar:** playlists, favoritas e álbuns podem ser ordenados (tocadas por último, lançamento, A–Z, artista, álbum) e filtrados por solo, riff, capotraste e afinação.
+- **Atualizações:** o app avisa quando sai um release novo. No Android ele baixa o APK, confere o SHA-256 e abre o instalador; no Mac e no iPhone, abre a página do release.
 - **Página do artista:** as 15 músicas mais tocadas e a discografia completa. A busca mostra até 10 artistas, e quem não tem foto na Cifra Club pega a do Letras.
 
 ## Sites suportados
@@ -53,9 +54,9 @@ Todo arquivo de release tem um atestado assinado de proveniência. Para conferir
 | **Cifra Club** | ✓ busca e link | ✓ playlist pública | ✓ `cifraclub.com.br/@…` |
 | **Ultimate Guitar** | ✓ busca e link | ✓ playlist compartilhada por link | — (o site não tem mais perfis públicos) |
 | **Spotify** | — (não tem cifras) | ✓ playlist e álbum | ✓ `open.spotify.com/user/…` |
-| **Songsterr** | ✓ acordes, tab, lead sheet, solos e baixo, no seletor de site da música (Android) | — | — |
+| **Songsterr** (Android) | ✓ busca e link: acordes, tab, lead sheet, solos e baixo | — | — |
 
-Nada disso pede login.
+Nada disso pede login. No Android, se um site pedir para confirmar que você é uma pessoa (captcha), a verificação abre dentro do app e fica salva para as próximas vezes.
 
 ## Leitura de cifras
 
@@ -83,9 +84,9 @@ Tem precisão de amostra: os cliques são mixados no próprio fluxo de áudio, e
 
 ## De onde vêm as cifras
 
-A busca usa o endpoint público de busca da Cifra Club e a página de busca do Ultimate Guitar. O próprio celular abre a página da música como um navegador faria: primeiro tenta HTTP simples e, se não der, usa o WebView do sistema, bloqueando anúncios. O núcleo em Rust extrai o bloco `<pre>`, o tom, o capotraste, a afinação e os links de outras versões.
+A busca usa o endpoint público de busca da Cifra Club, a página de busca do Ultimate Guitar e a API pública do Songsterr. O próprio celular abre a página da música como um navegador faria: primeiro tenta HTTP simples e, se não der, usa o WebView do sistema, bloqueando anúncios. O núcleo em Rust extrai o bloco `<pre>`, o tom, o capotraste, a afinação e os links de outras versões.
 
-O parser não depende de classes CSS de um site específico, então funciona com outras páginas de cifra (opção **Importar › link**). No **Ultimate Guitar**, a cifra vem num JSON embutido na página, e as outras versões da música (acordes, tablatura, baixo) saem da busca do site. O **Songsterr** não é suportado: lá só existem tablaturas desenhadas a partir de partituras, sem cifra em texto. Também dá para **colar o texto** de qualquer cifra, ou **compartilhar** um link ou texto de outro app para o Pestana.
+O parser não depende de classes CSS de um site específico, então funciona com outras páginas de cifra (opção **Importar › link**). No **Ultimate Guitar**, a cifra vem num JSON embutido na página, e as outras versões da música (acordes, tablatura, baixo) saem da busca do site. No **Songsterr** (Android), os dados vêm da API do site, e o núcleo em Rust monta os acordes, a tablatura e a lead sheet em texto. Também dá para **colar o texto** de qualquer cifra, ou **compartilhar** um link ou texto de outro app para o Pestana.
 
 ## Importar playlists
 
@@ -108,7 +109,8 @@ As cifras pertencem aos autores e aos sites de origem. O app só as exibe para u
 
 ```
 core/      Rust: chord.rs (acordes, transposição), sheet.rs (parser e layout),
-           shapes.rs (diagramas de violão e baixo), pitch.rs (afinador), html.rs (extração),
+           shapes.rs (diagramas dos instrumentos), pitch.rs (afinador), html.rs (extração),
+           songsterr.rs e spotify.rs (leitura desses sites),
            jni_api.rs (Android) e ffi.rs (ABI C para o Swift)
 android/   App Kotlin + Compose
 apple/     App SwiftUI para Mac e iPhone/iPad (projeto gerado com xcodegen no CI)

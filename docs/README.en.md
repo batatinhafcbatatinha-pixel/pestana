@@ -36,13 +36,16 @@ The Mac and iPhone apps are built automatically by CI, but **have not been teste
 Every release file has a signed provenance attestation. To verify: `gh attestation verify <file> -R batatinhafcbatatinha-pixel/pestana`. [SECURITY.md](../SECURITY.md) explains this in detail.
 
 - **Fast and small:** Android uses Kotlin + Jetpack Compose, and Mac and iPhone use SwiftUI. All three share the same Rust core, through JNI and a C ABI. The APK is about 2.4 MB.
-- **Two sources:** Cifra Club and Ultimate Guitar. Search merges both into a single list (songs, artists and albums), and a picker inside the sheet switches site; the choice applies to the next sheets.
+- **Three sources:** Cifra Club, Ultimate Guitar and, on Android, Songsterr. Search merges the sites into a single list (songs, artists and albums), and a picker inside the sheet switches site; the choice applies to the next sheets. Songsterr joins the search when it is the chosen site.
 - **Instruments:** guitar, bass, ukulele and cavaquinho, chosen in Settings or inside the chord sheet (only the ones the song has are shown). Diagrams change to the instrument, the bass version of the sheet opens first and the tuner switches along with it. There is also a **left-handed** mode.
 - **8 languages:** Portuguese, English, Spanish, French, German, Italian, Dutch and Polish. The app starts in the device's language.
-- **Everything local:** favorites (songs, artists and albums), playlists, history and per-song settings live in a SQLite database on the device. There is no account and no server.
+- **Everything local:** favorites (songs, artists and albums), playlists, history and per-song settings live in a SQLite database on the device. There is no account and no server. Settings can back everything up to a file and restore it (the same file works on Android, iPhone and Mac).
+- **Playlists with covers:** one imported from Spotify keeps its cover; for the others you can pick a photo, and without one the cover is a mosaic of the artists.
+- **Pin and reorder:** favorite playlists and songs can be pinned to the top and put in any order you like.
 - **Offline:** every sheet you open is saved. You can download a whole playlist at once to use without internet.
 - **Sort and filter:** playlists, favorites and albums can be sorted (last played, release date, A-Z, artist, album) and filtered by solo, riff, capo and tuning.
-- **Artist page:** the 15 most played songs and the full discography.
+- **Updates:** the app tells you when a new release is out. On Android it downloads the APK, checks its SHA-256 and opens the installer; on Mac and iPhone it opens the release page.
+- **Artist page:** the 15 most played songs and the full discography. Search shows up to 10 artists, and those with no photo on Cifra Club get the one from Letras.
 
 ## Supported sites
 
@@ -51,13 +54,14 @@ Every release file has a signed provenance attestation. To verify: `gh attestati
 | **Cifra Club** | ✓ search and link | ✓ public playlist | ✓ `cifraclub.com.br/@…` |
 | **Ultimate Guitar** | ✓ search and link | ✓ playlist shared by link | — (the site no longer has public profiles) |
 | **Spotify** | — (no chord sheets) | ✓ playlist and album | ✓ `open.spotify.com/user/…` |
+| **Songsterr** (Android) | ✓ search and link: chords, tab, lead sheet, solos and bass | — | — |
 
-None of this needs a login.
+None of this needs a login. On Android, if a site asks you to confirm you are a person (a captcha), the check opens inside the app and is remembered for next time.
 
 ## Reading chord sheets
 
 - Chords always sit **over the right syllable**. On a narrow screen, the chord line and the lyrics wrap together, in the same column, and never in the middle of a chord. Tablatures wrap as a block, with the 6 strings aligned.
-- **Sections:** Main, Simplified, Solos, Riffs and the other published versions (Acoustic, Version 2, 3...). The Simplified tab only appears when the song has that version; for the others, "Simplify chords" reduces chords to triads.
+- **Sections:** Main, Simplified, Solos, Riffs and the other published versions (Acoustic, Version 2, 3...). Pasting a version's link in Import adds it as a button on the main song, saved offline and listed in My sheets. The Simplified tab only appears when the song has that version; for the others, "Simplify chords" reduces chords to triads.
 - **Reading settings:** transposition with correct spelling (♯/♭ depending on the key), capo with equivalent shapes, simplify chords, show or hide tablatures and diagrams.
 - **Tuning:** for a song in another tuning (e.g. half step down), a picker shows its tuning and lets you choose another; the chords are transposed to sound the same.
 - **Chord diagrams for any chord:** the table covers the classic open shapes, and the rest come from a search that scores playability (position, barre, muted strings, correct bass note). Tapping a chord shows up to 8 shapes of it; the chosen one is saved for that song only. Left-handed mode available.
@@ -80,9 +84,9 @@ It is sample-accurate: the clicks are mixed into the audio stream itself, so the
 
 ## Where the chord sheets come from
 
-Search uses Cifra Club's public search endpoint and Ultimate Guitar's search page. The phone itself opens the song page the way a browser would: it first tries plain HTTP and, if that fails, uses the system WebView, blocking ads. The Rust core extracts the `<pre>` block, the key, the capo, the tuning and the links to other versions.
+Search uses Cifra Club's public search endpoint, Ultimate Guitar's search page and Songsterr's public API. The phone itself opens the song page the way a browser would: it first tries plain HTTP and, if that fails, uses the system WebView, blocking ads. The Rust core extracts the `<pre>` block, the key, the capo, the tuning and the links to other versions.
 
-The parser does not depend on the CSS classes of a specific site, so it works with other chord sites (**Import › link** option). On **Ultimate Guitar**, the sheet comes in a JSON embedded in the page, and the song's other versions (chords, tab, bass) come from the site's search. **Songsterr** is not supported: it only has tablatures drawn from sheet music, with no text chord sheet. You can also **paste the text** of any chord sheet, or **share** a link or text from another app to Pestana.
+The parser does not depend on the CSS classes of a specific site, so it works with other chord sites (**Import › link** option). On **Ultimate Guitar**, the sheet comes in a JSON embedded in the page, and the song's other versions (chords, tab, bass) come from the site's search. On **Songsterr** (Android), the data comes from the site's API, and the Rust core turns it into text chords, tablature and lead sheets. You can also **paste the text** of any chord sheet, or **share** a link or text from another app to Pestana.
 
 ## Importing playlists
 
@@ -105,7 +109,8 @@ The chord sheets belong to the authors and the source sites. The app only displa
 
 ```
 core/      Rust: chord.rs (chords, transposition), sheet.rs (parser and layout),
-           shapes.rs (guitar and bass diagrams), pitch.rs (tuner), html.rs (extraction),
+           shapes.rs (instrument diagrams), pitch.rs (tuner), html.rs (extraction),
+           songsterr.rs and spotify.rs (reading those sites),
            jni_api.rs (Android) and ffi.rs (C ABI for Swift)
 android/   Kotlin + Compose app
 apple/     SwiftUI app for Mac and iPhone/iPad (project generated with xcodegen on CI)
