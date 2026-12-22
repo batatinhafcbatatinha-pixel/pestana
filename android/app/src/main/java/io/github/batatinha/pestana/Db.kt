@@ -12,7 +12,7 @@ import org.json.JSONObject
  * downloaded sheets (offline cache), favorites, playlists, per-song settings
  * and history. No account, no server.
  */
-class Db(context: Context) : SQLiteOpenHelper(context, "pestana.db", null, 13) {
+class Db(context: Context) : SQLiteOpenHelper(context, "pestana.db", null, 14) {
 
     override fun onCreate(db: SQLiteDatabase) {
         db.execSQL(
@@ -108,6 +108,7 @@ class Db(context: Context) : SQLiteOpenHelper(context, "pestana.db", null, 13) {
             db.execSQL("UPDATE playlists SET modified = created")
         }
         if (oldVersion < 13) createCatalog(db)
+        if (oldVersion < 14) cleanNames(db)
     }
 
     fun saveReferences(songs: List<SongRef>, keep: Boolean = false) {
@@ -157,6 +158,25 @@ class Db(context: Context) : SQLiteOpenHelper(context, "pestana.db", null, 13) {
     ).use { c -> buildList {
         while (c.moveToNext()) add(SongRef.fromLink(c.getString(0), c.getString(1).orEmpty(), c.getString(2).orEmpty()))
     } }
+
+    /**
+     * Names kept as Ultimate Guitar writes them ("Legi&atilde;o") or with the site's badge, and
+     * sheets read with such letters or with "{sot}" in them: those are read again when opened.
+     */
+    private fun cleanNames(db: SQLiteDatabase) {
+        dropBadges(db)
+        // Found again, clean, by the next search.
+        db.execSQL("DELETE FROM song_refs WHERE title LIKE '%&%;%' OR artist LIKE '%&%;%' OR title LIKE '% (Cifra verificada)'")
+        val columns = listOf("playlist_items" to "title", "playlist_items" to "artist", "recents" to "title", "recents" to "artist",
+            "favs" to "title", "favs" to "sub", "sheets" to "title", "sheets" to "artist", "user_versions" to "title", "user_versions" to "artist")
+        for ((table, column) in columns) {
+            val names = db.rawQuery("SELECT DISTINCT $column FROM $table WHERE $column LIKE '%&%;%'", null)
+                .use { c -> buildList { while (c.moveToNext()) add(c.getString(0)) } }
+            for (name in names) db.execSQL("UPDATE $table SET $column = ? WHERE $column = ?",
+                arrayOf(android.text.Html.fromHtml(name, android.text.Html.FROM_HTML_MODE_LEGACY).toString(), name))
+        }
+        db.execSQL("UPDATE sheets SET fetched = 0 WHERE url NOT LIKE 'local:%' AND (text LIKE '%{sot}%' OR text LIKE '%{eot}%' OR text GLOB '*&[a-zA-Z]*;*')")
+    }
 
     private fun dropBadges(db: SQLiteDatabase) {
         for ((table, column) in listOf("playlist_items" to "title", "recents" to "title", "favs" to "title", "sheets" to "title", "album_songs" to "title")) {

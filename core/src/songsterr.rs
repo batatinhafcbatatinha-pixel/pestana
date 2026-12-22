@@ -13,7 +13,12 @@ pub fn chordpro(text: &str, title: &str, artist: &str) -> String {
     let mut tuning = String::new();
     let mut capo = 0i64;
     for raw in text.lines() {
-        let line = raw.trim_end();
+        // The marks around a tablature are often glued to its text: "{sot}[E] [G]", "E|--0--|{eot}".
+        let bare = without_tab_marks(raw);
+        if bare.len() != raw.len() && bare.trim().is_empty() {
+            continue;
+        }
+        let line = bare.trim_end();
         let t = line.trim();
         if t.starts_with('{') && t.ends_with('}') {
             let inner = &t[1..t.len() - 1];
@@ -56,6 +61,11 @@ pub fn chordpro(text: &str, title: &str, artist: &str) -> String {
     j.key("versions").begin_array();
     j.end_array();
     j.finish()
+}
+
+/// A line without ChordPro's start and end of tablature, which hold nothing to show.
+fn without_tab_marks(line: &str) -> String {
+    ["{sot}", "{eot}", "{start_of_tab}", "{end_of_tab}"].iter().fold(line.to_string(), |s, mark| s.replace(mark, ""))
 }
 
 /// "[D]She's got a sm[G]ile" -> ("D           G", "She's got a smile"): each chord over
@@ -481,6 +491,12 @@ mod tests {
         let t = field(&j, "text");
         assert_eq!(field(&j, "tuning"), "");
         assert!(t.starts_with("[Intro]\nD\nShe's got a smile\n       G\nWhere everything\nA   C\nOoooh\nD C G"), "{t}");
+    }
+
+    #[test]
+    fn chordpro_tab_marks_are_not_shown() {
+        let j = chordpro("{sot}\n{sot}[E] [G]\nE|--0--|(x10){eot}\n{eot}\n{sot}Riff{eot}\n", "", "");
+        assert_eq!(field(&j, "text"), "E G\nE|--0--|(x10)\nRiff");
     }
 
     #[test]

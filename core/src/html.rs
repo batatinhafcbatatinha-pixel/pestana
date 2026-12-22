@@ -41,7 +41,7 @@ pub fn decode_entities(s: &str) -> String {
                 u32::from_str_radix(&ent[2..], 16).ok().and_then(char::from_u32).map(|c| c.to_string())
             }
             _ if ent.starts_with('#') => ent[1..].parse::<u32>().ok().and_then(char::from_u32).map(|c| c.to_string()),
-            _ => None,
+            _ => named_entity(ent).map(|c| c.to_string()),
         };
         match rep {
             Some(r) => {
@@ -56,6 +56,55 @@ pub fn decode_entities(s: &str) -> String {
     }
     out.push_str(rest);
     out
+}
+
+/// The letters and marks HTML names, beyond those above: Ultimate Guitar writes
+/// "Legi&atilde;o", "There&rsquo;s". The case is part of the name.
+fn named_entity(name: &str) -> Option<char> {
+    // U+00C0 to U+00FF, in order.
+    const LATIN: [&str; 64] = [
+        "Agrave", "Aacute", "Acirc", "Atilde", "Auml", "Aring", "AElig", "Ccedil", "Egrave", "Eacute", "Ecirc", "Euml",
+        "Igrave", "Iacute", "Icirc", "Iuml", "ETH", "Ntilde", "Ograve", "Oacute", "Ocirc", "Otilde", "Ouml", "times",
+        "Oslash", "Ugrave", "Uacute", "Ucirc", "Uuml", "Yacute", "THORN", "szlig", "agrave", "aacute", "acirc", "atilde",
+        "auml", "aring", "aelig", "ccedil", "egrave", "eacute", "ecirc", "euml", "igrave", "iacute", "icirc", "iuml",
+        "eth", "ntilde", "ograve", "oacute", "ocirc", "otilde", "ouml", "divide", "oslash", "ugrave", "uacute", "ucirc",
+        "uuml", "yacute", "thorn", "yuml",
+    ];
+    if let Some(i) = LATIN.iter().position(|n| *n == name) {
+        return char::from_u32(0xC0 + i as u32);
+    }
+    Some(match name {
+        "lsquo" => '‘',
+        "rsquo" => '’',
+        "sbquo" => '‚',
+        "ldquo" => '“',
+        "rdquo" => '”',
+        "bdquo" => '„',
+        "laquo" => '«',
+        "raquo" => '»',
+        "iexcl" => '¡',
+        "iquest" => '¿',
+        "bull" => '•',
+        "middot" => '·',
+        "acute" => '´',
+        "frac12" => '½',
+        "frac14" => '¼',
+        "frac34" => '¾',
+        "sup1" => '¹',
+        "sup2" => '²',
+        "sup3" => '³',
+        "plusmn" => '±',
+        "copy" => '©',
+        "reg" => '®',
+        "trade" => '™',
+        "euro" => '€',
+        "OElig" => 'Œ',
+        "oelig" => 'œ',
+        "Scaron" => 'Š',
+        "scaron" => 'š',
+        "Yuml" => 'Ÿ',
+        _ => return None,
+    })
 }
 
 /// Strip tags; `<br>` becomes a newline.
@@ -739,7 +788,7 @@ pub fn artist_page(html: &str, page_url: &str) -> String {
             continue;
         }
         let id = format!("{}/{}", segs[0], segs[1]);
-        let title = card_name(body);
+        let title = without_badge(&card_name(body)).to_string();
         if title.is_empty() || songs.iter().any(|s| s.0 == id) {
             continue;
         }
@@ -917,6 +966,19 @@ mod tests {
     }
 
     #[test]
+    fn artist_page_song_names_lose_the_badge() {
+        let html = r#"<h1>Cazuza</h1><a href="/cazuza/exagerado/"><p>01</p><p class="primaryLabel">Exagerado (Cifra verificada)</p></a>"#;
+        assert!(artist_page(html, "https://www.site.com/cazuza/").contains(r#""label":"Exagerado"}"#));
+    }
+
+    #[test]
+    fn ultimate_guitar_accents_written_as_entities() {
+        let json = r#"{"store":{"page":{"data":{"results":[{"id":1,"type":"Chords","song_name":"H&aacute; Tempos","artist_name":"Legi&atilde;o Urbana","tab_url":"https://tabs.ultimate-guitar.com/tab/legiao-urbana/ha-tempos-chords-1","votes":2,"version":1}]}}}}"#;
+        let j = ug_search(&format!(r#"<div class="js-store" data-content="{}"></div>"#, json.replace('"', "&quot;")));
+        assert!(j.contains(r#""title":"Há Tempos""#) && j.contains(r#""artist":"Legião Urbana""#), "{j}");
+    }
+
+    #[test]
     fn ultimate_guitar_store() {
         // JSON escapes as they appear in the page: \r\n and é.
         let content = "[Intro]\\r\\n[ch]Em7[/ch]   [ch]G[/ch]\\r\\n\\r\\n[Verse 1]\\r\\n[ch]Em7[/ch]          [ch]G[/ch]\\r\\nToday is gonna be the day \\u00e9\\r\\n[tab]e|--3--|\\r\\nB|--3--|[/tab]";
@@ -991,5 +1053,6 @@ null,
     #[test]
     fn entities() {
         assert_eq!(decode_entities("a &amp; b &#233; &#xE9; &bogus; &"), "a & b é é &bogus; &");
+        assert_eq!(decode_entities("Legi&atilde;o &Agrave;&times;&szlig;&yuml; There&rsquo;s"), "Legião À×ßÿ There’s");
     }
 }
