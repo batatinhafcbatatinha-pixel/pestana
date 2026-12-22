@@ -29,7 +29,6 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -84,49 +83,54 @@ fun HomeScreen(state: AppState) {
     val t = LocalReading.current
     val ctx = LocalContext.current
     val focus = LocalFocusManager.current
-    var query by rememberSaveable { mutableStateOf("") }
-    var results by remember { mutableStateOf(SearchResults()) }
-    var loading by remember { mutableStateOf(false) }
-    var error by remember { mutableStateOf<String?>(null) }
+    val h = state.search
+    val query = h.query
+    val results = h.results
+    fun ask(text: String) = h.ask(text, if (state.settings.source == SheetSource.SONGSTERR.preference) CatalogSearch.providers
+        else CatalogSearch.providers - SheetSource.SONGSTERR)
     val recents = remember(state.dataVersion) { state.db.recents() }
 
     val catalog = remember(ctx) { CatalogSearch(ctx) }
-    var page by remember(query) { mutableStateOf(1) }
-    var nextSources by remember(query) {
-        mutableStateOf(if (state.settings.source == SheetSource.SONGSTERR.preference) CatalogSearch.providers
-            else CatalogSearch.providers - SheetSource.SONGSTERR)
-    }
-    var seenBySource by remember(query) { mutableStateOf<Map<SheetSource, Set<String>>>(emptyMap()) }
 
-    LaunchedEffect(query, page) {
+    LaunchedEffect(query, h.page) {
+        val page = h.page
+        // Back from a result: the list is still here.
+        if (h.answered == query to page) return@LaunchedEffect
         if (page == 1) {
-            results = SearchResults()
-            error = null
+            h.results = SearchResults()
+            h.error = null
+            h.silent = emptySet()
+            h.answered = null
+            h.list.requestScrollToItem(0)
         }
-        loading = query.isNotBlank()
-        if (!loading) return@LaunchedEffect
+        h.loading = query.isNotBlank()
+        if (!h.loading) return@LaunchedEffect
         if (page == 1) delay(280)
-        val requested = nextSources
+        val requested = h.nextSources
         val pages = catalog.page(query, page, requested)
         val cc = pages[SheetSource.CIFRA_CLUB]?.results
         val added = pages.values.flatMap { it.results.songs }
-        results = SearchResults(
-            artists = (results.artists + cc?.artists.orEmpty()).distinctBy { it.slug },
-            songs = (results.songs + added).distinctBy { it.id },
-            albums = (results.albums + cc?.albums.orEmpty()).distinctBy { it.key },
+        h.results = SearchResults(
+            artists = (h.results.artists + cc?.artists.orEmpty()).distinctBy { it.slug },
+            songs = (h.results.songs + added).distinctBy { it.id },
+            albums = (h.results.albums + cc?.albums.orEmpty()).distinctBy { it.key },
         )
-        nextSources = pages.filter { (source, answer) ->
+        h.silent = requested - pages.keys
+        val seenBySource = h.seenBySource
+        h.nextSources = pages.filter { (source, answer) ->
             answer.hasMore && (page == 1 || answer.results.songs.any { it.id !in seenBySource[source].orEmpty() })
         }.keys
-        seenBySource = seenBySource + pages.mapValues { (source, answer) ->
+        h.seenBySource = seenBySource + pages.mapValues { (source, answer) ->
             seenBySource[source].orEmpty() + answer.results.songs.map { it.id }
         }
-        if (pages.isEmpty() && results.isEmpty) error = ctx.getString(R.string.error_search_offline)
-        loading = false
+        if (pages.isEmpty() && h.results.isEmpty) h.error = ctx.getString(R.string.error_search_offline)
+        h.loading = false
+        // Nothing answered: asked again when the person comes back to it.
+        if (pages.isNotEmpty()) h.answered = query to page
         if (page == 1 && cc != null) {
-            val shown = results
+            val shown = h.results
             val more = searchOrNull { Source.moreArtists(ctx, query, shown) }
-            if (more != null && results === shown && more.size > shown.artists.size) results = shown.copy(artists = more)
+            if (more != null && h.results === shown && more.size > shown.artists.size) h.results = shown.copy(artists = more)
         }
     }
     val groups = remember(results.songs) { searchSongGroups(results.songs) }
@@ -153,7 +157,7 @@ fun HomeScreen(state: AppState) {
             Box(Modifier.weight(1f)) {
                 if (query.isEmpty()) Text(stringResource(R.string.search_hint), color = t.muted, fontSize = 16.sp)
                 BasicTextField(
-                    query, { query = it }, singleLine = true,
+                    query, ::ask, singleLine = true,
                     textStyle = TextStyle(color = t.text, fontSize = 16.sp),
                     cursorBrush = SolidColor(t.chord),
                     keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
@@ -162,14 +166,23 @@ fun HomeScreen(state: AppState) {
                 )
             }
             if (query.isNotEmpty()) {
-                Icon(Ic.Close, stringResource(R.string.action_clear), Modifier.size(20.dp).clickable { query = "" }, tint = t.muted)
+                Icon(Ic.Close, stringResource(R.string.action_clear), Modifier.size(20.dp).clickable { ask("") }, tint = t.muted)
             }
         }
         Box(Modifier.height(3.dp).fillMaxWidth().padding(horizontal = 32.dp)) {
-            if (loading) LinearProgressIndicator(Modifier.fillMaxWidth(), color = t.chord, trackColor = t.bg)
+            if (h.loading) LinearProgressIndicator(Modifier.fillMaxWidth(), color = t.chord, trackColor = t.bg)
         }
         UpdateNotice(state)
-        LazyColumn(Modifier.fillMaxSize(), contentPadding = ListPadding) {
+        // The artist searched by name comes before the songs.
+        val artistFirst = results.artists.firstOrNull()?.let { Source.loose(it.name) == Source.loose(query) } == true
+        LazyColumn(Modifier.fillMaxSize(), state = h.list, contentPadding = ListPadding) {
+            fun artists() {
+                if (results.artists.isEmpty()) return
+                item { SectionTitle(stringResource(R.string.artists)) }
+                items(results.artists, key = { "a" + it.slug }) { a ->
+                    ListRow(a.name, null, leading = { Monogram(a.name, url = a.img.ifEmpty { null } ?: io.github.batatinha.pestana.Images.artist(a.slug)) }) { state.go(Screen.Artist(a)) }
+                }
+            }
             if (query.isBlank()) {
                 if (recents.isEmpty()) {
                     item {
@@ -183,7 +196,15 @@ fun HomeScreen(state: AppState) {
                     items(recents, key = { "r" + it.id }) { SongRow(state, it) }
                 }
             } else {
-                if (error != null && groups.isEmpty()) item { EmptyState(stringResource(R.string.oops), error!!) }
+                val error = h.error
+                if (error != null && groups.isEmpty()) item { EmptyState(stringResource(R.string.oops), error) }
+                if (error == null && !h.loading && h.silent.isNotEmpty()) item {
+                    Text(
+                        stringResource(R.string.search_site_silent, h.silent.joinToString(", ") { it.label }),
+                        color = t.muted, fontSize = 13.sp, modifier = Modifier.padding(horizontal = 20.dp, vertical = 8.dp),
+                    )
+                }
+                if (artistFirst) artists()
                 if (groups.isNotEmpty()) {
                     item { SectionTitle(stringResource(R.string.songs)) }
                     items(groups, key = { "s" + it.first().id }) { hits ->
@@ -193,19 +214,14 @@ fun HomeScreen(state: AppState) {
                         SongRow(state, chosen.ref, matches = hits)
                     }
                 }
-                if (!loading && page < CatalogSearch.MAX_PAGES && nextSources.isNotEmpty()) {
+                if (!h.loading && h.page < CatalogSearch.MAX_PAGES && h.nextSources.isNotEmpty()) {
                     item {
                         Box(Modifier.padding(horizontal = 16.dp, vertical = 8.dp)) {
-                            Pill(stringResource(R.string.search_more_results), false) { page++ }
+                            Pill(stringResource(R.string.search_more_results), false) { h.page++ }
                         }
                     }
                 }
-                if (results.artists.isNotEmpty()) {
-                    item { SectionTitle(stringResource(R.string.artists)) }
-                    items(results.artists, key = { "a" + it.slug }) { a ->
-                        ListRow(a.name, null, leading = { Monogram(a.name, url = a.img.ifEmpty { null } ?: io.github.batatinha.pestana.Images.artist(a.slug)) }) { state.go(Screen.Artist(a)) }
-                    }
-                }
+                if (!artistFirst) artists()
                 if (results.albums.isNotEmpty()) {
                     item { SectionTitle(stringResource(R.string.albums)) }
                     items(results.albums, key = { "l" + it.artistSlug + it.slug }) { a ->
@@ -214,7 +230,7 @@ fun HomeScreen(state: AppState) {
                         }
                     }
                 }
-                if (!loading && error == null && results.isEmpty) {
+                if (!h.loading && error == null && results.isEmpty) {
                     item { EmptyState(stringResource(R.string.nothing_found), stringResource(R.string.nothing_found_body)) }
                 }
             }

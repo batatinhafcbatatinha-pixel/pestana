@@ -69,6 +69,16 @@ fun AppRoot(state: AppState) {
     val t = LocalReading.current
     BackHandler(enabled = state.stack.size > 1 || state.current != Screen.Home) { state.back() }
     val screen = state.current
+    // Lists come back where they were left when the screen opened over them closes.
+    val saved = androidx.compose.runtime.saveable.rememberSaveableStateHolder()
+    val savedKeys = remember { HashSet<String>() }
+    fun keyOf(s: Screen) = s.javaClass.name + s.hashCode()
+    LaunchedEffect(state.stack.toList()) {
+        val open = state.openScreens().mapTo(HashSet(), ::keyOf)
+        (savedKeys - open).forEach(saved::removeState)
+        savedKeys.clear()
+        savedKeys += open
+    }
     val showNav = screen !is Screen.Song && screen !is Screen.Import && screen !is Screen.ImportPlaylist
     Box(Modifier.fillMaxSize().background(t.bg)) {
         Column(Modifier.fillMaxSize()) {
@@ -78,7 +88,7 @@ fun AppRoot(state: AppState) {
                     transitionSpec = { fadeIn(androidx.compose.animation.core.tween(120)) togetherWith fadeOut(androidx.compose.animation.core.tween(90)) },
                     label = "screen",
                 ) { s ->
-                    when (s) {
+                    saved.SaveableStateProvider(keyOf(s)) { when (s) {
                         Screen.Home -> HomeScreen(state)
                         Screen.Library -> LibraryScreen(state)
                         Screen.Tuner -> TunerScreen(state)
@@ -90,7 +100,7 @@ fun AppRoot(state: AppState) {
                         is Screen.Song -> SongScreen(state, s.song, s.queue, s.matches)
                         is Screen.Import -> ImportScreen(state, s.text, s.link)
                         is Screen.ImportPlaylist -> ImportPlaylistScreen(state, s.link)
-                    }
+                    } }
                 }
             }
             if (showNav) BottomNav(state)
@@ -258,8 +268,10 @@ fun PlaylistCover(p: io.github.batatinha.pestana.Playlist, size: androidx.compos
 @Composable
 fun SongThumb(s: SongRef, size: androidx.compose.ui.unit.Dp = 42.dp) {
     val ctx = androidx.compose.ui.platform.LocalContext.current
-    val url = io.github.batatinha.pestana.Images.artist(s.artistSlug)
-    if (url == null && !s.isLocal) LaunchedEffect(s.artistSlug) { io.github.batatinha.pestana.Images.ensureArtist(ctx, s.artistSlug) }
+    // Songsterr's addresses do not name the artist: found by the name, written as the other sites do.
+    val slug = remember(s) { s.artistSlug.ifEmpty { if (s.isLocal) "" else io.github.batatinha.pestana.Songsterr.slug(s.artist, "") } }
+    val url = io.github.batatinha.pestana.Images.artist(slug)
+    if (url == null && !s.isLocal) LaunchedEffect(slug) { io.github.batatinha.pestana.Images.ensureArtist(ctx, slug) }
     Monogram(s.title, Ic.Note, round = false, url = url, size = size)
 }
 

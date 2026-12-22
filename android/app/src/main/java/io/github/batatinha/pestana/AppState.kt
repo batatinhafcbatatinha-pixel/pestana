@@ -28,6 +28,30 @@ sealed interface Screen {
     data class ImportPlaylist(val link: String = "") : Screen
 }
 
+/** The search on the first tab, kept while one of its results is open or another tab is shown. */
+class HomeSearch {
+    var query by mutableStateOf("")
+        private set
+    var page by mutableIntStateOf(1)
+    var results by mutableStateOf(SearchResults())
+    var loading by mutableStateOf(false)
+    var error by mutableStateOf<String?>(null)
+    /** The sites that did not answer the search shown. */
+    var silent by mutableStateOf<Set<SheetSource>>(emptySet())
+    var nextSources by mutableStateOf<Set<SheetSource>>(emptySet())
+    var seenBySource = emptyMap<SheetSource, Set<String>>()
+    /** The query and page `results` answers: not asked again on the way back. */
+    var answered: Pair<String, Int>? = null
+    val list = androidx.compose.foundation.lazy.LazyListState()
+
+    fun ask(text: String, sources: Set<SheetSource>) {
+        query = text
+        page = 1
+        nextSources = sources
+        seenBySource = emptyMap()
+    }
+}
+
 /** App-wide state: database, settings and a simple back stack per tab. */
 class AppState(context: Context) {
     val app: Context = context.applicationContext
@@ -91,6 +115,11 @@ class AppState(context: Context) {
 
     val stack = mutableStateListOf<Screen>(Screen.Home)
     val current: Screen get() = stack.last()
+    val search = HomeSearch()
+    /** What each other tab had open, given back when it is chosen again. */
+    private val tabStacks = HashMap<Screen, List<Screen>>()
+    /** Every screen open, on any tab. */
+    fun openScreens(): List<Screen> = stack + tabStacks.values.flatten()
 
     /** Bumped after any change to favorites/playlists so lists reload. */
     var dataVersion by mutableIntStateOf(0)
@@ -332,15 +361,25 @@ class AppState(context: Context) {
         stack[stack.lastIndex] = s
     }
 
+    /** Another tab opens where it was left; the tab already shown goes back to its first screen. */
     fun tab(root: Screen) {
+        val next = if (root == rootTab) null else {
+            tabStacks[rootTab] = stack.toList()
+            tabStacks.remove(root)
+        }
+        show(next ?: listOf(root))
+    }
+
+    private fun show(screens: List<Screen>) = androidx.compose.runtime.snapshots.Snapshot.withMutableSnapshot {
         stack.clear()
-        stack.add(root)
+        stack.addAll(screens)
     }
 
     fun back(): Boolean {
         if (stack.size <= 1) {
             if (current != Screen.Home) {
-                tab(Screen.Home)
+                tabStacks.remove(Screen.Home)
+                show(listOf(Screen.Home))
                 return true
             }
             return false
