@@ -22,6 +22,7 @@ import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
@@ -176,11 +177,18 @@ fun TunerScreen(state: AppState) {
             }
             return@Column
         }
-        Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()), horizontalAlignment = Alignment.CenterHorizontally) {
+        // The parts share the whole height, the strings and the reference near the thumb; a low screen scrolls.
+        androidx.compose.foundation.layout.BoxWithConstraints(Modifier.fillMaxSize()) {
+        val room = maxHeight
+        Column(
+            Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).heightIn(min = room),
+            horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.SpaceBetween,
+        ) {
             Row(Modifier.padding(top = 4.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 Pill(stringResource(R.string.automatic), !byString) { byString = false }
                 Pill(stringResource(R.string.by_string), byString) { byString = true }
             }
+            Column(horizontalAlignment = Alignment.CenterHorizontally) {
             // Gauge
             Box(Modifier.fillMaxWidth().widthIn(max = 420.dp).padding(horizontal = 24.dp, vertical = 8.dp).aspectRatio(1.6f), contentAlignment = Alignment.BottomCenter) {
                 Canvas(Modifier.fillMaxSize()) {
@@ -233,7 +241,8 @@ fun TunerScreen(state: AppState) {
                 val lvl = (reading.level * 12f).coerceIn(0f, 1f)
                 Box(Modifier.fillMaxWidth(lvl).height(3.dp).background(if (reading.active) t.good else t.muted))
             }
-            Spacer(Modifier.height(22.dp))
+            }
+            Column(Modifier.padding(vertical = 16.dp), horizontalAlignment = Alignment.CenterHorizontally) {
             // Strings
             Row(Modifier.horizontalScroll(rememberScrollState()).padding(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                 if (byString) {
@@ -253,11 +262,11 @@ fun TunerScreen(state: AppState) {
                 stringResource(if (byString) R.string.tuner_by_string_hint else if (s.leftHanded) R.string.tuner_high_to_low else R.string.tuner_low_to_high),
                 color = t.muted, fontSize = 12.sp, modifier = Modifier.padding(top = 8.dp),
             )
-            Spacer(Modifier.height(18.dp))
-            Box(Modifier.widthIn(max = 420.dp).padding(horizontal = 24.dp)) {
+            }
+            Box(Modifier.widthIn(max = 420.dp).padding(start = 24.dp, end = 24.dp, bottom = 16.dp)) {
                 Stepper(stringResource(R.string.a4_reference), "${s.a4.roundToInt()} Hz", { s.putA4(s.a4 - 1) }, { s.putA4(s.a4 + 1) })
             }
-            Spacer(Modifier.height(24.dp))
+        }
         }
     }
 

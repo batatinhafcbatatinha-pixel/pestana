@@ -96,8 +96,8 @@ fun SettingsScreen(state: AppState) {
                 Row(Modifier.padding(vertical = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     Text(stringResource(R.string.accidentals), color = t.text, modifier = Modifier.weight(1f))
                     Pill(stringResource(R.string.auto), s.accidentals == 0) { s.putAccidentals(0) }
-                    Pill("♯", s.accidentals == 1) { s.putAccidentals(1) }
-                    Pill("♭", s.accidentals == 2) { s.putAccidentals(2) }
+                    Pill("♯", s.accidentals == 1, SymbolSize) { s.putAccidentals(1) }
+                    Pill("♭", s.accidentals == 2, SymbolSize) { s.putAccidentals(2) }
                 }
             }
             SectionTitle(stringResource(R.string.nav_tuner))

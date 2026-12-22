@@ -416,15 +416,21 @@ fun EmptyState(title: String, body: String) {
 }
 
 @Composable
-fun Pill(text: String, selected: Boolean, onClick: () -> Unit) {
+fun Pill(text: String, selected: Boolean, onClick: () -> Unit) = Pill(text, selected, 14.sp, onClick)
+
+@Composable
+fun Pill(text: String, selected: Boolean, size: androidx.compose.ui.unit.TextUnit, onClick: () -> Unit) {
     val t = LocalReading.current
     Box(
         Modifier.clip(RoundedCornerShape(50)).background(if (selected) t.text else t.surface).clickable(onClick = onClick)
             .padding(horizontal = 14.dp, vertical = 7.dp),
     ) {
-        Text(text, color = if (selected) t.bg else t.text, fontSize = 14.sp, fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal)
+        Text(text, color = if (selected) t.bg else t.text, fontSize = size, fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal)
     }
 }
+
+/** Musical symbols are drawn small in the font: this size matches the text of the other pills, in the same height. */
+val SymbolSize = 20.sp
 
 /** Choose (or create) a playlist and add the song to it. */
 @Composable

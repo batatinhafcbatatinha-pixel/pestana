@@ -7,10 +7,10 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
@@ -77,23 +77,27 @@ fun MetronomeScreen(state: AppState) {
 
     Column(Modifier.fillMaxSize()) {
         TopBar(stringResource(R.string.nav_metronome), tempoName(s.bpm))
+        // The parts share the whole height; a low screen scrolls.
+        androidx.compose.foundation.layout.BoxWithConstraints(Modifier.fillMaxSize()) {
+        val room = maxHeight
         Column(
-            Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 24.dp),
-            horizontalAlignment = Alignment.CenterHorizontally,
+            Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).heightIn(min = room).padding(horizontal = 24.dp, vertical = 16.dp),
+            horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.SpaceBetween,
         ) {
-            Spacer(Modifier.height(12.dp))
+            // Twelve beats still fit in one line.
+            val dot = if (s.beats <= 7) 24 else 16
             // Beats
-            Row(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
+            Row(Modifier.height(32.dp), horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
                 for (i in 0 until s.beats) {
                     val on = i == beat
                     val first = i == 0 && s.accent
                     Box(
-                        Modifier.size(if (first) 22.dp else 16.dp).clip(CircleShape)
+                        Modifier.size(if (first) (dot + 6).dp else dot.dp).clip(CircleShape)
                             .background(if (on) (if (first) t.chord else t.text) else t.surface2),
                     )
                 }
             }
-            Spacer(Modifier.height(28.dp))
+            Column(Modifier.padding(vertical = 12.dp), horizontalAlignment = Alignment.CenterHorizontally) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 RoundButton("−5") { s.putBpm(s.bpm - 5); sync() }
                 IconButton(onClick = { s.putBpm(s.bpm - 1); sync() }) { Icon(Ic.Minus, stringResource(R.string.less), tint = t.text) }
@@ -109,11 +113,13 @@ fun MetronomeScreen(state: AppState) {
                 modifier = Modifier.fillMaxWidth().widthIn(max = 480.dp),
                 colors = SliderDefaults.colors(thumbColor = t.chord, activeTrackColor = t.chord, inactiveTrackColor = t.surface2),
             )
-            Spacer(Modifier.height(16.dp))
-            Row(horizontalArrangement = Arrangement.spacedBy(24.dp), verticalAlignment = Alignment.CenterVertically) {
+            }
+            // Each button with its name under it: "tap tempo · play · accent".
+            val names = stringResource(R.string.metronome_hint).split("·").map { it.trim() }
+            Row(Modifier.fillMaxWidth().widthIn(max = 420.dp), verticalAlignment = Alignment.CenterVertically) {
                 // Tap tempo
-                Box(
-                    Modifier.size(64.dp).clip(CircleShape).background(t.surface).clickable {
+                Named(names.getOrElse(0) { "" }) { Box(
+                    Modifier.size(72.dp).clip(CircleShape).background(t.surface).clickable {
                         val now = System.nanoTime()
                         if (taps.isNotEmpty() && now - taps.last() > 2_000_000_000L) taps.clear()
                         taps.add(now)
@@ -124,27 +130,40 @@ fun MetronomeScreen(state: AppState) {
                         }
                     },
                     contentAlignment = Alignment.Center,
-                ) { Text("TAP", color = t.text, fontWeight = FontWeight.Bold) }
-                Box(
-                    Modifier.size(84.dp).clip(CircleShape).background(t.chord).clickable { sync(); Metronome.toggle() },
+                ) { Text("TAP", color = t.text, fontWeight = FontWeight.Bold) } }
+                Named(names.getOrElse(1) { "" }) { Box(
+                    Modifier.size(96.dp).clip(CircleShape).background(t.chord).clickable { sync(); Metronome.toggle() },
                     contentAlignment = Alignment.Center,
-                ) { Icon(if (Metronome.playing) Ic.Pause else Ic.Play, stringResource(if (Metronome.playing) R.string.stop else R.string.play), Modifier.size(36.dp), tint = t.bg) }
-                Box(
-                    Modifier.size(64.dp).clip(CircleShape).background(if (s.accent) t.surface2 else t.surface).clickable { s.putAccent(!s.accent); sync() },
+                ) { Icon(if (Metronome.playing) Ic.Pause else Ic.Play, stringResource(if (Metronome.playing) R.string.stop else R.string.play), Modifier.size(40.dp), tint = t.bg) } }
+                Named(names.getOrElse(2) { "" }) { Box(
+                    Modifier.size(72.dp).clip(CircleShape).background(if (s.accent) t.surface2 else t.surface).clickable { s.putAccent(!s.accent); sync() },
                     contentAlignment = Alignment.Center,
-                ) { Text(">", color = if (s.accent) t.chord else t.muted, fontWeight = FontWeight.Bold, fontSize = 22.sp) }
+                ) { Text(">", color = if (s.accent) t.chord else t.muted, fontWeight = FontWeight.Bold, fontSize = 26.sp) } }
             }
-            Text(stringResource(R.string.metronome_hint), color = t.muted, fontSize = 11.sp, modifier = Modifier.padding(top = 6.dp))
-            SectionTitle(stringResource(R.string.time_signature), Modifier.fillMaxWidth().padding(start = 0.dp))
+            Column {
+            Text(stringResource(R.string.time_signature).uppercase(), Modifier.padding(top = 16.dp, bottom = 8.dp), style = SectionLabel, color = t.muted)
             Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 SIGNATURES.forEach { (label, n) -> Pill(label, s.beats == n) { s.putBeats(n); sync() } }
             }
-            SectionTitle(stringResource(R.string.subdivision), Modifier.fillMaxWidth().padding(start = 0.dp))
+            Text(stringResource(R.string.subdivision).uppercase(), Modifier.padding(top = 20.dp, bottom = 8.dp), style = SectionLabel, color = t.muted)
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                SUBDIVISIONS.forEach { (label, n) -> Pill(label, s.subdivision == n) { s.putSubdivision(n); sync() } }
+                SUBDIVISIONS.forEach { (label, n) -> Pill(label, s.subdivision == n, if (n <= 2) SymbolSize else 14.sp) { s.putSubdivision(n); sync() } }
             }
-            Spacer(Modifier.height(24.dp))
+            }
         }
+        }
+    }
+}
+
+/** A round button with its name under it; the three share the width. */
+@Composable
+private fun androidx.compose.foundation.layout.RowScope.Named(name: String, button: @Composable () -> Unit) {
+    Column(Modifier.weight(1f), horizontalAlignment = Alignment.CenterHorizontally) {
+        Box(Modifier.height(96.dp), contentAlignment = Alignment.Center) { button() }
+        Text(
+            name, color = LocalReading.current.muted, fontSize = 12.sp, maxLines = 1,
+            overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis, modifier = Modifier.padding(top = 6.dp),
+        )
     }
 }
 

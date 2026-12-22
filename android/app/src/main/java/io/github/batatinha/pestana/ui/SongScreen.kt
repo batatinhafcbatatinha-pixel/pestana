@@ -23,6 +23,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -966,6 +967,20 @@ private fun Footer(state: AppState, song: SongRef, queue: List<SongRef>) {
     }
 }
 
+/**
+ * Shows one of its children, always as tall as the tallest of them: the tabs of the
+ * options stay under the finger. Those not shown are only measured: not drawn, not
+ * touchable, unseen by screen readers. Scrolls where the screen is too low for it.
+ */
+@Composable
+private fun SameHeight(shown: Int, content: @Composable () -> Unit) {
+    val room = (androidx.compose.ui.platform.LocalConfiguration.current.screenHeightDp - 190).coerceAtLeast(120)
+    androidx.compose.ui.layout.Layout(content, Modifier.heightIn(max = room.dp).verticalScroll(rememberScrollState())) { parts, limits ->
+        val measured = parts.map { it.measure(limits.copy(minHeight = 0)) }
+        layout(limits.maxWidth, measured.maxOf { it.height }) { measured[shown].place(0, 0) }
+    }
+}
+
 @Composable
 private fun Controls(
     state: AppState,
@@ -998,8 +1013,8 @@ private fun Controls(
                     Pill(stringResource(R.string.panel_sheet), panel == Panel.MORE) { onPanel(Panel.MORE) }
                 }
             }
-            when (panel) {
-                Panel.KEY -> Column(Modifier.padding(horizontal = 20.dp, vertical = 12.dp)) {
+            if (panel != Panel.NONE) SameHeight(listOf(Panel.KEY, Panel.TEXT, Panel.MORE).indexOf(panel)) {
+                Column(Modifier.padding(horizontal = 20.dp, vertical = 12.dp)) {
                     Stepper(stringResource(R.string.key), if (r == null) "" else shiftKey(r.origKey, prefs.transpose).ifEmpty { "${prefs.transpose}" },
                         { onPrefs(prefs.copy(transpose = Math.floorMod(prefs.transpose + 11 + 6, 12) - 6)) },
                         { onPrefs(prefs.copy(transpose = Math.floorMod(prefs.transpose + 1 + 6, 12) - 6)) })
@@ -1021,8 +1036,8 @@ private fun Controls(
                     Row(Modifier.padding(top = 6.dp), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
                         Text(stringResource(R.string.accidentals), color = t.text, modifier = Modifier.weight(1f))
                         Pill(stringResource(R.string.auto), s.accidentals == 0) { s.putAccidentals(0) }
-                        Pill("♯", s.accidentals == 1) { s.putAccidentals(1) }
-                        Pill("♭", s.accidentals == 2) { s.putAccidentals(2) }
+                        Pill("♯", s.accidentals == 1, SymbolSize) { s.putAccidentals(1) }
+                        Pill("♭", s.accidentals == 2, SymbolSize) { s.putAccidentals(2) }
                     }
                     // Always laid out: the panel grows upwards, so a row appearing after the
                     // first tap would move the steppers under the finger (the next tap on Key + hit Capo +).
@@ -1034,7 +1049,7 @@ private fun Controls(
                         }
                     }
                 }
-                Panel.TEXT -> Column(Modifier.padding(horizontal = 20.dp, vertical = 12.dp)) {
+                Column(Modifier.padding(horizontal = 20.dp, vertical = 12.dp)) {
                     Stepper(stringResource(R.string.size), "${s.fontSize.toInt()}", { s.putFontSize(s.fontSize - 1) }, { s.putFontSize(s.fontSize + 1) })
                     Stepper(stringResource(R.string.spacing), "%.2f".format(s.lineSpacing), { s.putLineSpacing(s.lineSpacing - 0.05f) }, { s.putLineSpacing(s.lineSpacing + 0.05f) })
                     Spacer(Modifier.height(6.dp))
@@ -1049,7 +1064,7 @@ private fun Controls(
                         Themes.all.forEach { th -> Pill(stringResource(th.name), s.theme == th.id) { s.putTheme(th.id) } }
                     }
                 }
-                Panel.MORE -> Column(Modifier.padding(horizontal = 20.dp, vertical = 8.dp)) {
+                Column(Modifier.padding(horizontal = 20.dp, vertical = 8.dp)) {
                     ToggleRow(stringResource(R.string.left_handed), s.leftHanded) { s.putLeftHanded(it) }
                     ToggleRow(stringResource(R.string.tabs), s.showTabs) { s.putShowTabs(it) }
                     ToggleRow(stringResource(R.string.chord_diagrams), s.showDiagrams) { s.putShowDiagrams(it) }
@@ -1065,7 +1080,6 @@ private fun Controls(
                         Pill(stringResource(R.string.copy_diagnostic), false, onDiagnostic)
                     }
                 }
-                Panel.NONE -> {}
             }
             if (panel != Panel.NONE) HorizontalDivider(color = t.line, thickness = 0.5.dp)
             Row(Modifier.fillMaxWidth().height(60.dp).padding(horizontal = 10.dp), verticalAlignment = Alignment.CenterVertically) {

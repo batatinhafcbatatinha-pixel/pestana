@@ -340,7 +340,15 @@ fun AlbumScreen(state: AppState, album: AlbumRef) {
             if (list.isNotEmpty()) {
                 item { order.bar() }
                 if (order.shown.isEmpty()) item { EmptyState(stringResource(R.string.no_filter_match), stringResource(R.string.no_filter_match_body)) }
-                items(order.shown, key = { it.id }) { SongRow(state, it, order.shown) }
+                // The cover and the artist are at the top: each row has its track number, and only another artist's name.
+                val tracks = list.withIndex().associate { (i, s) -> s.id to i + 1 }
+                items(order.shown, key = { it.id }) { s ->
+                    ListRow(s.title, s.artist.takeIf { Source.loose(it) != Source.loose(album.artist) }, leading = {
+                        Box(Modifier.size(width = 28.dp, height = 42.dp), contentAlignment = Alignment.Center) {
+                            Text("${tracks[s.id] ?: ""}", color = LocalReading.current.muted, fontSize = 15.sp, maxLines = 1, softWrap = false)
+                        }
+                    }) { state.go(Screen.Song(s, order.shown)) }
+                }
             }
         }
     }
