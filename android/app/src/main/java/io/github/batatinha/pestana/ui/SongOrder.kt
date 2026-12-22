@@ -143,15 +143,22 @@ private class SheetFacts(val solo: Boolean, val riff: Boolean, val capo: Boolean
 private val factsCache = HashMap<String, SheetFacts>()
 
 /** Null while the song's sheet is not on the phone. */
-private fun sheetFacts(db: Db, s: SongRef): SheetFacts? {
-    val sheet = db.sheet(s.url) ?: return null
-    val cacheKey = s.url + "|" + sheet.text.length
+private fun sheetFacts(db: Db, url: String): SheetFacts? {
+    val sheet = db.sheet(url) ?: return null
+    val cacheKey = url + "|" + sheet.text.length
     synchronized(factsCache) { factsCache[cacheKey] }?.let { return it }
     // The solos view is the shortest thing to render; the flags cover the whole sheet.
     val r = JSONObject(Native.render(sheet.text, sheet.key, 0, false, 2, true, 0, 1000))
     val facts = SheetFacts(r.optBoolean("hasSolos"), r.optBoolean("hasRiffs"), sheet.capo > 0, sheet.tuning.trim())
     synchronized(factsCache) { factsCache[cacheKey] = facts }
     return facts
+}
+
+/** With the solos and riffs of the song's other sheets on the phone (its bass, Songsterr's tab), which the reader offers too. */
+private fun songFacts(db: Db, s: SongRef): SheetFacts? {
+    val own = sheetFacts(db, s.url) ?: return null
+    val all = listOf(own) + db.linkedSheets(s.id).map { it.url }.filter { it != s.url }.mapNotNull { sheetFacts(db, it) }
+    return SheetFacts(all.any { it.solo }, all.any { it.riff }, own.capo, own.tuning)
 }
 
 /** A list of songs as ordered and filtered, with the pills that choose how. */
@@ -220,7 +227,7 @@ fun rememberSongOrder(
     // Solos, riffs, capo and tuning come from the sheets saved on the phone.
     LaunchedEffect(songs, state.dataVersion) {
         facts = withContext(Dispatchers.Default) {
-            buildMap { songs.forEach { s -> runCatching { sheetFacts(state.db, s) }.getOrNull()?.let { put(s.id, it) } } }
+            buildMap { songs.forEach { s -> runCatching { songFacts(state.db, s) }.getOrNull()?.let { put(s.id, it) } } }
         }
     }
 

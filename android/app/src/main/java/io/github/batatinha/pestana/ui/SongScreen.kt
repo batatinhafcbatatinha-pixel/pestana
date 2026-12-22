@@ -161,6 +161,8 @@ fun SongScreen(state: AppState, entry: SongRef, queue: List<SongRef>, matches: L
     val failed = remember(song.id) { mutableStateMapOf<String, Boolean>() }
     var bassSheet by remember(song.id) { mutableStateOf<Sheet?>(null) }
     var bassMissing by remember(song.id) { mutableStateOf(false) }
+    /** The address found missing (null: the song named none), so that one that turns up later is still read. */
+    var bassTried by remember(song.id) { mutableStateOf<String?>(null) }
     var ugChecked by remember(song.id) { mutableStateOf(false) }
     var rendered by remember(song.id) { mutableStateOf<Rendered?>(null) }
     var chrome by remember { mutableStateOf(true) }
@@ -198,7 +200,7 @@ fun SongScreen(state: AppState, entry: SongRef, queue: List<SongRef>, matches: L
                 return
             }
             if (force || main?.url != sheet.url) {
-                extra.clear(); failed.clear(); bassSheet = null; bassMissing = false; ugChecked = false
+                extra.clear(); failed.clear(); bassSheet = null; bassMissing = false; bassTried = null; ugChecked = false
                 if (!picked) selected = 0
             }
             main = sheet
@@ -294,6 +296,12 @@ fun SongScreen(state: AppState, entry: SongRef, queue: List<SongRef>, matches: L
         else if (Source.isUg(m.url) && !ugChecked) ""
         else m.versions.firstOrNull { isBassVersion(it) && (nativeVariant(original, it.url, it.label) ||
             (original.source == SheetSource.ULTIMATE_GUITAR && original.info.kind == Recording.Kind.UNKNOWN && Source.isUg(it.url))) }?.url
+            // The best voted of the bass tabs the search offers under "More".
+            ?: found.takeIf { original.source == SheetSource.ULTIMATE_GUITAR }?.firstOrNull { ref ->
+                Source.ugKind(ref.url) == "bass" && Transcription(ref).let {
+                    original.sameSong(it) && it.info.kind == original.info.kind && it.info.scope == Recording.Scope.FULL
+                }
+            }?.url
             ?: Source.bassUrl(m.url).takeIf { original.source == SheetSource.CIFRA_CLUB && Source.isMainSheet(m.url) }
     }
     // Keyed on the address, not the sheet: the sheet changes as links are added to it, which must
@@ -302,7 +310,9 @@ fun SongScreen(state: AppState, entry: SongRef, queue: List<SongRef>, matches: L
     val wantBassNow = settings.instrument == "bass"
     LaunchedEffect(main?.url, bassUrl, wantBassNow) {
         val m = main ?: return@LaunchedEffect
-        if (bassSheet != null || bassMissing || bassUrl == "") return@LaunchedEffect
+        if (bassSheet != null || bassUrl == "" || (bassMissing && bassTried == bassUrl)) return@LaunchedEffect
+        bassTried = bassUrl
+        bassMissing = false
         val url = bassUrl ?: run {
             bassMissing = true
             return@LaunchedEffect
@@ -532,6 +542,17 @@ fun SongScreen(state: AppState, entry: SongRef, queue: List<SongRef>, matches: L
         scope.launch { scroll.animateScrollBy(dir * scroll.viewportSize * 0.8f) }
     }
 
+    // On its side the phone has little height: the bars leave as the sheet is scrolled down, and a tap brings them back.
+    val lying = androidx.compose.ui.platform.LocalConfiguration.current.screenHeightDp < 480
+    LaunchedEffect(lying) {
+        if (!lying) return@LaunchedEffect
+        var before = scroll.value
+        androidx.compose.runtime.snapshotFlow { scroll.value to scroll.isScrollInProgress }.collect { (now, byHand) ->
+            if (byHand && now > before && panel == Panel.NONE) chrome = false
+            before = now
+        }
+    }
+
     val focus = remember { FocusRequester() }
     LaunchedEffect(Unit) { runCatching { focus.requestFocus() } }
 
@@ -646,12 +667,13 @@ fun SongScreen(state: AppState, entry: SongRef, queue: List<SongRef>, matches: L
                         SelectChip(instruments, if (wantBass && !bassMissing) "bass" else instrument,
                             enabledOption = { id ->
                                 when (id) {
-                                    "bass" -> bassSheet != null || (!bassMissing && !bassUrl.isNullOrEmpty())
+                                    "bass" -> bassSheet != null || (!(bassMissing && bassTried == bassUrl) && !bassUrl.isNullOrEmpty())
                                     "ukulele", "cavaquinho" -> mainChords == true
                                     else -> true
                                 }
                             }) { settings.putInstrument(it) }
-                        if (!song.isLocal) {
+                        // One recording only: nothing to choose.
+                        if (!song.isLocal && siteRecordings.size > 1) {
                             val labels = siteRecordings.map { group ->
                                 val item = group.first()
                                 if (item.info.kind == Recording.Kind.UNKNOWN) stringResource(R.string.version_main)
@@ -749,7 +771,8 @@ fun SongScreen(state: AppState, entry: SongRef, queue: List<SongRef>, matches: L
                 }
             }
             if (!chrome) Spacer(Modifier.statusBarsPadding())
-            if (refreshing || loadingExact || (m != null && source == null)) LinearProgressIndicator(Modifier.fillMaxWidth(), color = t.chord, trackColor = t.bg)
+            // Before there is a sheet, the page below has its own bar.
+            if (m != null && (refreshing || loadingExact || source == null)) LinearProgressIndicator(Modifier.fillMaxWidth(), color = t.chord, trackColor = t.bg)
 
             BoxWithConstraints(Modifier.weight(1f).fillMaxWidth()) {
                 val avail = with(density) { (maxWidth - 32.dp).toPx() }
@@ -1196,7 +1219,11 @@ private fun SelectChip(
             options.forEach { (id, label) ->
                 androidx.compose.material3.DropdownMenuItem(
                     enabled = enabledOption(id),
-                    text = { Text(label, color = if (enabledOption(id)) t.text else t.muted, fontWeight = if (id == value) FontWeight.SemiBold else FontWeight.Normal) },
+                    text = {
+                        Text(if (enabledOption(id)) label else stringResource(R.string.option_not_in_song, label),
+                            color = if (enabledOption(id)) t.text else t.muted, fontWeight = if (id == value) FontWeight.SemiBold else FontWeight.Normal)
+                    },
+                    trailingIcon = if (id == value) ({ Icon(Ic.Check, null, Modifier.size(18.dp), tint = t.chord) }) else null,
                     onClick = { open = false; if (id != value) onSelect(id) },
                 )
             }
@@ -1232,7 +1259,7 @@ private fun VersionMenu(choices: List<VersionChoice>, discover: Boolean, load: s
                 .padding(start = 14.dp, end = 10.dp, top = 7.dp, bottom = 7.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            Text(stringResource(R.string.more), modifier = Modifier.widthIn(max = 190.dp),
+            Text(active?.label ?: stringResource(R.string.more), modifier = Modifier.widthIn(max = 190.dp),
                 color = if (!enabled) t.muted else if (active != null) t.bg else t.text, fontSize = 14.sp,
                 fontWeight = if (active != null) FontWeight.SemiBold else FontWeight.Normal,
                 maxLines = 1, overflow = TextOverflow.Ellipsis)
@@ -1242,6 +1269,7 @@ private fun VersionMenu(choices: List<VersionChoice>, discover: Boolean, load: s
             choices.forEach { choice ->
                 androidx.compose.material3.DropdownMenuItem(
                     text = { Text(choice.label, color = t.text, fontWeight = if (choice.active) FontWeight.SemiBold else FontWeight.Normal) },
+                    trailingIcon = if (choice.active) ({ Icon(Ic.Check, null, Modifier.size(18.dp), tint = t.chord) }) else null,
                     onClick = { open = false; if (!choice.active) choice.pick() },
                 )
             }
