@@ -251,7 +251,7 @@
     <string name="clear_history">Cancella cronologia</string>
     <string name="clear_history_sub">Elenco degli aperti di recente</string>
     <string name="about">Informazioni</string>
-    <string name="about_body">Pestana 0.1 · open source (MIT).\nGli accordi appartengono ai loro autori e ai siti di origine; l\'app li mostra solo per uso personale.</string>
+    <string name="about_body">Pestana %1$s · open source (MIT).\nGli accordi appartengono ai loro autori e ai siti di origine; l\'app li mostra solo per uso personale.</string>
     <string name="theme_system">Di sistema</string>
     <string name="theme_sample_lyric">"Quando io "</string>
     <string name="toast_backup_saved">Backup salvato</string>
@@ -378,9 +378,9 @@
         <item quantity="other">Backup ripristinato (%d elementi)</item>
     </plurals>
     <plurals name="offline_sheets_sub">
-        <item quantity="one">%d brano: preferiti, da playlist, da album preferiti e gli ultimi 10 aperti · tocca per eliminare</item>
-        <item quantity="many">%d brani: preferiti, da playlist, da album preferiti e gli ultimi 10 aperti · tocca per eliminare</item>
-        <item quantity="other">%d brani: preferiti, da playlist, da album preferiti e gli ultimi 10 aperti · tocca per eliminare</item>
+        <item quantity="one">%d brano: preferiti, da playlist, da album preferiti e gli ultimi 10 aperti</item>
+        <item quantity="many">%d brani: preferiti, da playlist, da album preferiti e gli ultimi 10 aperti</item>
+        <item quantity="other">%d brani: preferiti, da playlist, da album preferiti e gli ultimi 10 aperti</item>
     </plurals>
     <string name="tuning_e_standard">E (standard)</string>
     <string name="shape_previous">Diagramma precedente</string>
@@ -434,4 +434,8 @@
     <string name="searching_recordings">Ricerca delle registrazioni…</string>
     <string name="no_more_recordings">Nessuna altra registrazione trovata</string>
     <string name="search_more_results">Altri risultati</string>
+    <string name="search_site_silent">%1$s non ha risposto: potrebbero mancare risultati.</string>
+    <string name="option_not_in_song">%1$s · non c\'è in questo brano</string>
+    <string name="delete_offline_q">Eliminare gli accordi salvati?</string>
+    <string name="delete_offline_body">Non si aprono più offline e vengono salvati di nuovo quando si aprono i brani. Preferiti e playlist restano.</string>
 </resources>

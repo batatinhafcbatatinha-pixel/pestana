@@ -262,7 +262,7 @@
     <string name="clear_history">Clear history</string>
     <string name="clear_history_sub">Recently opened list</string>
     <string name="about">About</string>
-    <string name="about_body">Pestana 0.1 · open source (MIT).\nChord sheets belong to their authors and source websites; the app only displays them for personal use.</string>
+    <string name="about_body">Pestana %1$s · open source (MIT).\nChord sheets belong to their authors and source websites; the app only displays them for personal use.</string>
     <string name="theme_system">System</string>
     <string name="theme_sample_lyric">"When I "</string>
     <string name="toast_backup_saved">Backup saved</string>
@@ -374,8 +374,8 @@
         <item quantity="other">Backup restored (%d items)</item>
     </plurals>
     <plurals name="offline_sheets_sub">
-        <item quantity="one">%d sheet: favorites, from playlists, from favorite albums and the last 10 opened · tap to delete</item>
-        <item quantity="other">%d sheets: favorites, from playlists, from favorite albums and the last 10 opened · tap to delete</item>
+        <item quantity="one">%d sheet: favorites, from playlists, from favorite albums and the last 10 opened</item>
+        <item quantity="other">%d sheets: favorites, from playlists, from favorite albums and the last 10 opened</item>
     </plurals>
     <string name="tuning_e_standard">E (standard)</string>
     <string name="shape_previous">Previous diagram</string>
@@ -436,4 +436,8 @@
     <string name="not_now">Not now</string>
     <string name="site_check_done">Verified: %1$s answers again</string>
     <string name="error_site_check">%1$s asks to confirm you are a person. Open the check to continue.</string>
+    <string name="search_site_silent">%1$s did not answer: some results may be missing.</string>
+    <string name="option_not_in_song">%1$s · not in this song</string>
+    <string name="delete_offline_q">Delete the saved sheets?</string>
+    <string name="delete_offline_body">They stop opening offline, and are saved again as the songs are opened. Favorites and playlists stay.</string>
 </resources>

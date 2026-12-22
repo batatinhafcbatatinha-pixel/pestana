@@ -251,7 +251,7 @@
     <string name="clear_history">Wyczyść historię</string>
     <string name="clear_history_sub">Lista ostatnio otwieranych</string>
     <string name="about">O aplikacji</string>
-    <string name="about_body">Pestana 0.1 · open source (MIT).\nAkordy należą do ich autorów i stron źródłowych; aplikacja tylko je wyświetla do użytku osobistego.</string>
+    <string name="about_body">Pestana %1$s · open source (MIT).\nAkordy należą do ich autorów i stron źródłowych; aplikacja tylko je wyświetla do użytku osobistego.</string>
     <string name="theme_system">Systemowy</string>
     <string name="theme_sample_lyric">"Kiedy ja "</string>
     <string name="toast_backup_saved">Zapisano kopię zapasową</string>
@@ -393,10 +393,10 @@
         <item quantity="other">Przywrócono kopię (%d elementu)</item>
     </plurals>
     <plurals name="offline_sheets_sub">
-        <item quantity="one">%d utwór: ulubione, z playlist, z ulubionych albumów i 10 ostatnio otwartych · dotknij, by usunąć</item>
-        <item quantity="few">%d utwory: ulubione, z playlist, z ulubionych albumów i 10 ostatnio otwartych · dotknij, by usunąć</item>
-        <item quantity="many">%d utworów: ulubione, z playlist, z ulubionych albumów i 10 ostatnio otwartych · dotknij, by usunąć</item>
-        <item quantity="other">%d utworu: ulubione, z playlist, z ulubionych albumów i 10 ostatnio otwartych · dotknij, by usunąć</item>
+        <item quantity="one">%d utwór: ulubione, z playlist, z ulubionych albumów i 10 ostatnio otwartych</item>
+        <item quantity="few">%d utwory: ulubione, z playlist, z ulubionych albumów i 10 ostatnio otwartych</item>
+        <item quantity="many">%d utworów: ulubione, z playlist, z ulubionych albumów i 10 ostatnio otwartych</item>
+        <item quantity="other">%d utworu: ulubione, z playlist, z ulubionych albumów i 10 ostatnio otwartych</item>
     </plurals>
     <string name="tuning_e_standard">E (standard)</string>
     <string name="shape_previous">Poprzedni chwyt</string>
@@ -452,4 +452,8 @@
     <string name="searching_recordings">Wyszukiwanie nagrań…</string>
     <string name="no_more_recordings">Nie znaleziono innych nagrań</string>
     <string name="search_more_results">Więcej wyników</string>
+    <string name="search_site_silent">%1$s nie odpowiada: może brakować wyników.</string>
+    <string name="option_not_in_song">%1$s · brak w tym utworze</string>
+    <string name="delete_offline_q">Usunąć zapisane utwory?</string>
+    <string name="delete_offline_body">Nie otworzą się offline i zapiszą się ponownie po otwarciu. Ulubione i playlisty zostaną.</string>
 </resources>

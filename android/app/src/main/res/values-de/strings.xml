@@ -251,7 +251,7 @@
     <string name="clear_history">Verlauf löschen</string>
     <string name="clear_history_sub">Liste der zuletzt geöffneten</string>
     <string name="about">Über</string>
-    <string name="about_body">Pestana 0.1 · Open Source (MIT).\nDie Akkorde gehören ihren Urhebern und Quellseiten; die App zeigt sie nur für den persönlichen Gebrauch an.</string>
+    <string name="about_body">Pestana %1$s · Open Source (MIT).\nDie Akkorde gehören ihren Urhebern und Quellseiten; die App zeigt sie nur für den persönlichen Gebrauch an.</string>
     <string name="theme_system">Systemdesign</string>
     <string name="theme_sample_lyric">"Wenn ich "</string>
     <string name="toast_backup_saved">Backup gespeichert</string>
@@ -363,8 +363,8 @@
         <item quantity="other">Backup wiederhergestellt (%d Einträge)</item>
     </plurals>
     <plurals name="offline_sheets_sub">
-        <item quantity="one">%d Song: Favoriten, aus Playlists, aus Lieblingsalben und die 10 zuletzt geöffneten · zum Löschen tippen</item>
-        <item quantity="other">%d Songs: Favoriten, aus Playlists, aus Lieblingsalben und die 10 zuletzt geöffneten · zum Löschen tippen</item>
+        <item quantity="one">%d Song: Favoriten, aus Playlists, aus Lieblingsalben und die 10 zuletzt geöffneten</item>
+        <item quantity="other">%d Songs: Favoriten, aus Playlists, aus Lieblingsalben und die 10 zuletzt geöffneten</item>
     </plurals>
     <string name="tuning_e_standard">E (Standard)</string>
     <string name="shape_previous">Vorheriges Griffbild</string>
@@ -418,4 +418,8 @@
     <string name="searching_recordings">Suche nach Aufnahmen…</string>
     <string name="no_more_recordings">Keine weiteren Aufnahmen gefunden</string>
     <string name="search_more_results">Weitere Ergebnisse</string>
+    <string name="search_site_silent">%1$s hat nicht geantwortet: Es können Ergebnisse fehlen.</string>
+    <string name="option_not_in_song">%1$s · nicht bei diesem Song</string>
+    <string name="delete_offline_q">Gespeicherte Songs löschen?</string>
+    <string name="delete_offline_body">Sie öffnen sich nicht mehr offline und werden beim Öffnen wieder gespeichert. Favoriten und Playlists bleiben.</string>
 </resources>

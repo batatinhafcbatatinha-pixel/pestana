@@ -251,7 +251,7 @@
     <string name="clear_history">Limpar histórico</string>
     <string name="clear_history_sub">Lista de abertas recentemente</string>
     <string name="about">Sobre</string>
-    <string name="about_body">Pestana 0.1 · código aberto (MIT).\nAs cifras pertencem aos seus autores e sites de origem; o app só as exibe para uso pessoal.</string>
+    <string name="about_body">Pestana %1$s · código aberto (MIT).\nAs cifras pertencem aos seus autores e sites de origem; o app só as exibe para uso pessoal.</string>
     <string name="theme_system">Do sistema</string>
     <string name="theme_sample_lyric">"Quando eu "</string>
     <string name="toast_backup_saved">Backup salvo</string>
@@ -378,9 +378,9 @@
         <item quantity="other">Backup restaurado (%d itens)</item>
     </plurals>
     <plurals name="offline_sheets_sub">
-        <item quantity="one">%d cifra: favoritas, de playlists, de álbuns favoritos e as 10 últimas abertas · toque para apagar</item>
-        <item quantity="many">%d cifras: favoritas, de playlists, de álbuns favoritos e as 10 últimas abertas · toque para apagar</item>
-        <item quantity="other">%d cifras: favoritas, de playlists, de álbuns favoritos e as 10 últimas abertas · toque para apagar</item>
+        <item quantity="one">%d cifra: favoritas, de playlists, de álbuns favoritos e as 10 últimas abertas</item>
+        <item quantity="many">%d cifras: favoritas, de playlists, de álbuns favoritos e as 10 últimas abertas</item>
+        <item quantity="other">%d cifras: favoritas, de playlists, de álbuns favoritos e as 10 últimas abertas</item>
     </plurals>
     <string name="tuning_e_standard">E (padrão)</string>
     <string name="shape_previous">Desenho anterior</string>
@@ -441,4 +441,8 @@
     <string name="not_now">Agora não</string>
     <string name="site_check_done">Verificado: o %1$s voltou a responder</string>
     <string name="error_site_check">O %1$s pede para confirmar que você é uma pessoa. Abra a verificação para continuar.</string>
+    <string name="search_site_silent">%1$s não respondeu: podem faltar resultados.</string>
+    <string name="option_not_in_song">%1$s · não há nesta música</string>
+    <string name="delete_offline_q">Apagar as cifras salvas?</string>
+    <string name="delete_offline_body">Elas deixam de abrir sem internet e voltam a ser salvas quando as músicas são abertas. Favoritas e playlists continuam.</string>
 </resources>

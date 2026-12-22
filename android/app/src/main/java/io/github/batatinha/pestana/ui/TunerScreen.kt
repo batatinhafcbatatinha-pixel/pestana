@@ -267,7 +267,10 @@ fun TunerScreen(state: AppState) {
             containerColor = t.surface,
             title = { Text(stringResource(R.string.tuning)) },
             text = {
-                LazyColumn(Modifier.height(420.dp)) {
+                // Opens on the tuning in use: its row, the groups' titles above it counted.
+                val at = Tunings.all.indexOfFirst { it.id == s.tuning }.coerceAtLeast(0)
+                val row = at + Tunings.all.take(at + 1).distinctBy { it.group }.size
+                LazyColumn(Modifier.height(420.dp), state = androidx.compose.foundation.lazy.rememberLazyListState((row - 2).coerceAtLeast(0))) {
                     var lastGroup = 0
                     Tunings.all.forEach { tu ->
                         if (tu.group != lastGroup) {

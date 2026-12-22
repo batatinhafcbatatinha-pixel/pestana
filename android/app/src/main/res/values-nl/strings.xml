@@ -251,7 +251,7 @@
     <string name="clear_history">Geschiedenis wissen</string>
     <string name="clear_history_sub">Lijst van recent geopende</string>
     <string name="about">Over</string>
-    <string name="about_body">Pestana 0.1 · open source (MIT).\nDe akkoorden zijn van hun makers en bronsites; de app toont ze alleen voor persoonlijk gebruik.</string>
+    <string name="about_body">Pestana %1$s · open source (MIT).\nDe akkoorden zijn van hun makers en bronsites; de app toont ze alleen voor persoonlijk gebruik.</string>
     <string name="theme_system">Van het systeem</string>
     <string name="theme_sample_lyric">"Als ik "</string>
     <string name="toast_backup_saved">Back-up opgeslagen</string>
@@ -363,8 +363,8 @@
         <item quantity="other">Back-up teruggezet (%d items)</item>
     </plurals>
     <plurals name="offline_sheets_sub">
-        <item quantity="one">%d nummer: favorieten, uit playlists, uit favoriete albums en de laatste 10 geopende · tik om te wissen</item>
-        <item quantity="other">%d nummers: favorieten, uit playlists, uit favoriete albums en de laatste 10 geopende · tik om te wissen</item>
+        <item quantity="one">%d nummer: favorieten, uit playlists, uit favoriete albums en de laatste 10 geopende</item>
+        <item quantity="other">%d nummers: favorieten, uit playlists, uit favoriete albums en de laatste 10 geopende</item>
     </plurals>
     <string name="tuning_e_standard">E (standaard)</string>
     <string name="shape_previous">Vorig akkoorddiagram</string>
@@ -418,4 +418,8 @@
     <string name="searching_recordings">Opnamen zoeken…</string>
     <string name="no_more_recordings">Geen andere opnamen gevonden</string>
     <string name="search_more_results">Meer resultaten</string>
+    <string name="search_site_silent">%1$s antwoordde niet: er kunnen resultaten ontbreken.</string>
+    <string name="option_not_in_song">%1$s · niet bij dit nummer</string>
+    <string name="delete_offline_q">Opgeslagen nummers wissen?</string>
+    <string name="delete_offline_body">Ze openen niet meer offline en worden weer opgeslagen als je ze opent. Favorieten en playlists blijven.</string>
 </resources>

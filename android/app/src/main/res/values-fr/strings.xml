@@ -251,7 +251,7 @@
     <string name="clear_history">Effacer l\'historique</string>
     <string name="clear_history_sub">Liste des partitions ouvertes récemment</string>
     <string name="about">À propos</string>
-    <string name="about_body">Pestana 0.1 · open source (MIT).\nLes partitions appartiennent à leurs auteurs et sites d\'origine ; l\'app ne fait que les afficher pour un usage personnel.</string>
+    <string name="about_body">Pestana %1$s · open source (MIT).\nLes partitions appartiennent à leurs auteurs et sites d\'origine ; l\'app ne fait que les afficher pour un usage personnel.</string>
     <string name="theme_system">Du système</string>
     <string name="theme_sample_lyric">"Quand je "</string>
     <string name="toast_backup_saved">Sauvegarde enregistrée</string>
@@ -378,9 +378,9 @@
         <item quantity="other">Sauvegarde restaurée (%d éléments)</item>
     </plurals>
     <plurals name="offline_sheets_sub">
-        <item quantity="one">%d partition : favorites, des playlists, des albums favoris et les 10 dernières ouvertes · touchez pour supprimer</item>
-        <item quantity="many">%d partitions : favorites, des playlists, des albums favoris et les 10 dernières ouvertes · touchez pour supprimer</item>
-        <item quantity="other">%d partitions : favorites, des playlists, des albums favoris et les 10 dernières ouvertes · touchez pour supprimer</item>
+        <item quantity="one">%d partition : favorites, des playlists, des albums favoris et les 10 dernières ouvertes</item>
+        <item quantity="many">%d partitions : favorites, des playlists, des albums favoris et les 10 dernières ouvertes</item>
+        <item quantity="other">%d partitions : favorites, des playlists, des albums favoris et les 10 dernières ouvertes</item>
     </plurals>
     <string name="tuning_e_standard">E (standard)</string>
     <string name="shape_previous">Diagramme précédent</string>
@@ -434,4 +434,8 @@
     <string name="searching_recordings">Recherche en cours…</string>
     <string name="no_more_recordings">Aucun autre enregistrement trouvé</string>
     <string name="search_more_results">Plus de résultats</string>
+    <string name="search_site_silent">%1$s n\'a pas répondu : des résultats peuvent manquer.</string>
+    <string name="option_not_in_song">%1$s · absent de ce morceau</string>
+    <string name="delete_offline_q">Supprimer les partitions enregistrées ?</string>
+    <string name="delete_offline_body">Elles ne s\'ouvrent plus hors ligne et sont enregistrées à nouveau quand on ouvre les morceaux. Les favoris et les playlists restent.</string>
 </resources>

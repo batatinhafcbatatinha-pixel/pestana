@@ -41,6 +41,7 @@ fun SettingsScreen(state: AppState) {
     val s = state.settings
     val ctx = LocalContext.current
     var cached by remember { mutableIntStateOf(state.db.cachedCount()) }
+    var askClear by remember { androidx.compose.runtime.mutableStateOf(false) }
 
     val exporter = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/json")) { uri ->
         if (uri == null) return@rememberLauncherForActivityResult
@@ -83,13 +84,9 @@ fun SettingsScreen(state: AppState) {
                 Stepper(stringResource(R.string.line_spacing), "%.2f".format(s.lineSpacing), { s.putLineSpacing(s.lineSpacing - 0.05f) }, { s.putLineSpacing(s.lineSpacing + 0.05f) })
             }
             SectionTitle(stringResource(R.string.chord_color))
-            Row(Modifier.horizontalScroll(rememberScrollState()).padding(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                ChordColors.all.forEachIndexed { i, (name, _) -> Pill(stringResource(name), s.chordColor == i) { s.putChordColor(i) } }
-            }
+            ColorRow(ChordColors.all.map { it.first }, s.chordColor) { s.putChordColor(it) }
             SectionTitle(stringResource(R.string.lyric_color))
-            Row(Modifier.horizontalScroll(rememberScrollState()).padding(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                LyricColors.all.forEachIndexed { i, (name, _) -> Pill(stringResource(name), s.lyricColor == i) { s.putLyricColor(i) } }
-            }
+            ColorRow(LyricColors.all.map { it.first }, s.lyricColor) { s.putLyricColor(it) }
             SectionTitle(stringResource(R.string.sheets))
             Column(Modifier.padding(horizontal = 20.dp)) {
                 ToggleRow(stringResource(R.string.show_tabs), s.showTabs, stringResource(R.string.show_tabs_sub)) { s.putShowTabs(it) }
@@ -111,7 +108,7 @@ fun SettingsScreen(state: AppState) {
             ListRow(stringResource(R.string.backup), stringResource(R.string.backup_sub)) { exporter.launch("pestana-backup.json") }
             ListRow(stringResource(R.string.restore_backup), stringResource(R.string.restore_backup_sub)) { importer.launch(arrayOf("application/json", "text/plain", "*/*")) }
             ListRow(stringResource(R.string.offline_sheets), androidx.compose.ui.res.pluralStringResource(R.plurals.offline_sheets_sub, cached, cached)) {
-                state.db.clearCache(); cached = 0; state.toast = ctx.getString(R.string.toast_cache_cleared)
+                if (cached > 0) askClear = true
             }
             ListRow(stringResource(R.string.clear_history), stringResource(R.string.clear_history_sub)) { state.db.clearRecents(); state.changed(); state.toast = ctx.getString(R.string.toast_history_cleared) }
             SectionTitle(stringResource(R.string.updates))
@@ -128,11 +125,37 @@ fun SettingsScreen(state: AppState) {
             ) { if (u != null) state.installUpdate() else state.checkUpdate(manual = true) }
             SectionTitle(stringResource(R.string.about))
             Text(
-                stringResource(R.string.about_body),
+                stringResource(R.string.about_body, io.github.batatinha.pestana.Updates.installedVersion(ctx)),
                 color = t.muted, fontSize = 13.sp, modifier = Modifier.padding(horizontal = 20.dp),
             )
             Spacer(Modifier.height(32.dp))
         }
+    }
+    if (askClear) {
+        androidx.compose.material3.AlertDialog(
+            onDismissRequest = { askClear = false },
+            containerColor = t.surface,
+            title = { Text(stringResource(R.string.delete_offline_q), color = t.text) },
+            text = { Text(stringResource(R.string.delete_offline_body), color = t.muted) },
+            confirmButton = {
+                androidx.compose.material3.TextButton(onClick = {
+                    askClear = false
+                    state.db.clearCache(); cached = 0; state.toast = ctx.getString(R.string.toast_cache_cleared)
+                }) { Text(stringResource(R.string.delete), color = t.chord) }
+            },
+            dismissButton = { androidx.compose.material3.TextButton(onClick = { askClear = false }) { Text(stringResource(R.string.cancel)) } },
+        )
+    }
+}
+
+/** A row of choices, scrolled so that the one picked is in sight. */
+@Composable
+private fun ColorRow(names: List<Int>, picked: Int, onPick: (Int) -> Unit) {
+    val row = androidx.compose.foundation.lazy.rememberLazyListState((picked - 1).coerceAtLeast(0))
+    androidx.compose.foundation.lazy.LazyRow(
+        state = row, contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        items(names.size) { i -> Pill(stringResource(names[i]), picked == i) { onPick(i) } }
     }
 }
 
