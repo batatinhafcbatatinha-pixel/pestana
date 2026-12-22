@@ -66,6 +66,47 @@ final class Store {
             exec("UPDATE playlists SET modified = created")
             exec("PRAGMA user_version = 3")
         }
+        if (query("PRAGMA user_version") { $0.int(0) }.first ?? 0) < 4 {
+            cleanNames()
+            exec("PRAGMA user_version = 4")
+        }
+    }
+
+    /// Names kept as Ultimate Guitar writes them ("Legi&atilde;o") or with the site's badge, and
+    /// sheets read with such letters in them: those are read again when opened.
+    private func cleanNames() {
+        for table in ["playlist_items", "recents", "favs", "sheets", "album_songs"] {
+            exec("UPDATE \(table) SET title = RTRIM(SUBSTR(title, 1, LENGTH(title) - 18)) WHERE title LIKE '% (Cifra verificada)'")
+        }
+        let columns = [("playlist_items", "title"), ("playlist_items", "artist"), ("recents", "title"), ("recents", "artist"),
+                       ("favs", "title"), ("favs", "sub"), ("sheets", "title"), ("sheets", "artist"), ("user_versions", "title"), ("user_versions", "artist")]
+        for (table, column) in columns {
+            for name in query("SELECT DISTINCT \(column) FROM \(table) WHERE \(column) LIKE '%&%;%'", [], { $0.str(0) }) {
+                exec("UPDATE \(table) SET \(column) = ? WHERE \(column) = ?", [Store.plain(name), name])
+            }
+        }
+        exec("UPDATE sheets SET fetched = 0 WHERE url NOT LIKE 'local:%' AND text GLOB '*&[a-zA-Z]*;*'")
+    }
+
+    /// The letters and marks HTML names, written as themselves (the core does it for what is read now).
+    private static func plain(_ s: String) -> String {
+        // U+00C0 to U+00FF, in order.
+        let latin = """
+        Agrave Aacute Acirc Atilde Auml Aring AElig Ccedil Egrave Eacute Ecirc Euml Igrave Iacute Icirc Iuml \
+        ETH Ntilde Ograve Oacute Ocirc Otilde Ouml times Oslash Ugrave Uacute Ucirc Uuml Yacute THORN szlig \
+        agrave aacute acirc atilde auml aring aelig ccedil egrave eacute ecirc euml igrave iacute icirc iuml \
+        eth ntilde ograve oacute ocirc otilde ouml divide oslash ugrave uacute ucirc uuml yacute thorn yuml
+        """.split(separator: " ")
+        var out = s
+        for (i, name) in latin.enumerated() {
+            guard let u = Unicode.Scalar(UInt32(0xC0 + i)) else { continue }
+            out = out.replacingOccurrences(of: "&\(name);", with: String(Character(u)))
+        }
+        let marks = [("lsquo", "‘"), ("rsquo", "’"), ("ldquo", "“"), ("rdquo", "”"), ("acute", "´"), ("iexcl", "¡"), ("iquest", "¿"),
+                     ("middot", "·"), ("bull", "•"), ("ndash", "–"), ("mdash", "—"), ("hellip", "…"), ("nbsp", " "),
+                     ("quot", "\""), ("apos", "'"), ("lt", "<"), ("gt", ">"), ("amp", "&")]
+        for (name, mark) in marks { out = out.replacingOccurrences(of: "&\(name);", with: mark) }
+        return out
     }
 
     deinit { sqlite3_close(db) }
@@ -140,6 +181,11 @@ final class Store {
     func otherSheetFor(_ songId: String, except url: String) -> Sheet? {
         guard let other = query("SELECT url FROM sheets WHERE song_id = ? AND url != ? LIMIT 1", [songId, url], { $0.str(0) }).first else { return nil }
         return sheet(other)
+    }
+
+    /// Every sheet of the song on the device (its bass, its tab, the other site's).
+    func linkedSheets(_ songId: String) -> [Sheet] {
+        query("SELECT url FROM sheets WHERE song_id = ?", [songId]) { $0.str(0) }.compactMap { sheet($0) }
     }
 
     func hasSheet(_ url: String) -> Bool {

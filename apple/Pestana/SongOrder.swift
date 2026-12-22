@@ -190,7 +190,10 @@ final class SongOrder: ObservableObject {
         if info.isEmpty { info = store.songInfo() }
         var sheets: [(String, String, String, Int, String)] = []
         for s in songs {
-            if let sh = store.sheet(s.url) { sheets.append((s.id, sh.text, sh.key, sh.capo, sh.tuning)) }
+            guard let own = store.sheet(s.url) else { continue }
+            sheets.append((s.id, own.text, own.key, own.capo, own.tuning))
+            // The solos and riffs of the song's other sheets count too: the reader offers them.
+            for sh in store.linkedSheets(s.id) where sh.url != own.url { sheets.append((s.id, sh.text, sh.key, sh.capo, sh.tuning)) }
         }
         let list = sheets
         let found = await Task.detached { () -> [String: SheetFacts] in
@@ -199,10 +202,13 @@ final class SongOrder: ObservableObject {
                 // The solos view is the shortest thing to render; the flags cover the whole sheet.
                 let json = Core.render(text, key: key, transpose: 0, simplify: false, view: 2, showTabs: true, accidentals: 0, cols: 1000)
                 let o = (try? JSONSerialization.jsonObject(with: Data(json.utf8))) as? [String: Any] ?? [:]
-                out[id] = SheetFacts(
-                    solo: o["hasSolos"] as? Bool ?? false, riff: o["hasRiffs"] as? Bool ?? false,
-                    capo: capo > 0, tuning: tuning.trimmingCharacters(in: .whitespaces)
-                )
+                let solo = o["hasSolos"] as? Bool ?? false, riff = o["hasRiffs"] as? Bool ?? false
+                // The song's own sheet comes first: the capo and the tuning are its.
+                if let own = out[id] {
+                    out[id] = SheetFacts(solo: own.solo || solo, riff: own.riff || riff, capo: own.capo, tuning: own.tuning)
+                } else {
+                    out[id] = SheetFacts(solo: solo, riff: riff, capo: capo > 0, tuning: tuning.trimmingCharacters(in: .whitespaces))
+                }
             }
             return out
         }.value

@@ -157,8 +157,48 @@ enum Source {
     static func search(_ query: String, limit: Int = 10) async throws -> SearchResults {
         let q = query.trimmingCharacters(in: .whitespaces).addingPercentEncoding(withAllowedCharacters: .urlQueryAllowed) ?? ""
         let (code, body) = try await get(searchURL + q + "&limit=\(limit)")
-        guard code == 200 else { throw SourceError.message(String(localized: "Busca indisponível (\(code))")) }
-        return parseSearch(body)
+        if code == 200 { return parseSearch(body) }
+        // The search itself is broken there: the site's suggestions still answer. Not when it refuses this connection.
+        if code != 403, code != 429, let found = await suggestions(query) { return found }
+        throw SourceError.message(String(localized: "Busca indisponível (\(code))"))
+    }
+
+    // What the site's own search box suggests: fewer answers (about ten), and no albums, which Letras has at the same address.
+    private static let suggestionsURL = "https://solr.sscdn.co/cc/h2/?q="
+    private static let photosURL = "https://akamai.sscdn.co/letras/250x250/fotos/"
+
+    private static func suggestions(_ query: String) async -> SearchResults? {
+        let q = query.trimmingCharacters(in: .whitespaces).addingPercentEncoding(withAllowedCharacters: .alphanumerics) ?? ""
+        guard let r = try? await get(suggestionsURL + q), r.0 == 200,
+              let a = r.1.firstIndex(of: "{"), let b = r.1.lastIndex(of: "}"), a < b,
+              let o = (try? JSONSerialization.jsonObject(with: Data(String(r.1[a...b]).utf8))) as? [String: Any],
+              let docs = (o["response"] as? [String: Any])?["docs"] as? [[String: Any]] else { return nil }
+        var out = SearchResults()
+        var pics: [String: String] = [:]
+        for d in docs {
+            let dns = field(d, "d")
+            if dns.isEmpty { continue }
+            switch field(d, "t") {
+            case "1":
+                if out.artists.contains(where: { $0.slug == dns }) { continue }
+                let photo = field(d, "i")
+                let img = photo.isEmpty ? "" : photosURL + photo.replacingOccurrences(of: "-tb.", with: ".")
+                out.artists.append(ArtistRef(slug: dns, name: field(d, "a").isEmpty ? field(d, "m") : field(d, "a"), img: img))
+                if !img.isEmpty { pics[dns] = img }
+            case "2":
+                let id = "\(dns)/\(field(d, "u"))"
+                if field(d, "u").isEmpty || out.songs.contains(where: { $0.id == id }) { continue }
+                out.songs.append(SongRef(id: id, title: field(d, "m"), artist: field(d, "a")))
+            default: break
+            }
+        }
+        for d in await letrasDocs(query) where field(d, "t") == "3" && !field(d, "urlal").isEmpty {
+            let al = AlbumRef(slug: field(d, "urlal"), name: field(d, "txt").trimmingCharacters(in: .whitespaces), artist: field(d, "art"),
+                              artistSlug: field(d, "dns"), year: field(d, "lanc"), img: field(d, "imgm"))
+            if !out.albums.contains(where: { $0.key == al.key }) { out.albums.append(al) }
+        }
+        Images.shared.remember(pics)
+        return out
     }
 
     static func parseSearch(_ body: String) -> SearchResults {
@@ -537,7 +577,10 @@ enum Source {
         let q = query.trimmingCharacters(in: .whitespaces).addingPercentEncoding(withAllowedCharacters: .alphanumerics) ?? ""
         let type = kind.flatMap { ugTypes[$0] }.map { "&type=\($0)" } ?? ""
         let (code, body) = try await get(ugSearchURL + q + type, agent: desktopUA)
-        guard code == 200 else { throw SourceError.message(String(localized: "Busca do Ultimate Guitar indisponível (\(code))")) }
+        // With nothing found the site answers its page, empty, as a 404.
+        guard code == 200 || (code == 404 && body.contains("js-store")) else {
+            throw SourceError.message(String(localized: "Busca do Ultimate Guitar indisponível (\(code))"))
+        }
         let json = await Task.detached { Core.ugSearch(body) }.value
         let o = (try? JSONSerialization.jsonObject(with: Data(json.utf8))) as? [String: Any] ?? [:]
         return (o["results"] as? [[String: Any]] ?? []).compactMap { r in
@@ -650,8 +693,9 @@ enum Source {
         var title = sheet.title
         for suffix in [" (Tab)", " (Baixo)"] where title.hasSuffix(suffix) { title.removeLast(suffix.count) }
         let found = try? await ugSearch("\(sheet.artist) \(title)")
-        ugLooked.insert(sheet.url)
+        // A search that failed is asked again the next time the song opens.
         guard let found else { return [] }
+        ugLooked.insert(sheet.url)
         func same(_ a: String, _ b: String) -> Bool {
             a.trimmingCharacters(in: .whitespaces).caseInsensitiveCompare(b.trimmingCharacters(in: .whitespaces)) == .orderedSame
         }
