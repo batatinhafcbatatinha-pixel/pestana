@@ -93,6 +93,15 @@ struct SongView: View {
     @State private var switching = false
     /// Versions of this song added by their own link ("…/versao-2.html").
     @State private var userVersions: [UserVersion] = []
+    /// On its side the phone has little height: the bars leave as the sheet is scrolled down, and a tap brings them back.
+    @State private var bars = true
+    @State private var barsBack = Date.distantPast
+    #if os(iOS)
+    @Environment(\.verticalSizeClass) private var heightClass
+    private var lying: Bool { heightClass == .compact }
+    #else
+    private var lying: Bool { false }
+    #endif
 
     private var shown: SongRef { current ?? song }
 
@@ -230,36 +239,13 @@ struct SongView: View {
 
     var body: some View {
         VStack(spacing: 0) {
-            // Where the sheet comes from and the instrument, for this sheet and the next ones.
-            HStack(spacing: 8) {
-                if !shown.isLocal, let m = main {
-                    SelectChip(options: siteChoices, value: Source.isUg(m.url) ? "ug" : "cifraclub") { settings.source = $0 }
-                }
-                SelectChip(options: instrumentChoices, value: instrument) { settings.instrument = $0 }
-                Spacer()
-                if switching { ProgressView().controlSize(.small) }
-            }
-            .padding(.horizontal, 16).padding(.top, 6)
-            if sections.count > 1 {
-                ScrollView(.horizontal, showsIndicators: false) {
-                    HStack(spacing: 8) {
-                        ForEach(sections.indices, id: \.self) { i in
-                            Pill(text: versionTitle(sections[i].label), selected: i == selected) {
-                                selected = i
-                                picked = true
-                                prefs.section = i == 0 ? "" : sections[i].label
-                            }
-                        }
-                    }
-                    .padding(.horizontal, 16).padding(.vertical, 6)
-                }
-                Divider().overlay(t.line)
-            }
+            if bars { topBar }
             GeometryReader { geo in
                 content(width: geo.size.width)
                     .onAppear { updateCols(geo.size.width) }
                     .onChange(of: geo.size.width) { updateCols($0) }
                     .onChange(of: settings.fontSize) { _ in updateCols(geo.size.width) }
+                    .onChange(of: lying) { _ in showBars() }
             }
             // With the options open, a tap outside them only closes them: it must
             // not reach the chords underneath.
@@ -268,9 +254,10 @@ struct SongView: View {
                     Color.clear.contentShape(Rectangle()).onTapGesture { withAnimation { panel = .none } }
                 }
             }
-            controls
+            if bars { controls }
         }
         .background(t.bg.ignoresSafeArea())
+        .modifier(SystemBars(hidden: !bars))
         .navigationTitle(main?.title ?? shown.title)
         #if os(iOS)
         .navigationBarTitleDisplayMode(.inline)
@@ -305,7 +292,7 @@ struct SongView: View {
         .task(id: section?.url) { await loadSection() }
         .task(id: renderKey) { await render() }
         .onChange(of: prefs) { model.store.savePrefs(shown.id, $0) }
-        .onAppear { keepAwake(settings.keepScreenOn) }
+        .onAppear { keepAwake(settings.keepScreenOn); showBars() }
         .onDisappear { keepAwake(false); auto = false }
         .sheet(isPresented: $addToList) {
             AddToPlaylistSheet(song: SongRef(id: shown.id, title: main?.title ?? shown.title, artist: main?.artist ?? shown.artist))
@@ -335,6 +322,36 @@ struct SongView: View {
             .padding(28)
             .background(t.surface)
             .environment(\.reading, t)
+        }
+    }
+
+    private var topBar: some View {
+        VStack(spacing: 0) {
+            // Where the sheet comes from and the instrument, for this sheet and the next ones.
+            HStack(spacing: 8) {
+                if !shown.isLocal, let m = main {
+                    SelectChip(options: siteChoices, value: Source.isUg(m.url) ? "ug" : "cifraclub") { settings.source = $0 }
+                }
+                SelectChip(options: instrumentChoices, value: instrument) { settings.instrument = $0 }
+                Spacer()
+                if switching { ProgressView().controlSize(.small) }
+            }
+            .padding(.horizontal, 16).padding(.top, 6)
+            if sections.count > 1 {
+                ScrollView(.horizontal, showsIndicators: false) {
+                    HStack(spacing: 8) {
+                        ForEach(sections.indices, id: \.self) { i in
+                            Pill(text: versionTitle(sections[i].label), selected: i == selected) {
+                                selected = i
+                                picked = true
+                                prefs.section = i == 0 ? "" : sections[i].label
+                            }
+                        }
+                    }
+                    .padding(.horizontal, 16).padding(.vertical, 6)
+                }
+                Divider().overlay(t.line)
+            }
         }
     }
 
@@ -389,7 +406,7 @@ struct SongView: View {
                             lineView(rendered.lines[i])
                                 .id(i)
                                 .onAppear { visible.insert(i) }
-                                .onDisappear { visible.remove(i) }
+                                .onDisappear { lineLeft(i) }
                         }
                         footer.id(-1)
                         Spacer().frame(height: 120)
@@ -445,7 +462,20 @@ struct SongView: View {
             .padding(.vertical, extra / 2)
             .frame(maxWidth: .infinity, alignment: .leading)
             .contentShape(Rectangle())
-            .onTapGesture { withAnimation { panel = .none } }
+            .onTapGesture { withAnimation { panel = .none; showBars() } }
+    }
+
+    private func showBars() {
+        bars = true
+        barsBack = Date()
+    }
+
+    /// A line left the screen; by the top, the sheet is being scrolled down.
+    private func lineLeft(_ i: Int) {
+        visible.remove(i)
+        // The bars coming back push lines out too: not a scroll.
+        guard lying, bars, !auto, panel == .none, Date().timeIntervalSince(barsBack) > 0.6, i < (visible.min() ?? 0) else { return }
+        withAnimation { bars = false }
     }
 
     private var infoLine: some View {
@@ -516,13 +546,15 @@ struct SongView: View {
                 }
                 .padding(.horizontal, 16).padding(.top, 12)
             }
-            switch panel {
-            case .key: keyPanel
-            case .text: textPanel
-            case .more: morePanel
-            case .none: EmptyView()
+            if panel != .none {
+                // The three parts keep one height, the tallest one's, so that nothing jumps from one to the other.
+                ZStack(alignment: .top) {
+                    part(.key) { keyPanel }
+                    part(.text) { textPanel }
+                    part(.more) { morePanel }
+                }
+                Divider().overlay(t.line)
             }
-            if panel != .none { Divider().overlay(t.line) }
             HStack(spacing: 10) {
                 Button { auto.toggle(); if auto { panel = .none } } label: {
                     Image(systemName: auto ? "pause.fill" : "play.fill")
@@ -544,6 +576,14 @@ struct SongView: View {
             .padding(.horizontal, 12).frame(height: 60)
         }
         .background(t.surface.ignoresSafeArea(edges: .bottom))
+    }
+
+    /// One part of the options: the others are laid out unseen, except on a phone on its side, which has no height to spare.
+    @ViewBuilder
+    private func part(_ p: Panel, @ViewBuilder _ view: () -> some View) -> some View {
+        if panel == p || !lying {
+            view().opacity(panel == p ? 1 : 0).disabled(panel != p).accessibilityHidden(panel != p)
+        }
     }
 
     private func stepper(_ label: LocalizedStringKey, _ value: String, minus: @escaping () -> Void, plus: @escaping () -> Void) -> some View {
@@ -580,8 +620,8 @@ struct SongView: View {
                 Text("Acidentes").foregroundColor(t.text)
                 Spacer()
                 Pill(text: String(localized: "Auto"), selected: settings.accidentals == 0) { settings.accidentals = 0 }
-                Pill(text: "♯", selected: settings.accidentals == 1) { settings.accidentals = 1 }
-                Pill(text: "♭", selected: settings.accidentals == 2) { settings.accidentals = 2 }
+                Pill(text: "♯", selected: settings.accidentals == 1, symbol: true) { settings.accidentals = 1 }
+                Pill(text: "♭", selected: settings.accidentals == 2, symbol: true) { settings.accidentals = 2 }
             }
             if prefs.transpose != 0 || prefs.capo > 0 || tuningShift != 0 {
                 HStack { Pill(text: String(localized: "Voltar ao original"), selected: false) { prefs.transpose = 0; prefs.capo = 0; prefs.tuning = 0 }; Spacer() }
@@ -856,6 +896,7 @@ struct SongView: View {
         otherLooked = false
         otherNote = nil
         userVersions = []
+        showBars()
         current = s
     }
 
@@ -898,6 +939,19 @@ struct SongView: View {
     #if os(macOS)
     private static var activity: NSObjectProtocol?
     #endif
+}
+
+/// The title and the tabs leave with the reader's own bars.
+private struct SystemBars: ViewModifier {
+    var hidden: Bool
+
+    func body(content: Content) -> some View {
+        #if os(iOS)
+        content.toolbar(hidden ? .hidden : .automatic, for: .navigationBar, .tabBar)
+        #else
+        content
+        #endif
+    }
 }
 
 private struct ChordName: Identifiable {

@@ -279,12 +279,18 @@ struct SongRowLink: View {
     var subtitle: String? = nil
     /// Its sheet is still on its way: faded, with a download mark.
     var waiting = false
+    /// Its number on the album, instead of a picture.
+    var track: Int? = nil
     @EnvironmentObject var model: AppModel
     @Environment(\.reading) private var t
 
     private var row: some View {
         HStack(spacing: 14) {
-            SongThumb(song: song)
+            if let track {
+                Text(verbatim: "\(track)").font(.subheadline).foregroundColor(t.muted).lineLimit(1).frame(width: 28, height: 42)
+            } else {
+                SongThumb(song: song)
+            }
             Row(title: song.title, subtitle: subtitle ?? song.artist)
             if waiting {
                 Image(systemName: "arrow.down.circle").font(.subheadline).foregroundColor(t.muted)
@@ -308,13 +314,17 @@ struct SongRowLink: View {
 struct Pill: View {
     var text: String
     var selected: Bool
+    /// Musical symbols (♯, ♪) are small in the font: drawn larger, in a pill of the same height.
+    var symbol = false
     var action: () -> Void
     @Environment(\.reading) private var t
+    @ScaledMetric(relativeTo: .subheadline) private var symbolSize: CGFloat = 20
 
     var body: some View {
         Button(action: action) {
             Text(text)
-                .font(.subheadline.weight(selected ? .semibold : .regular))
+                .font(symbol ? .system(size: symbolSize, weight: selected ? .semibold : .regular) : .subheadline.weight(selected ? .semibold : .regular))
+                .frame(height: symbol ? symbolSize : nil)
                 .foregroundColor(selected ? t.bg : t.text)
                 .padding(.horizontal, 14).padding(.vertical, 7)
                 .background(Capsule().fill(selected ? t.text : t.surface))

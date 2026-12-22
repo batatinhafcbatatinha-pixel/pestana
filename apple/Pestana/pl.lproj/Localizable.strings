@@ -316,3 +316,6 @@
 "Versão instalada: %@" = "Zainstalowana wersja: %@";
 "Você já tem a versão mais nova (%@)" = "Masz już najnowszą wersję (%@)";
 "Não consegui procurar atualizações agora" = "Nie udało się teraz sprawdzić aktualizacji";
+"%@ não respondeu: podem faltar resultados." = "%@ nie odpowiada: może brakować wyników.";
+"Apagar as cifras salvas?" = "Usunąć zapisane utwory?";
+"Elas deixam de abrir sem internet e voltam a ser salvas quando as músicas são abertas. Favoritas e playlists continuam." = "Nie otworzą się offline i zapiszą się ponownie po otwarciu. Ulubione i playlisty zostaną.";

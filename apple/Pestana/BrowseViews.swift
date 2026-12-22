@@ -10,6 +10,28 @@ struct SearchView: View {
     @State private var error: String?
     @State private var ugSongs: [SongRef] = []
     @State private var ugLoading = false
+    /// The query each site's results answer: not asked again on the way back from one of them.
+    @State private var ccAnswered: String?
+    @State private var ugAnswered: String?
+    /// The site did not answer the search shown.
+    @State private var ccSilent = false
+    @State private var ugSilent = false
+
+    @ViewBuilder
+    private var artistRows: some View {
+        if !results.artists.isEmpty {
+            Section("Artistas") {
+                ForEach(results.artists, id: \.slug) { a in
+                    NavigationLink(value: Route.artist(a)) {
+                        HStack(spacing: 14) {
+                            Thumb(text: a.name, url: a.img.isEmpty ? images.artist(a.slug) : a.img)
+                            Row(title: a.name)
+                        }
+                    }.rowBackground(t)
+                }
+            }
+        }
+    }
 
     var body: some View {
         let recents = model.version >= 0 ? model.store.recents() : []
@@ -28,24 +50,20 @@ struct SearchView: View {
             } else {
                 // One list of songs from both sites; each opens on the site chosen in the sheet.
                 let songs = Source.mergeSongs(results.songs, ugSongs)
+                // The artist searched by name comes before the songs.
+                let artistFirst = results.artists.first.map { Source.loose($0.name) == Source.loose(query) } ?? false
+                let silent = [ccSilent ? Source.ccLabel : "", ugSilent ? Source.ugLabel : ""].filter { !$0.isEmpty }.joined(separator: ", ")
                 if let error, songs.isEmpty { EmptyStateView(title: String(localized: "Ops"), message: error).rowBackground(t) }
+                if error == nil && !loading && !ugLoading && !silent.isEmpty {
+                    Text("\(silent) não respondeu: podem faltar resultados.").font(.footnote).foregroundColor(t.muted).rowBackground(t)
+                }
+                if artistFirst { artistRows }
                 if !songs.isEmpty {
                     Section("Músicas") {
                         ForEach(songs) { SongRowLink(song: $0).rowBackground(t) }
                     }
                 }
-                if !results.artists.isEmpty {
-                    Section("Artistas") {
-                        ForEach(results.artists, id: \.slug) { a in
-                            NavigationLink(value: Route.artist(a)) {
-                                HStack(spacing: 14) {
-                                    Thumb(text: a.name, url: a.img.isEmpty ? images.artist(a.slug) : a.img)
-                                    Row(title: a.name)
-                                }
-                            }.rowBackground(t)
-                        }
-                    }
-                }
+                if !artistFirst { artistRows }
                 if !results.albums.isEmpty {
                     Section("Álbuns") {
                         ForEach(results.albums, id: \.key) { a in
@@ -80,35 +98,53 @@ struct SearchView: View {
         }
         .task(id: query) {
             let q = query.trimmingCharacters(in: .whitespaces)
-            guard !q.isEmpty else { results = SearchResults(); error = nil; loading = false; return }
+            guard !q.isEmpty else { results = SearchResults(); error = nil; loading = false; ccAnswered = nil; ccSilent = false; return }
+            // Back from a result: the list is still here.
+            if ccAnswered == q { loading = false; return }
             try? await Task.sleep(nanoseconds: 280_000_000)
             if Task.isCancelled { return }
             loading = true
             error = nil
+            ccSilent = false
             // Asked for more than shown, so songs and albums each reach 10 even when the other kind fills the answer.
             do {
                 var r = try await Source.search(q, limit: 50)
                 r.songs = Array(r.songs.prefix(10))
                 r.albums = Array(r.albums.prefix(10))
+                if Task.isCancelled { return }
                 results = r
+                ccAnswered = q
                 loading = false
                 // The search names few artists: up to 10, with Letras' and those of the songs and albums found.
                 let more = await Source.moreArtists(q, r)
                 if !Task.isCancelled && more.count > results.artists.count { results.artists = more }
-            } catch { self.error = String(localized: "Sem conexão com a busca."); results = SearchResults() }
+            } catch {
+                if Task.isCancelled { return }
+                results = SearchResults()
+                ccAnswered = nil
+                ccSilent = true
+                if ugSilent { self.error = String(localized: "Sem conexão com a busca.") }
+            }
             loading = false
         }
         // Ultimate Guitar answers on its own, usually a little later; a failure there only leaves its songs out.
         .task(id: query) {
-            ugSongs = []
             let q = query.trimmingCharacters(in: .whitespaces)
+            if !q.isEmpty && ugAnswered == q { ugLoading = false; return }
+            ugSongs = []
+            ugAnswered = nil
+            ugSilent = false
             guard !q.isEmpty else { ugLoading = false; return }
             try? await Task.sleep(nanoseconds: 280_000_000)
             if Task.isCancelled { return }
             ugLoading = true
-            let found = (try? await Source.ugSongs(q)) ?? []
+            let found = try? await Source.ugSongs(q)
             if Task.isCancelled { return }
-            ugSongs = found
+            ugSongs = found ?? []
+            if found != nil { ugAnswered = q }
+            ugSilent = found == nil
+            // Neither site answered.
+            if ugSilent && ccSilent { error = String(localized: "Sem conexão com a busca.") }
             ugLoading = false
         }
     }
@@ -247,7 +283,12 @@ struct AlbumView: View {
                 if shown.isEmpty {
                     EmptyStateView(title: String(localized: "Nenhuma música com esses filtros"), message: String(localized: "Os filtros olham as cifras salvas no aparelho.")).rowBackground(t)
                 }
-                ForEach(shown) { SongRowLink(song: $0, queue: shown).rowBackground(t) }
+                // The cover and the artist are at the top: each row has its track number, and only another artist's name.
+                let tracks = Dictionary(songs.enumerated().map { ($0.element.id, $0.offset + 1) }, uniquingKeysWith: { a, _ in a })
+                ForEach(shown) { s in
+                    SongRowLink(song: s, queue: shown, subtitle: Source.loose(s.artist) == Source.loose(album.artist) ? "" : s.artist, track: tracks[s.id])
+                        .rowBackground(t)
+                }
             } else if !loading {
                 EmptyStateView(title: String(localized: "Sem músicas"), message: String(localized: "A busca não trouxe as faixas deste álbum.")).rowBackground(t)
             }

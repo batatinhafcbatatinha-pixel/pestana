@@ -95,13 +95,15 @@ struct TunerView: View {
             // Own keys: "Baixo" alone is the bass (the instrument).
             return r.cents < 0 ? String(localized: "tuner.low", defaultValue: "Baixo") : String(localized: "tuner.high", defaultValue: "Alto")
         }()
-        return ScrollView {
+        // The parts share the whole height; a low screen scrolls.
+        return GeometryReader { room in ScrollView {
             VStack(spacing: 14) {
                 Text(verbatim: "\(tuning.groupName) · \(tuning.displayName)").font(.subheadline).foregroundColor(t.muted)
                 HStack(spacing: 8) {
                     Pill(text: String(localized: "Automático"), selected: !byString) { byString = false }
                     Pill(text: String(localized: "Por corda"), selected: byString) { byString = true }
                 }
+                Spacer(minLength: 0)
                 ZStack(alignment: .bottom) {
                     Gauge(cents: has ? max(-50, min(50, r.cents)) : 0, tone: tone)
                         .animation(.interpolatingSpring(stiffness: 120, damping: 18), value: r.cents)
@@ -122,6 +124,7 @@ struct TunerView: View {
                 Text(hint).font(.title3.weight(.semibold)).foregroundColor(tone)
                 Text(has ? String(format: "%+.1f cents   ·   %.2f Hz", r.cents, engine.freq) : "A4 = \(Int(settings.a4)) Hz")
                     .font(.subheadline).foregroundColor(t.muted)
+                Spacer(minLength: 0)
                 ScrollView(.horizontal, showsIndicators: false) {
                     HStack(spacing: 10) {
                         if byString { chip("Auto", selected: chosen < 0, done: false, hearing: false) { chosen = -1 } }
@@ -140,6 +143,7 @@ struct TunerView: View {
                 Text(byString ? String(localized: "Toque numa corda para fixar · \"Auto\" detecta sozinho")
                               : (settings.leftHanded ? String(localized: "Agudo → grave") : String(localized: "Grave → agudo")))
                     .font(.caption).foregroundColor(t.muted)
+                Spacer(minLength: 0)
                 HStack {
                     Text("Referência A4").foregroundColor(t.text)
                     Spacer()
@@ -151,7 +155,8 @@ struct TunerView: View {
                 .padding(.horizontal, 24)
             }
             .padding(.vertical, 12)
-        }
+            .frame(maxWidth: .infinity, minHeight: room.size.height)
+        } }
         .onChange(of: inTune) { on in
             guard on, r.string >= 0 else { return }
             let s = r.string
@@ -176,7 +181,7 @@ struct TunerView: View {
 
     private var tuningPicker: some View {
         NavigationStack {
-            List {
+            ScrollViewReader { proxy in List {
                 // The current instrument's tunings come first. Grouped by the
                 // Portuguese group name (a key); only what is shown is translated.
                 let groups = Dictionary(grouping: Tunings.all, by: \.group)
@@ -196,9 +201,13 @@ struct TunerView: View {
                                     if tu.id == settings.tuning { Image(systemName: "checkmark").foregroundColor(t.chord) }
                                 }
                             }
+                            .id(tu.id)
                         }
                     }
                 }
+            }
+            // Opens on the tuning in use.
+            .onAppear { DispatchQueue.main.async { proxy.scrollTo(settings.tuning, anchor: .center) } }
             }
             .navigationTitle("Afinação")
             .toolbar { ToolbarItem(placement: .cancellationAction) { Button("Fechar") { picker = false } } }
@@ -273,7 +282,12 @@ struct MetronomeView: View {
     }
 
     var body: some View {
-        ScrollView {
+        // Each button with its name under it: "tap tempo · play · accent".
+        let names = String(localized: "toque no ritmo  ·  tocar  ·  acento").components(separatedBy: "·").map { $0.trimmingCharacters(in: .whitespaces) }
+        // Twelve beats still fit in one line.
+        let dot: CGFloat = settings.beats <= 7 ? 24 : 16
+        // The parts share the whole height; a low screen scrolls.
+        return GeometryReader { room in ScrollView {
             VStack(spacing: 20) {
                 Text(tempoName(settings.bpm)).foregroundColor(t.muted)
                 TimelineView(.animation(paused: !metronome.playing)) { _ in
@@ -283,11 +297,12 @@ struct MetronomeView: View {
                             let first = i == 0 && settings.accent
                             Circle()
                                 .fill(i == beat ? (first ? t.chord : t.text) : t.surface2)
-                                .frame(width: first ? 22 : 16, height: first ? 22 : 16)
+                                .frame(width: first ? dot + 6 : dot, height: first ? dot + 6 : dot)
                         }
                     }
                 }
-                .frame(height: 24)
+                .frame(height: 32)
+                Spacer(minLength: 0)
                 HStack(spacing: 14) {
                     roundButton("−5") { settings.bpm = max(20, settings.bpm - 5); sync() }
                     Button { settings.bpm = max(20, settings.bpm - 1); sync() } label: { Image(systemName: "minus") }.buttonStyle(.plain)
@@ -301,8 +316,9 @@ struct MetronomeView: View {
                 }
                 Slider(value: Binding(get: { Double(settings.bpm) }, set: { settings.bpm = Int($0); sync() }), in: 20...300)
                     .frame(maxWidth: 480)
-                HStack(spacing: 24) {
-                    Button {
+                Spacer(minLength: 0)
+                HStack(spacing: 0) {
+                    named(names.first ?? "") { Button {
                         let now = Date()
                         if let last = taps.last, now.timeIntervalSince(last) > 2 { taps.removeAll() }
                         taps.append(now)
@@ -313,18 +329,19 @@ struct MetronomeView: View {
                             sync()
                         }
                     } label: {
-                        Text(verbatim: "TAP").font(.headline).foregroundColor(t.text).frame(width: 64, height: 64).background(Circle().fill(t.surface))
-                    }.buttonStyle(.plain)
-                    Button { sync(); metronome.toggle() } label: {
-                        Image(systemName: metronome.playing ? "pause.fill" : "play.fill").font(.system(size: 32))
-                            .foregroundColor(t.bg).frame(width: 84, height: 84).background(Circle().fill(t.chord))
-                    }.buttonStyle(.plain)
-                    Button { settings.accent.toggle(); sync() } label: {
-                        Text(verbatim: ">").font(.title2.bold()).foregroundColor(settings.accent ? t.chord : t.muted)
-                            .frame(width: 64, height: 64).background(Circle().fill(settings.accent ? t.surface2 : t.surface))
-                    }.buttonStyle(.plain)
+                        Text(verbatim: "TAP").font(.headline).foregroundColor(t.text).frame(width: 72, height: 72).background(Circle().fill(t.surface))
+                    }.buttonStyle(.plain) }
+                    named(names.count > 1 ? names[1] : "") { Button { sync(); metronome.toggle() } label: {
+                        Image(systemName: metronome.playing ? "pause.fill" : "play.fill").font(.system(size: 36))
+                            .foregroundColor(t.bg).frame(width: 96, height: 96).background(Circle().fill(t.chord))
+                    }.buttonStyle(.plain) }
+                    named(names.count > 2 ? names[2] : "") { Button { settings.accent.toggle(); sync() } label: {
+                        Text(verbatim: ">").font(.title.bold()).foregroundColor(settings.accent ? t.chord : t.muted)
+                            .frame(width: 72, height: 72).background(Circle().fill(settings.accent ? t.surface2 : t.surface))
+                    }.buttonStyle(.plain) }
                 }
-                Text("toque no ritmo  ·  tocar  ·  acento").font(.caption).foregroundColor(t.muted)
+                .frame(maxWidth: 420)
+                Spacer(minLength: 0)
                 VStack(alignment: .leading, spacing: 8) {
                     Text("COMPASSO").font(.caption.weight(.semibold)).foregroundColor(t.muted)
                     ScrollView(.horizontal, showsIndicators: false) {
@@ -334,16 +351,26 @@ struct MetronomeView: View {
                     }
                     Text("SUBDIVISÃO").font(.caption.weight(.semibold)).foregroundColor(t.muted).padding(.top, 8)
                     HStack(spacing: 8) {
-                        ForEach(subdivisions, id: \.1) { s in Pill(text: s.0, selected: settings.subdivision == s.1) { settings.subdivision = s.1; sync() } }
+                        ForEach(subdivisions, id: \.1) { s in Pill(text: s.0, selected: settings.subdivision == s.1, symbol: s.1 <= 2) { settings.subdivision = s.1; sync() } }
                     }
                 }
                 .frame(maxWidth: 480, alignment: .leading)
             }
             .padding(24)
-        }
+            .frame(maxWidth: .infinity, minHeight: room.size.height)
+        } }
         .background(t.bg)
         .navigationTitle("Metrônomo")
         .onAppear { sync() }
+    }
+
+    /// A round button with its name under it; the three share the width.
+    private func named(_ name: String, @ViewBuilder _ button: () -> some View) -> some View {
+        VStack(spacing: 8) {
+            button().frame(height: 96)
+            Text(name).font(.caption).foregroundColor(t.muted).multilineTextAlignment(.center).lineLimit(2)
+        }
+        .frame(maxWidth: .infinity)
     }
 
     private func roundButton(_ label: String, _ action: @escaping () -> Void) -> some View {
@@ -364,6 +391,7 @@ struct SettingsView: View {
     @State private var cached = 0
     @State private var exporting = false
     @State private var importing = false
+    @State private var askClear = false
     @State private var backup = BackupFile(data: Data())
 
     var body: some View {
@@ -416,7 +444,13 @@ struct SettingsView: View {
                 Button { importing = true } label: {
                     Row(title: String(localized: "Restaurar backup"), subtitle: String(localized: "Junta com o que já existe"))
                 }
-                Button("Apagar cifras salvas para offline (\(cached))") { model.store.clearCache(); cached = 0; model.say(String(localized: "Cache apagado")) }
+                Button("Apagar cifras salvas para offline (\(cached))") { askClear = true }
+                    .alert("Apagar as cifras salvas?", isPresented: $askClear) {
+                        Button("Apagar", role: .destructive) { model.store.clearCache(); cached = 0; model.say(String(localized: "Cache apagado")) }
+                        Button("Cancelar", role: .cancel) {}
+                    } message: {
+                        Text("Elas deixam de abrir sem internet e voltam a ser salvas quando as músicas são abertas. Favoritas e playlists continuam.")
+                    }
                 Button("Limpar histórico") { model.store.clearRecents(); model.changed(); model.say(String(localized: "Histórico limpo")) }
             }
             Section("Atualizações") {

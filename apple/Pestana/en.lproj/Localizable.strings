@@ -316,3 +316,6 @@
 "Versão instalada: %@" = "Installed version: %@";
 "Você já tem a versão mais nova (%@)" = "You already have the newest version (%@)";
 "Não consegui procurar atualizações agora" = "Couldn’t check for updates right now";
+"%@ não respondeu: podem faltar resultados." = "%@ did not answer: some results may be missing.";
+"Apagar as cifras salvas?" = "Delete the saved sheets?";
+"Elas deixam de abrir sem internet e voltam a ser salvas quando as músicas são abertas. Favoritas e playlists continuam." = "They stop opening offline, and are saved again as the songs are opened. Favorites and playlists stay.";

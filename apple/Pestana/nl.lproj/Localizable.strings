@@ -316,3 +316,6 @@
 "Versão instalada: %@" = "Geïnstalleerde versie: %@";
 "Você já tem a versão mais nova (%@)" = "Je hebt al de nieuwste versie (%@)";
 "Não consegui procurar atualizações agora" = "Kon nu niet naar updates zoeken";
+"%@ não respondeu: podem faltar resultados." = "%@ antwoordde niet: er kunnen resultaten ontbreken.";
+"Apagar as cifras salvas?" = "Opgeslagen nummers wissen?";
+"Elas deixam de abrir sem internet e voltam a ser salvas quando as músicas são abertas. Favoritas e playlists continuam." = "Ze openen niet meer offline en worden weer opgeslagen als je ze opent. Favorieten en playlists blijven.";
