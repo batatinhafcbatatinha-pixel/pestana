@@ -24,6 +24,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.wrapContentHeight
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
@@ -54,6 +55,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import io.github.batatinha.pestana.R
@@ -425,12 +427,20 @@ fun Pill(text: String, selected: Boolean, size: androidx.compose.ui.unit.TextUni
         Modifier.clip(RoundedCornerShape(50)).background(if (selected) t.text else t.surface).clickable(onClick = onClick)
             .padding(horizontal = 14.dp, vertical = 7.dp),
     ) {
-        Text(text, color = if (selected) t.bg else t.text, fontSize = size, fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal)
+        // A larger symbol keeps the height of the buttons beside it.
+        val line = with(LocalDensity.current) { 24.sp.toDp() }
+        Text(
+            text, color = if (selected) t.bg else t.text, fontSize = size, fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
+            modifier = if (size > 14.sp) Modifier.height(line).wrapContentHeight(unbounded = true) else Modifier,
+        )
     }
 }
 
 /** Musical symbols are drawn small in the font: this size matches the text of the other pills, in the same height. */
 val SymbolSize = 20.sp
+
+/** The flat is drawn smaller than the sharp in the phone's font: at this size they match. */
+val FlatSize = 28.sp
 
 /** Choose (or create) a playlist and add the song to it. */
 @Composable

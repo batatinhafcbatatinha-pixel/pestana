@@ -1058,7 +1058,7 @@ private fun Controls(
                         Text(stringResource(R.string.accidentals), color = t.text, modifier = Modifier.weight(1f))
                         Pill(stringResource(R.string.auto), s.accidentals == 0) { s.putAccidentals(0) }
                         Pill("♯", s.accidentals == 1, SymbolSize) { s.putAccidentals(1) }
-                        Pill("♭", s.accidentals == 2, SymbolSize) { s.putAccidentals(2) }
+                        Pill("♭", s.accidentals == 2, FlatSize) { s.putAccidentals(2) }
                     }
                     // Always laid out: the panel grows upwards, so a row appearing after the
                     // first tap would move the steppers under the finger (the next tap on Key + hit Capo +).
