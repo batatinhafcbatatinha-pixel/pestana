@@ -666,6 +666,8 @@ fun SongScreen(state: AppState, entry: SongRef, queue: List<SongRef>, matches: L
                         }
 
                         // Bass picked and its page on its way: shown as picked meanwhile.
+                                            // The live and other recordings found with it are offered next time too.
+                                            withContext(Dispatchers.IO) { state.db.saveReferences(hits) }
                         SelectChip(instruments, if (wantBass && !bassMissing) "bass" else instrument,
                             enabledOption = { id ->
                                 when (id) {
