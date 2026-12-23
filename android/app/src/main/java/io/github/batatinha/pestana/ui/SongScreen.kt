@@ -140,7 +140,11 @@ private fun shiftKey(key: String, semis: Int): String {
 }
 
 @Composable
-fun SongScreen(state: AppState, entry: SongRef, queue: List<SongRef>, matches: List<SongRef>) {
+fun SongScreen(state: AppState, screen: Screen.Song) {
+    val entry = screen.song
+    val queue = screen.queue
+    val matches = screen.matches
+    val home = screen.home
     val song = remember(entry) { state.db.reference(entry.id)?.takeIf { entry.originalUrl == null && entry.providerId == null } ?: entry }
     val t = LocalReading.current
     val ctx = LocalContext.current
@@ -152,12 +156,13 @@ fun SongScreen(state: AppState, entry: SongRef, queue: List<SongRef>, matches: L
     var error by remember(song.id) { mutableStateOf<String?>(null) }
     var refreshing by remember { mutableStateOf(false) }
     var prefs by remember(song.id) { mutableStateOf(state.db.prefs(song.id)) }
-    var fav by remember(song.id, state.dataVersion) { mutableStateOf(state.db.isFav("song", song.id)) }
+    // A favorite read on another of its sheets is still that favorite.
+    val homeFav = remember(home.id, song.id, state.dataVersion) { home.id != song.id && state.db.isFav("song", home.id) }
+    var fav by remember(song.id, homeFav, state.dataVersion) { mutableStateOf(homeFav || state.db.isFav("song", song.id)) }
     var flags by remember(song.id) { mutableStateOf<Rendered?>(null) }
     var selected by rememberSaveable(song.id) { mutableStateOf(0) }
-    // A version chosen on this visit; until then, a library song opens on the version last used.
+    // A version chosen on this visit; until then, the song opens on the version last used.
     var picked by rememberSaveable(song.id) { mutableStateOf(false) }
-    val inLibrary = remember(song.id, state.dataVersion) { state.db.inLibrary(song.id) }
     val extra = remember(song.id) { mutableStateMapOf<String, Sheet>() }
     val failed = remember(song.id) { mutableStateMapOf<String, Boolean>() }
     var bassSheet by remember(song.id) { mutableStateOf<Sheet?>(null) }
@@ -198,6 +203,11 @@ fun SongScreen(state: AppState, entry: SongRef, queue: List<SongRef>, matches: L
                 Source.keepFound(it, cached)
             }.onSuccess(state.db::saveSheet)
             val sheet = result.getOrElse {
+                // The sheet it was left on does not open (removed, no connection): the song's own.
+                if (screen.restored && main == null) {
+                    state.replace(Screen.Song(home, queue, matches))
+                    return
+                }
                 error = it.message ?: ctx.getString(R.string.error_opening_sheet)
                 return
             }
@@ -213,7 +223,9 @@ fun SongScreen(state: AppState, entry: SongRef, queue: List<SongRef>, matches: L
             )
             original = Transcription(named)
             withContext(Dispatchers.IO) { state.db.saveReferences(listOf(named), keep = true) }
-            state.db.touchRecent(named)
+            // One line in the history, whichever of the song's sheets is read.
+            state.db.touchRecent(if (home.id == song.id) named else home)
+            state.db.saveOpened(home.id, song.id)
             state.db.updateSongMeta(song.id, named.title, named.artist)
         } finally {
             loadingExact = false
@@ -418,8 +430,7 @@ fun SongScreen(state: AppState, entry: SongRef, queue: List<SongRef>, matches: L
     val siteRecordings = recordings.map { group -> group.filter { it.source == original.source } }
         .filter { it.isNotEmpty() }
     fun select(item: Transcription, additional: List<SongRef> = emptyList()) {
-        val nextQueue = queue.map { if (it.id == song.id) item.ref else it }
-        state.replace(Screen.Song(item.ref, nextQueue, (additional + found + linked + original.ref).distinctBy { it.id }))
+        state.replace(Screen.Song(item.ref, queue, (additional + found + linked + original.ref).distinctBy { it.id }, home = home))
     }
     val ccArtist = if (original.source == SheetSource.CIFRA_CLUB) song.artistSlug else
         found.firstOrNull { it.sheetSource == SheetSource.CIFRA_CLUB && original.sameSong(Transcription(it)) }?.artistSlug.orEmpty()
@@ -451,8 +462,8 @@ fun SongScreen(state: AppState, entry: SongRef, queue: List<SongRef>, matches: L
         }
     }
     // The versions show up one by one (solos and riffs once read, the acoustic one once found).
-    LaunchedEffect(sections, inLibrary) {
-        if (picked || !inLibrary || prefs.section.isEmpty()) return@LaunchedEffect
+    LaunchedEffect(sections) {
+        if (picked || prefs.section.isEmpty()) return@LaunchedEffect
         val i = sections.indexOfFirst { it.label == prefs.section }
         if (i >= 0) selected = i
     }
@@ -613,7 +624,7 @@ fun SongScreen(state: AppState, entry: SongRef, queue: List<SongRef>, matches: L
                         },
                     ) {
                         FavButton(fav) {
-                            fav = state.toggleFavSong(original.ref)
+                            fav = state.toggleFavSong(if (homeFav) home else original.ref)
                         }
                     }
                     // Where the sheet comes from, the instrument and the recording, side by side.
@@ -655,6 +666,8 @@ fun SongScreen(state: AppState, entry: SongRef, queue: List<SongRef>, matches: L
                                         }
                                         else {
                                             settings.putSource(target.preference)
+                                            // The live and other recordings found with it are offered next time too.
+                                            withContext(Dispatchers.IO) { state.db.saveReferences(hits) }
                                             select(next, hits)
                                         }
                                     }
@@ -666,8 +679,6 @@ fun SongScreen(state: AppState, entry: SongRef, queue: List<SongRef>, matches: L
                         }
 
                         // Bass picked and its page on its way: shown as picked meanwhile.
-                                            // The live and other recordings found with it are offered next time too.
-                                            withContext(Dispatchers.IO) { state.db.saveReferences(hits) }
                         SelectChip(instruments, if (wantBass && !bassMissing) "bass" else instrument,
                             enabledOption = { id ->
                                 when (id) {
@@ -840,7 +851,7 @@ fun SongScreen(state: AppState, entry: SongRef, queue: List<SongRef>, matches: L
                                 },
                             )
                         }
-                        Footer(state, song, queue)
+                        Footer(state, home, queue)
                         Spacer(Modifier.height(if (chrome) 160.dp else 80.dp))
                     }
                 }
@@ -968,7 +979,7 @@ private fun Footer(state: AppState, song: SongRef, queue: List<SongRef>) {
     HorizontalDivider(color = t.line)
     Row(Modifier.fillMaxWidth().padding(vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
         if (i > 0) {
-            Column(Modifier.weight(1f).clip(RoundedCornerShape(12.dp)).clickable { state.replace(Screen.Song(queue[i - 1], queue)) }.padding(8.dp)) {
+            Column(Modifier.weight(1f).clip(RoundedCornerShape(12.dp)).clickable { state.replace(state.asLeft(queue[i - 1], queue)) }.padding(8.dp)) {
                 Text(stringResource(R.string.previous), color = t.muted, fontSize = 12.sp)
                 Text(queue[i - 1].title, color = t.text, maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
@@ -978,7 +989,7 @@ private fun Footer(state: AppState, song: SongRef, queue: List<SongRef>) {
         Text("${i + 1}/${queue.size}", color = t.muted, fontSize = 12.sp, modifier = Modifier.padding(horizontal = 8.dp))
         if (i < queue.lastIndex) {
             Column(
-                Modifier.weight(1f).clip(RoundedCornerShape(12.dp)).clickable { state.replace(Screen.Song(queue[i + 1], queue)) }.padding(8.dp),
+                Modifier.weight(1f).clip(RoundedCornerShape(12.dp)).clickable { state.replace(state.asLeft(queue[i + 1], queue)) }.padding(8.dp),
                 horizontalAlignment = Alignment.End,
             ) {
                 Text(stringResource(R.string.next), color = t.chord, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)

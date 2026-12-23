@@ -347,7 +347,7 @@ fun AlbumScreen(state: AppState, album: AlbumRef) {
                         Box(Modifier.size(width = 28.dp, height = 42.dp), contentAlignment = Alignment.Center) {
                             Text("${tracks[s.id] ?: ""}", color = LocalReading.current.muted, fontSize = 15.sp, maxLines = 1, softWrap = false)
                         }
-                    }) { state.go(Screen.Song(s, order.shown)) }
+                    }) { state.openSong(s, order.shown) }
                 }
             }
         }

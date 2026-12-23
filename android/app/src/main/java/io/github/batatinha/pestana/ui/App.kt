@@ -99,7 +99,7 @@ fun AppRoot(state: AppState) {
                         is Screen.Artist -> ArtistScreen(state, s.artist)
                         is Screen.Album -> AlbumScreen(state, s.album)
                         is Screen.PlaylistDetail -> PlaylistScreen(state, s.id, s.name)
-                        is Screen.Song -> SongScreen(state, s.song, s.queue, s.matches)
+                        is Screen.Song -> SongScreen(state, s)
                         is Screen.Import -> ImportScreen(state, s.text, s.link)
                         is Screen.ImportPlaylist -> ImportPlaylistScreen(state, s.link)
                     } }
@@ -396,7 +396,7 @@ fun SongRow(
         if (matches.isEmpty()) s.title else chosen.info.baseTitle, detail,
         leading = { SongThumb(s) },
         trailing = trailing,
-    ) { state.go(Screen.Song(s, queue, matches)) }
+    ) { state.go(state.asLeft(s, queue, matches)) }
 }
 
 @Composable

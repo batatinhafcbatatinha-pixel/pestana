@@ -12,7 +12,7 @@ import org.json.JSONObject
  * downloaded sheets (offline cache), favorites, playlists, per-song settings
  * and history. No account, no server.
  */
-class Db(context: Context) : SQLiteOpenHelper(context, "pestana.db", null, 14) {
+class Db(context: Context) : SQLiteOpenHelper(context, "pestana.db", null, 15) {
 
     override fun onCreate(db: SQLiteDatabase) {
         db.execSQL(
@@ -29,7 +29,7 @@ class Db(context: Context) : SQLiteOpenHelper(context, "pestana.db", null, 14) {
             """CREATE TABLE playlist_items(playlist INTEGER NOT NULL, pos INTEGER, song_id TEXT NOT NULL,
                title TEXT, artist TEXT, PRIMARY KEY(playlist, song_id))""",
         )
-        db.execSQL("CREATE TABLE prefs(song_id TEXT PRIMARY KEY, transpose INTEGER, speed INTEGER, simplify INTEGER, capo INTEGER, section TEXT, tuning INTEGER, shapes TEXT)")
+        db.execSQL("CREATE TABLE prefs(song_id TEXT PRIMARY KEY, transpose INTEGER, speed INTEGER, simplify INTEGER, capo INTEGER, section TEXT, tuning INTEGER, shapes TEXT, opened TEXT, used INTEGER)")
         db.execSQL("CREATE TABLE recents(song_id TEXT PRIMARY KEY, title TEXT, artist TEXT, ts INTEGER)")
         createImages(db)
         createAlbumSongs(db)
@@ -109,6 +109,11 @@ class Db(context: Context) : SQLiteOpenHelper(context, "pestana.db", null, 14) {
         }
         if (oldVersion < 13) createCatalog(db)
         if (oldVersion < 14) cleanNames(db)
+        // The sheet a song was last read on, and when, to forget the ones long unused.
+        if (oldVersion < 15) {
+            db.execSQL("ALTER TABLE prefs ADD COLUMN opened TEXT")
+            db.execSQL("ALTER TABLE prefs ADD COLUMN used INTEGER")
+        }
     }
 
     fun saveReferences(songs: List<SongRef>, keep: Boolean = false) {
@@ -305,15 +310,29 @@ class Db(context: Context) : SQLiteOpenHelper(context, "pestana.db", null, 14) {
      * Sheets typed or pasted by the user are never touched.
      */
     fun pruneCache() {
+        val wanted = """$keptIds
+            UNION SELECT song_id FROM (SELECT song_id FROM recents ORDER BY ts DESC LIMIT $keepRecent)"""
+        // With each song goes the sheet it was last read on, which may be another site's.
         writableDatabase.execSQL(
-            """DELETE FROM sheets WHERE url NOT LIKE 'local:%' AND song_id NOT IN ($keptIds
-               UNION SELECT song_id FROM (SELECT song_id FROM recents ORDER BY ts DESC LIMIT $keepRecent))""",
+            """DELETE FROM sheets WHERE url NOT LIKE 'local:%' AND song_id NOT IN ($wanted
+               UNION SELECT opened FROM prefs WHERE opened <> '' AND song_id IN ($wanted))""",
         )
     }
 
-    /** Whether the song is in the library: a favorite, in a playlist or on a favorite album. */
-    fun inLibrary(songId: String): Boolean =
-        readableDatabase.rawQuery("SELECT 1 FROM ($keptIds) WHERE id = ?", arrayOf(songId)).use { it.moveToFirst() }
+    /**
+     * Forgets the key, capo, tuning and version of songs not opened for three
+     * months. The library's songs stay as they were left, however long ago.
+     */
+    fun forgetUnused() {
+        val now = System.currentTimeMillis()
+        // Kept by a release that did not note when: counted from today.
+        writableDatabase.execSQL("UPDATE prefs SET used = $now WHERE used IS NULL")
+        writableDatabase.execSQL(
+            """DELETE FROM prefs WHERE used < ${now - 90L * 24 * 60 * 60 * 1000} AND song_id NOT LIKE 'local/%'
+               AND song_id NOT IN ($keptIds
+               UNION SELECT opened FROM prefs WHERE opened <> '' AND song_id IN ($keptIds))""",
+        )
+    }
 
     /**
      * Songs that should always be on the phone: favorites, playlists, favorite
@@ -530,11 +549,30 @@ class Db(context: Context) : SQLiteOpenHelper(context, "pestana.db", null, 14) {
         "SELECT transpose, speed, simplify, capo, section, tuning, shapes FROM prefs WHERE song_id = ?", arrayOf(songId),
     ).use { c -> if (c.moveToFirst()) SongPrefs(c.getInt(0), c.getInt(1), c.getInt(2) != 0, c.getInt(3), c.getString(4) ?: "", c.getInt(5), c.getString(6) ?: "") else SongPrefs() }
 
-    fun savePrefs(songId: String, p: SongPrefs) {
-        writableDatabase.insertWithOnConflict("prefs", null, ContentValues().apply {
+    fun savePrefs(songId: String, p: SongPrefs) = putPrefs(songId, ContentValues().apply {
+        put("transpose", p.transpose); put("speed", p.speed)
+        put("simplify", if (p.simplify) 1 else 0); put("capo", p.capo); put("section", p.section); put("tuning", p.tuning); put("shapes", p.shapes)
+    })
+
+    /** The sheet (another site's, a live one) the song was last read on; null: its own. */
+    fun opened(songId: String): SongRef? = readableDatabase.rawQuery(
+        "SELECT opened FROM prefs WHERE song_id = ? AND opened <> ''", arrayOf(songId),
+    ).use { c -> if (c.moveToFirst()) c.getString(0) else null }?.let(::reference)
+
+    fun saveOpened(songId: String, sheetId: String) =
+        putPrefs(songId, ContentValues().apply { put("opened", if (sheetId == songId) "" else sheetId) })
+
+    private fun putPrefs(songId: String, values: ContentValues) {
+        values.put("used", System.currentTimeMillis())
+        val db = writableDatabase
+        if (db.update("prefs", values, "song_id = ?", arrayOf(songId)) > 0) return
+        val p = SongPrefs()
+        val row = ContentValues().apply {
             put("song_id", songId); put("transpose", p.transpose); put("speed", p.speed)
-            put("simplify", if (p.simplify) 1 else 0); put("capo", p.capo); put("section", p.section); put("tuning", p.tuning); put("shapes", p.shapes)
-        }, SQLiteDatabase.CONFLICT_REPLACE)
+            put("simplify", 0); put("capo", p.capo); put("section", p.section); put("tuning", p.tuning); put("shapes", p.shapes)
+            putAll(values)
+        }
+        db.insert("prefs", null, row)
     }
 
     // ---- history ----

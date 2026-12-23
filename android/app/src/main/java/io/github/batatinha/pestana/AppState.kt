@@ -23,7 +23,11 @@ sealed interface Screen {
     data class Artist(val artist: ArtistRef) : Screen
     data class Album(val album: AlbumRef) : Screen
     data class PlaylistDetail(val id: Long, val name: String) : Screen
-    data class Song(val song: SongRef, val queue: List<SongRef> = emptyList(), val matches: List<SongRef> = emptyList()) : Screen
+    /** [home]: the song as the list has it, when [song] is another of its sheets. [restored]: that one was opened by itself. */
+    data class Song(
+        val song: SongRef, val queue: List<SongRef> = emptyList(), val matches: List<SongRef> = emptyList(),
+        val home: SongRef = song, val restored: Boolean = false,
+    ) : Screen
     data class Import(val text: String = "", val link: String = "") : Screen
     data class ImportPlaylist(val link: String = "") : Screen
 }
@@ -284,6 +288,7 @@ class AppState(context: Context) {
      */
     fun syncSaved() {
         db.pruneCache()
+        db.forgetUnused()
         // One read of what is saved and what is queued, not a query per song.
         val saved = db.sheetUrls()
         val queued = saving.mapTo(HashSet()) { it.id }
@@ -349,7 +354,13 @@ class AppState(context: Context) {
      * the sheet screen shows the song's Ultimate Guitar sheet instead.
      */
     fun openSong(s: SongRef, queue: List<SongRef>) {
-        go(Screen.Song(s, queue))
+        go(asLeft(s, queue))
+    }
+
+    /** The song on the sheet it was last read on: another site's, a live recording's. */
+    fun asLeft(s: SongRef, queue: List<SongRef>, matches: List<SongRef> = emptyList()): Screen.Song {
+        val last = db.opened(s.id) ?: return Screen.Song(s, queue, matches)
+        return Screen.Song(last, queue, (matches + s).distinctBy { it.id }, home = s, restored = true)
     }
 
     fun go(s: Screen) {
