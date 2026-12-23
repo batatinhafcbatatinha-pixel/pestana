@@ -690,7 +690,13 @@ fun SongScreen(state: AppState, entry: SongRef, queue: List<SongRef>, matches: L
                             }
                         }
                     }
-                    val variants = siteRecordings.first().sortedBy { it.ref.id }
+                    // On bass, the guitar's own sheets (tabs, a solo) are not offered: they would open the same bass tab.
+                    val variants = siteRecordings.first().sortedBy { it.ref.id }.let { all ->
+                        if (!usingBass) all else all.filter {
+                            if (Source.isUg(it.ref.url)) isPlainTranscription(it) || (Source.ugKind(it.ref.url) == "bass" && it.ref.url != base?.url)
+                            else it.info.scope != Recording.Scope.SOLO || it.ref.id == song.id
+                        }.ifEmpty { listOf(original) }
+                    }
                     if (sections.isNotEmpty() || variants.size > 1) {
                         val labels = variants.map { transcriptionLabel(it) }
                         fun pickSection(i: Int) {
@@ -719,7 +725,7 @@ fun SongScreen(state: AppState, entry: SongRef, queue: List<SongRef>, matches: L
                         val solosIndex = sections.indexOfFirst { it.view == 2 }.takeIf { it > 0 }
                         val riffsIndex = sections.indexOfFirst { it.view == 3 }.takeIf { it > 0 }
                         // No solos section in the sheet: a solo-only transcription stands for it.
-                        val soloItem = if (solosIndex != null) null
+                        val soloItem = if (solosIndex != null || usingBass) null
                             else variants.firstOrNull { it !== mainItem && it !== leadItem && it.info.scope == Recording.Scope.SOLO }
                         val usedVariants = setOfNotNull(mainItem, leadItem, soloItem)
                         val rest = variants.mapIndexedNotNull { index, item ->
@@ -734,7 +740,9 @@ fun SongScreen(state: AppState, entry: SongRef, queue: List<SongRef>, matches: L
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
                             if (mainItem != null) {
-                                Pill(stringResource(R.string.version_main), mainItem.ref.id == song.id && selected == 0) { pickItem(mainItem) }
+                                // On bass the main one is what a guitar sheet left open shows too.
+                                val here = mainItem.ref.id == song.id || (usingBass && variants.none { it.ref.id == song.id })
+                                Pill(stringResource(R.string.version_main), here && selected == 0) { if (here) pickSection(0) else pickItem(mainItem) }
                             }
                             simpIndex?.let { i -> Pill(versionLabel(sections[i].label), selected == i) { pickSection(i) } }
                             when {
