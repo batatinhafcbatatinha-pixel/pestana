@@ -152,6 +152,7 @@
 "Baixar de novo" = "Download again";
 "Abrir no site" = "Open on the website";
 "Apagar cifra" = "Delete sheet";
+"Apagar \"%@\"?" = "Delete “%@”?";
 "Fechar" = "Close";
 "Cifra não encontrada." = "Sheet not found.";
 "Não consegui abrir no %@. Mostrando a outra fonte." = "Couldn’t open it on %@. Showing the other source.";

@@ -152,6 +152,7 @@
 "Baixar de novo" = "Pobierz ponownie";
 "Abrir no site" = "Otwórz na stronie";
 "Apagar cifra" = "Usuń chwyty";
+"Apagar \"%@\"?" = "Usunąć „%@”?";
 "Fechar" = "Zamknij";
 "Cifra não encontrada." = "Nie znaleziono chwytów.";
 "Não consegui abrir no %@. Mostrando a outra fonte." = "Nie udało się otworzyć w %@. Pokazuję drugie źródło.";

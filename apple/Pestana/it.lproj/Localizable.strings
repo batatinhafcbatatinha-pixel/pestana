@@ -152,6 +152,7 @@
 "Baixar de novo" = "Scarica di nuovo";
 "Abrir no site" = "Apri sul sito";
 "Apagar cifra" = "Elimina accordi";
+"Apagar \"%@\"?" = "Eliminare «%@»?";
 "Fechar" = "Chiudi";
 "Cifra não encontrada." = "Accordi non trovati.";
 "Não consegui abrir no %@. Mostrando a outra fonte." = "Impossibile aprire su %@. Mostro l’altra fonte.";

@@ -326,6 +326,7 @@ final class AppModel: ObservableObject {
     /// for favorites, playlists, favorite albums and versions added by link.
     func syncSaved() {
         store.pruneCache()
+        store.forgetUnused()
         // One read of what is saved and what is queued, not a query per song.
         let saved = store.sheetUrls()
         let queued = Set(saving.map(\.id))

@@ -32,6 +32,9 @@ final class Store {
         exec("ALTER TABLE prefs ADD COLUMN tuning INTEGER")
         // The chord diagrams chosen for the song (SongPrefs.shapes); fails harmlessly once it exists.
         exec("ALTER TABLE prefs ADD COLUMN shapes TEXT")
+        // The site the song was last read on, and when, to forget the ones long unused; fail harmlessly once they exist.
+        exec("ALTER TABLE prefs ADD COLUMN site TEXT")
+        exec("ALTER TABLE prefs ADD COLUMN used INTEGER")
         exec("CREATE TABLE IF NOT EXISTS recents(song_id TEXT PRIMARY KEY, title TEXT, artist TEXT, ts INTEGER)")
         exec("CREATE TABLE IF NOT EXISTS images(key TEXT PRIMARY KEY, url TEXT NOT NULL)")
         // The album each song came out on, as the site's search tells it (list sorting).
@@ -381,11 +384,6 @@ final class Store {
     UNION SELECT song_id FROM user_versions
     """
 
-    /// Whether the song is in the library: a favorite, in a playlist, on a favorite album or with a version of its own.
-    func inLibrary(_ songId: String) -> Bool {
-        !query("SELECT 1 FROM (\(keptIds)) WHERE id = ?", [songId]) { _ in 1 }.isEmpty
-    }
-
     /// Songs that should always be on the device: favorites, playlists (as the library
     /// lists them, each in its own order), favorite albums, versions added by link.
     func keptSongs() -> [SongRef] {
@@ -407,6 +405,15 @@ final class Store {
         DELETE FROM sheets WHERE url NOT LIKE 'local:%' AND song_id NOT IN (\(keptIds)
           UNION SELECT song_id FROM (SELECT song_id FROM recents ORDER BY ts DESC LIMIT 10))
         """)
+    }
+
+    /// Forgets the key, capo, tuning and version of songs not opened for three
+    /// months. The library's songs stay as they were left, however long ago.
+    func forgetUnused() {
+        // Kept by a release that did not note when: counted from today.
+        exec("UPDATE prefs SET used = ? WHERE used IS NULL", [now])
+        exec("DELETE FROM prefs WHERE used < ? AND song_id NOT LIKE 'local/%' AND song_id NOT IN (\(keptIds))",
+             [now - 90 * 24 * 60 * 60 * 1000])
     }
 
     func removeFromPlaylist(_ id: Int64, _ songId: String) {
@@ -432,8 +439,18 @@ final class Store {
     }
 
     func savePrefs(_ id: String, _ p: SongPrefs) {
-        exec("INSERT OR REPLACE INTO prefs(song_id, transpose, speed, simplify, capo, section, tuning, shapes) VALUES(?,?,?,?,?,?,?,?)",
-             [id, p.transpose, p.speed, p.simplify, p.capo, p.section, p.tuning, p.shapes])
+        exec("INSERT OR IGNORE INTO prefs(song_id) VALUES(?)", [id])
+        exec("UPDATE prefs SET transpose = ?, speed = ?, simplify = ?, capo = ?, section = ?, tuning = ?, shapes = ?, used = ? WHERE song_id = ?",
+             [p.transpose, p.speed, p.simplify, p.capo, p.section, p.tuning, p.shapes, now, id])
+    }
+
+    /// The site ("cifraclub", "ug") the song was last read on; nil: not known.
+    func site(_ id: String) -> String? {
+        query("SELECT site FROM prefs WHERE song_id = ? AND site <> ''", [id]) { $0.str(0) }.first
+    }
+
+    func saveSite(_ id: String, _ site: String) {
+        exec("UPDATE prefs SET site = ? WHERE song_id = ?", [site, id])
     }
 
     // MARK: - history

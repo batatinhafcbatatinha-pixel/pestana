@@ -152,6 +152,7 @@
 "Baixar de novo" = "Baixar de novo";
 "Abrir no site" = "Abrir no site";
 "Apagar cifra" = "Apagar cifra";
+"Apagar \"%@\"?" = "Apagar \"%@\"?";
 "Fechar" = "Fechar";
 "Cifra não encontrada." = "Cifra não encontrada.";
 "Não consegui abrir no %@. Mostrando a outra fonte." = "Não consegui abrir no %@. Mostrando a outra fonte.";

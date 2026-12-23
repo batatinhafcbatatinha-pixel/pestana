@@ -59,6 +59,7 @@ struct SongView: View {
     @EnvironmentObject var model: AppModel
     @EnvironmentObject var settings: Settings
     @Environment(\.reading) private var t
+    @Environment(\.dismiss) private var dismiss
 
     @State private var main: Sheet?
     @State private var error: String?
@@ -66,9 +67,11 @@ struct SongView: View {
     @State private var fav = false
     @State private var flags: Rendered?
     @State private var selected = 0
-    /// A version chosen on this visit; until then, a library song opens on the version last used.
+    /// A version chosen on this visit; until then, the song opens on the version last used.
     @State private var picked = false
-    @State private var inLibrary = false
+    /// The site this song was last read on, or chosen now; nil: the preferred one.
+    @State private var site: String?
+    @State private var deleting = false
     @State private var extra: [String: Sheet] = [:]
     @State private var failed = Set<String>()
     @State private var rendered = Rendered()
@@ -104,6 +107,7 @@ struct SongView: View {
     #endif
 
     private var shown: SongRef { current ?? song }
+    private var wantedSite: String { site ?? settings.source }
 
     // MARK: derived
 
@@ -269,14 +273,14 @@ struct SongView: View {
                 }
             }
         }
-        .task(id: "\(shown.id)|\(settings.source)") { await load(force: false) }
+        .task(id: "\(shown.id)|\(wantedSite)") { await load(force: false) }
         // Reading the song's own site: look for it on the other one too, to offer it.
         .task(id: main?.url) {
             if let m = main, m.url == shown.url { await lookOther(title: m.title, artist: m.artist) }
         }
         // Found only once its own page told the song's name: read it on the chosen site now.
         .task(id: otherURL) {
-            if otherURL != nil, ownUg != (settings.source == "ug"), main?.url == shown.url, otherNote == nil { await load(force: false) }
+            if otherURL != nil, ownUg != (wantedSite == "ug"), main?.url == shown.url, otherNote == nil { await load(force: false) }
         }
         .task(id: main?.url) { await findUgVersions() }
         .task(id: "\(main?.url ?? "")|\(ugChecked)") { await loadBass() }
@@ -294,6 +298,11 @@ struct SongView: View {
         .onChange(of: prefs) { model.store.savePrefs(shown.id, $0) }
         .onAppear { keepAwake(settings.keepScreenOn); showBars() }
         .onDisappear { keepAwake(false); auto = false }
+        // A sheet typed by hand cannot be downloaded again.
+        .alert("Apagar \"\(main?.title ?? shown.title)\"?", isPresented: $deleting) {
+            Button("Apagar", role: .destructive) { model.store.deleteSong(shown.id); model.changed(); dismiss() }
+            Button("Cancelar", role: .cancel) {}
+        }
         .sheet(isPresented: $addToList) {
             AddToPlaylistSheet(song: SongRef(id: shown.id, title: main?.title ?? shown.title, artist: main?.artist ?? shown.artist))
         }
@@ -330,7 +339,7 @@ struct SongView: View {
             // Where the sheet comes from and the instrument, for this sheet and the next ones.
             HStack(spacing: 8) {
                 if !shown.isLocal, let m = main {
-                    SelectChip(options: siteChoices, value: Source.isUg(m.url) ? "ug" : "cifraclub") { settings.source = $0 }
+                    SelectChip(options: siteChoices, value: Source.isUg(m.url) ? "ug" : "cifraclub") { settings.source = $0; site = $0 }
                 }
                 SelectChip(options: instrumentChoices, value: instrument) { settings.instrument = $0 }
                 Spacer()
@@ -679,7 +688,7 @@ struct SongView: View {
                         Pill(text: String(localized: "Baixar de novo"), selected: false) { Task { await load(force: true) } }
                         if let u = URL(string: section?.url ?? shown.url) { Link(destination: u) { Text("Abrir no site").font(.subheadline).padding(.horizontal, 14).padding(.vertical, 7).background(Capsule().fill(t.surface2)) } }
                     } else {
-                        Pill(text: String(localized: "Apagar cifra"), selected: false) { model.store.deleteSong(shown.id); model.changed() }
+                        Pill(text: String(localized: "Apagar cifra"), selected: false) { deleting = true }
                     }
                 }
             }
@@ -702,11 +711,16 @@ struct SongView: View {
             if let s = startSection, current == nil { prefs.section = s }
             userVersions = model.store.userVersions(shown.id)
             fav = model.store.isFav("song", shown.id)
-            inLibrary = model.store.inLibrary(shown.id)
             loaded = true
+            // Read last on another site than the preferred one: this runs again for that one.
+            if !shown.isLocal, startSection == nil || current != nil,
+               let last = model.store.site(shown.id), last != wantedSite {
+                site = last
+                return
+            }
         }
         otherNote = nil
-        let wantUg = settings.source == "ug"
+        let wantUg = wantedSite == "ug"
         let wantsOther = !shown.isLocal && ownUg != wantUg
         let known = model.store.sheet(shown.url)
         var sheet: Sheet?
@@ -752,7 +766,7 @@ struct SongView: View {
                 sheet = ug
             }
         }
-        guard let s = sheet, settings.source == (wantUg ? "ug" : "cifraclub") else { return }
+        guard let s = sheet, wantedSite == (wantUg ? "ug" : "cifraclub") else { return }
         if force || main?.url != s.url {
             extra = [:]; failed = []; bassSheet = nil; bassMissing = false; ugChecked = false
             if !picked { selected = 0 }
@@ -760,6 +774,8 @@ struct SongView: View {
         main = s
         let ref = SongRef(id: shown.id, title: s.title.isEmpty ? shown.title : s.title, artist: s.artist.isEmpty ? shown.artist : s.artist)
         model.store.touchRecent(ref)
+        model.store.savePrefs(shown.id, prefs)
+        if !shown.isLocal, Source.isUg(s.url) == wantUg { model.store.saveSite(shown.id, wantUg ? "ug" : "cifraclub") }
         model.store.updateSongMeta(shown.id, title: ref.title, artist: ref.artist)
         // A sheet saved by an older version of the app: read the page again quietly, keep the old one offline.
         if !force, !shown.isLocal, model.store.isStale(s.url),
@@ -851,9 +867,9 @@ struct SongView: View {
         ugChecked = true
     }
 
-    /// A library song opens on the version last used, once that version is known.
+    /// The song opens on the version last used, once that version is known.
     private func restoreSection() {
-        guard !picked, inLibrary, !prefs.section.isEmpty,
+        guard !picked, !prefs.section.isEmpty,
               let i = sections.firstIndex(where: { $0.label == prefs.section }) else { return }
         selected = i
     }
@@ -889,6 +905,7 @@ struct SongView: View {
         failed = []
         rendered = Rendered()
         loaded = false
+        site = nil
         bassSheet = nil
         bassMissing = false
         ugChecked = false

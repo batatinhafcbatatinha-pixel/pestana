@@ -152,6 +152,7 @@
 "Baixar de novo" = "Télécharger à nouveau";
 "Abrir no site" = "Ouvrir sur le site";
 "Apagar cifra" = "Supprimer la grille";
+"Apagar \"%@\"?" = "Supprimer « %@ » ?";
 "Fechar" = "Fermer";
 "Cifra não encontrada." = "Grille introuvable.";
 "Não consegui abrir no %@. Mostrando a outra fonte." = "Impossible d’ouvrir sur %@. Affichage de l’autre source.";

@@ -152,6 +152,7 @@
 "Baixar de novo" = "Opnieuw downloaden";
 "Abrir no site" = "Openen op de website";
 "Apagar cifra" = "Akkoorden verwijderen";
+"Apagar \"%@\"?" = "“%@” verwijderen?";
 "Fechar" = "Sluiten";
 "Cifra não encontrada." = "Akkoorden niet gevonden.";
 "Não consegui abrir no %@. Mostrando a outra fonte." = "Kon niet openen op %@. De andere bron wordt getoond.";
