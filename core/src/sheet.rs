@@ -522,6 +522,12 @@ fn classify(lines: &[String]) -> Vec<Item> {
                 i += 1;
                 continue;
             }
+            // "[Tab - Intro] (2x)": how many times it is played is part of the title.
+            if rest.split_whitespace().all(is_ignorable) {
+                items.push(Item::Header(line.trim().to_string()));
+                i += 1;
+                continue;
+            }
             let lead = line.chars().count() - rest.chars().count();
             if let Some(mut segs) = chord_segments(&rest, lead) {
                 let label_col = line.chars().take_while(|c| *c == ' ').count();
@@ -639,7 +645,7 @@ fn tab_material(items: &[Item]) -> Vec<bool> {
     // Headers left with nothing but dropped material. A part's own tablature
     // section ("[Intro]" then "[Tab - Intro]") counts as that part's content.
     // Later headers are settled first, so a chain of them falls together.
-    let name = |l: &str| l.trim().trim_matches(|c| c == '[' || c == ']' || c == ':').trim().to_lowercase();
+    let name = |l: &str| l.split_once(']').map_or(l, |(title, _)| title).trim().trim_matches(|c| c == '[' || c == ']' || c == ':').trim().to_lowercase();
     for i in (0..n).rev() {
         let Some(own) = header_label(&items[i]).filter(|_| !drop[i]).map(|l| name(&l)) else { continue };
         let mut j = i + 1;
@@ -1639,6 +1645,15 @@ D5
         let joined = plain_lines(&r.json).join("\n");
         assert!(!joined.contains("[Solo]"), "{joined}");
         assert_eq!(joined, "C   G\nLetra um\n\nAm  F\nLetra dois", "{joined}");
+    }
+
+    #[test]
+    fn hidden_tabs_section_played_twice() {
+        let t = "[Intro] D  Am7\n\n[Tab - Intro] (2x)\n\nE|--5--3--|\nB|--5--3--|\n\n[Primeira Parte]\n\nD\nParece coca\n\n[Refrão] (2x)\n\nG\nLetra dois\n";
+        let hidden = plain_lines(&render(t, "", Options { show_tabs: false, ..Default::default() }).json).join("\n");
+        assert_eq!(hidden, "[Intro] D  Am7\n\n[Primeira Parte]\n\nD\nParece coca\n\n[Refrão] (2x)\n\nG\nLetra dois", "{hidden}");
+        let shown = plain_lines(&render(t, "", Options::default()).json).join("\n");
+        assert!(shown.contains("[Tab - Intro] (2x)"), "{shown}");
     }
 
     // Cifra Club's phone pages: a wide staff arrives cut in two, the second
