@@ -21,7 +21,10 @@ private enum Panel { case none, key, text, more }
 /// sheet's versions) and compared as they are, so they are translated only
 /// here; the site's own names ("Versão 2") show as they come.
 private func versionTitle(_ label: String) -> String {
-    ["Principal", "Simplificada", "Solos", "Riffs", "Acústica", "Cifra", "Tab", "Baixo"].contains(label) ? loc(label) : label
+    let known = ["Principal", "Simplificada", "Solos", "Riffs", "Acústica", "Cifra", "Tab", "Baixo", "Lead sheet"]
+    if let k = known.first(where: { $0.lowercased() == label.lowercased() }) { return loc(k) }
+    if label.lowercased().hasPrefix("versão "), let n = Int(label.dropFirst(7)) { return String(localized: "Versão \(n)") }
+    return label
 }
 
 private let sharpKeys = ["C", "C#", "D", "D#", "E", "F", "F#", "G", "G#", "A", "A#", "B"]
@@ -53,6 +56,8 @@ private func monoCharWidth(_ size: CGFloat) -> CGFloat {
 struct SongView: View {
     let song: SongRef
     let queue: [SongRef]
+    /// Its sheets on every site, when it comes out of a search.
+    var matches: [SongRef] = []
     /// The version to open on (one added by its own link), instead of the last one used.
     var startSection: String? = nil
 
@@ -69,8 +74,23 @@ struct SongView: View {
     @State private var selected = 0
     /// A version chosen on this visit; until then, the song opens on the version last used.
     @State private var picked = false
-    /// The site this song was last read on, or chosen now; nil: the preferred one.
-    @State private var site: String?
+    /// The sheet of the song being read, when not its own: another site's, another recording's.
+    @State private var ref: SongRef?
+    /// It was not chosen now: the one last used, or on the site preferred. When it does not open, the song's own does.
+    @State private var restored = false
+    /// What is open only stands for a sheet that did not open: not kept as the one last used.
+    @State private var standing = false
+    @State private var stoodIn = false
+    /// The sheet being read, with the name its site gives it.
+    @State private var named: SongRef?
+    /// The song's other sheets, on any site.
+    @State private var found: [SongRef] = []
+    @State private var recordings: [[Transcription]] = []
+    /// The sheet `prefs` are of: each one keeps its own key and capo.
+    @State private var prefsFor = ""
+    /// The page's "Mais" was read, or does not open.
+    @State private var menuLooked = Set<String>()
+    @State private var discovering = false
     @State private var deleting = false
     @State private var extra: [String: Sheet] = [:]
     @State private var failed = Set<String>()
@@ -89,9 +109,12 @@ struct SongView: View {
     @State private var bassMissing = false
     /// An Ultimate Guitar song's other sheets were looked up (or need not be).
     @State private var ugChecked = false
-    /// The same song on the other site, once looked for (nil: not there).
-    @State private var otherURL: String?
-    @State private var otherLooked = false
+    @State private var bassTried: String?
+    /// The main sheet has chords (ukulele, cavaquinho): on bass the base is a tab.
+    @State private var mainChords = false
+    /// What Songsterr's tab has (solos), for its chords.
+    @State private var tabFlags: Rendered?
+    @ObservedObject var checks = SiteChecks.shared
     @State private var otherNote: String?
     @State private var switching = false
     /// Versions of this song added by their own link ("…/versao-2.html").
@@ -107,7 +130,14 @@ struct SongView: View {
     #endif
 
     private var shown: SongRef { current ?? song }
-    private var wantedSite: String { site ?? settings.source }
+    private var here: SongRef { ref ?? shown }
+    private var original: Transcription { Transcription.of(named?.id == here.id ? named! : here) }
+    /// The song as lists and favorites name it.
+    private var listed: SongRef {
+        if let n = named, n.id == shown.id { return SongRef(id: shown.id, title: n.title, artist: n.artist) }
+        return SongRef(id: shown.id, title: shown.title.isEmpty ? main?.title ?? "" : shown.title,
+                       artist: shown.artist.isEmpty ? main?.artist ?? "" : shown.artist)
+    }
 
     // MARK: derived
 
@@ -123,33 +153,143 @@ struct SongView: View {
         return "guitar"
     }
 
-    /// Only what this song has: guitar, bass when it has a bass version,
-    /// ukulele and cavaquinho when the sheet has chords.
-    private var instrumentChoices: [(String, String)] {
-        instruments.filter { i in
-            switch i.0 {
-            case "bass": return bassSheet != nil
-            case "ukulele", "cavaquinho": return flags?.hasChords == true
-            default: return true
-            }
+    /// Ukulele and cavaquinho read a song's chords: a guitar's tablature (solos, riffs, tabs) is not theirs.
+    private var chordsView: Bool { ["ukulele", "cavaquinho"].contains(instrument) }
+
+    /// What this song does not have: bass without a bass version, ukulele and cavaquinho without chords.
+    private var missingInstruments: Set<String> {
+        var out = Set<String>()
+        if bassSheet == nil && (bassMissing || (main != nil && bassAddress == nil)) { out.insert("bass") }
+        if main != nil && !mainChords { out.formUnion(["ukulele", "cavaquinho"]) }
+        return out
+    }
+
+    /// The artist's Cifra Club address, for the artist page: its own, or that of the song's sheet there.
+    private var ccArtist: String {
+        if here.isLocal { return "" }
+        if original.source == .cifraClub { return here.artistSlug }
+        return found.first { $0.sheetSource == .cifraClub && original.sameSong(Transcription.of($0)) }?.artistSlug ?? ""
+    }
+
+    // MARK: sites and recordings
+
+    /// Other sheets its page and the person's own links name, which are not versions of this recording.
+    private var linked: [SongRef] {
+        let o = original
+        let pages = (main?.versions ?? []).filter { !o.hasVariant($0.url, label: $0.label) }.map { v -> SongRef in
+            var r = SongRef.fromLink(v.url, title: o.info.baseTitle, artist: o.ref.artist)
+            // The same song on another site, as kept by older versions of the app.
+            if Source.isOtherSite(v) { return r }
+            r.edition = v.label + " " + Source.versionNameOfLink(v.url)
+            r.variantLabel = v.label
+            return r
+        }
+        return pages + userVersions.filter { !o.hasVariant($0.url, label: $0.label) }.map { v -> SongRef in
+            var r = SongRef.fromLink(v.url, title: v.title, artist: v.artist)
+            r.variantLabel = v.label
+            return r
         }
     }
 
-    private var ownUg: Bool { Source.isUg(shown.url) }
-    /// The artist's Cifra Club address, for the artist page: its own, or its counterpart's on an Ultimate Guitar song.
-    private var ccArtist: String {
-        if shown.isLocal { return "" }
-        if !ownUg { return shown.artistSlug }
-        guard let u = otherURL, let url = URL(string: u) else { return "" }
-        return url.pathComponents.first { $0 != "/" } ?? ""
+    private struct RecordingsKey: Equatable {
+        var here: SongRef
+        var named: SongRef?
+        var found: [SongRef]
+        var versions: [Version]
+        var user: [String]
     }
 
-    /// Only the sites that have the song.
-    private var siteChoices: [(String, String)] {
-        var out: [(String, String)] = []
-        if !ownUg || otherURL != nil { out.append(("cifraclub", "Cifra Club")) }
-        if ownUg || otherURL != nil { out.append(("ug", "Ultimate Guitar")) }
-        return out
+    private var recordingsKey: RecordingsKey {
+        RecordingsKey(here: here, named: named, found: found, versions: main?.versions ?? [], user: userVersions.map(\.url))
+    }
+
+    private func groupRecordings() {
+        let o = original, links = linked
+        let ids = Set(links.map(\.id))
+        recordings = Transcriptions.recordings([o.ref] + (found + links).filter { ids.contains($0.id) || o.sameSong(Transcription.of($0)) })
+    }
+
+    /// The first one is the recording being read.
+    private var allRecordings: [[Transcription]] {
+        recordings.first?.first?.ref.id == here.id ? recordings : [[original]]
+    }
+
+    /// The recordings of the song on this site.
+    private var siteRecordings: [[Transcription]] {
+        let source = original.source
+        return allRecordings.map { $0.filter { $0.source == source } }.filter { !$0.isEmpty }
+    }
+
+    private static let siteChoices = SheetSource.providers.map { ($0.rawValue, $0.label) }
+
+    private var recordingChoices: [(String, String)] {
+        let groups = siteRecordings
+        let labels = Transcriptions.numbered(groups.map { $0[0].recordingLabel })
+        return groups.indices.map { (groups[$0][0].ref.id, labels[$0]) }
+    }
+
+    private static func isLead(_ item: Transcription) -> Bool {
+        Songsterr.parse(item.ref.url)?.lead == true || item.ref.variantLabel.lowercased() == "lead sheet"
+    }
+
+    private static func transcriptionLabel(_ item: Transcription) -> String {
+        var parts: [String] = []
+        if !item.ref.variantLabel.isEmpty { parts.append(versionTitle(item.ref.variantLabel)) }
+        if !item.scopeLabel.isEmpty && !parts.contains(item.scopeLabel) { parts.append(item.scopeLabel) }
+        if item.info.acousticArrangement { parts.append(String(localized: "Arranjo acústico")) }
+        if !parts.isEmpty { return parts.joined(separator: " · ") }
+        if item.info.kind == .unknown, item.ref.title.hasPrefix(item.info.baseTitle) {
+            let rest = item.ref.title.dropFirst(item.info.baseTitle.count).trimmingCharacters(in: CharacterSet(charactersIn: " -–—()[]"))
+            if !rest.isEmpty { return versionTitle(rest) }
+        }
+        return loc("Principal")
+    }
+
+    /// The recording's sheets offered as versions. On bass, the guitar's own (tabs, a solo)
+    /// are not: they would open the same bass tab.
+    private var variants: [Transcription] {
+        let all = (siteRecordings.first ?? [original]).sorted { $0.ref.id < $1.ref.id }
+        guard usingBass else { return all }
+        let some = all.filter { v in
+            if Source.isUg(v.ref.url) { return v.isPlain || (Source.ugKind(v.ref.url) == "bass" && v.ref.url != base?.url) }
+            return v.info.scope != .solo || v.ref.id == here.id
+        }
+        return some.isEmpty ? [original] : some
+    }
+
+    /// Where the song's bass tab is; "" while an Ultimate Guitar song's versions (it is one of them) are on their way.
+    private var bassAddress: String? {
+        guard let m = main else { return nil }
+        if Source.isUg(m.url) && Source.ugKind(m.url) == "bass" { return m.url }
+        if Songsterr.parse(m.url)?.kind == .bass { return m.url }
+        if Source.isUg(m.url) && !ugChecked { return "" }
+        let o = original
+        if let v = m.versions.first(where: { v in
+            SongView.isBassVersion(v) && (o.hasVariant(v.url, label: v.label) ||
+                (o.source == .ultimateGuitar && o.info.kind == .unknown && Source.isUg(v.url)))
+        }) { return v.url }
+        if o.source == .ultimateGuitar {
+            // The best voted of the bass tabs the search found.
+            return found.first { f in
+                guard Source.isUg(f.url), Source.ugKind(f.url) == "bass" else { return false }
+                let c = Transcription.of(f)
+                return o.sameSong(c) && c.info.kind == o.info.kind && c.info.scope == .full
+            }?.url
+        }
+        return o.source == .cifraClub && Source.isMainSheet(m.url) ? Source.bassURL(m.url) : nil
+    }
+
+    /// Songsterr: the solo guitar's tab, when the song has one of its own.
+    private var soloTab: String? {
+        guard let b = base, let k = Songsterr.parse(b.url)?.kind, k != .bass else { return nil }
+        return b.versions.first { $0.label == Songsterr.tabSolo }?.url
+    }
+
+    /// Songsterr's main sheet is its chords; the solos are in its tab.
+    private var solosTab: String? {
+        if let s = soloTab { return s }
+        guard let b = base, Songsterr.parse(b.url)?.kind == .chords else { return nil }
+        return b.versions.first { $0.label == "Tab" }?.url
     }
 
     /// The sheet every tab derives from: the song's bass version in bass mode, the main page otherwise.
@@ -168,24 +308,40 @@ struct SongView: View {
         // An Ultimate Guitar address names its kind ("-bass-718956"); the song's own name may say "bass" too.
         if Source.isOtherSite(v) { return false }
         if Source.isUg(v.url) { return Source.ugKind(v.url) == "bass" }
+        // Songsterr's bass tab; its lead sheet is a version of the bass one, offered in bass mode.
+        if Songsterr.isSongsterr(v.url) { return Songsterr.parse(v.url).map { $0.kind == .bass && !$0.lead } ?? false }
         return v.label.lowercased().contains("baixo") || v.url.contains("baixo") || v.url.contains("bass")
+    }
+
+    /// Tablature, not chords: Ultimate Guitar's tab, Songsterr's tab and lead sheet.
+    private static func isTabVersion(_ v: Version) -> Bool {
+        if Source.isUg(v.url) { return Source.ugKind(v.url) == "tab" }
+        if Songsterr.isSongsterr(v.url) { return Songsterr.parse(v.url)?.kind != .chords }
+        let l = v.label.lowercased()
+        return l == "tab" || l == "lead sheet" || l.hasPrefix("tab (")
     }
 
     private var sections: [SheetSection] {
         guard let m = base else { return [] }
+        let o = original
+        let own = m.versions.filter { o.hasVariant($0.url, label: $0.label) && !Source.isOtherSite($0) }
         var out = [SheetSection(label: "Principal", url: m.url, view: 0)]
         // Only when the song has one ("Simplificar acordes" covers the rest).
-        if let simp = m.versions.first(where: { $0.label.lowercased().contains("simplif") || $0.url.contains("simplificada") }) {
-            out.append(SheetSection(label: "Simplificada", url: simp.url, view: 0, simplified: true, fallback: true))
+        let simp = own.first { $0.label.lowercased() == "simplificada" || $0.url.hasSuffix("/simplificada.html") }
+            ?? own.first { $0.label.lowercased().contains("simplif") }
+        if let simp { out.append(SheetSection(label: "Simplificada", url: simp.url, view: 0, simplified: true, fallback: true)) }
+        if !chordsView {
+            // The solo guitar's solos before those of the guitar shown (Songsterr's rhythm one plays along under them).
+            let tabSolos = tabFlags?.hasSolos == true
+            if let u = soloTab, tabSolos { out.append(SheetSection(label: "Solos", url: u, view: 2)) }
+            else if flags?.hasSolos == true { out.append(SheetSection(label: "Solos", url: m.url, view: 2)) }
+            else if let u = solosTab, tabSolos { out.append(SheetSection(label: "Solos", url: u, view: 2)) }
+            if flags?.hasRiffs == true { out.append(SheetSection(label: "Riffs", url: m.url, view: 3)) }
         }
-        if let f = flags {
-            if f.hasSolos { out.append(SheetSection(label: "Solos", url: m.url, view: 2)) }
-            if f.hasRiffs { out.append(SheetSection(label: "Riffs", url: m.url, view: 3)) }
-        }
-        for v in m.versions where !v.label.lowercased().contains("simplif") && !v.url.contains("simplificada") && !v.label.lowercased().contains("principal") && !SongView.isBassVersion(v) && !Source.isOtherSite(v) {
+        for v in own where v.url != simp?.url && v.label.lowercased() != "principal" && !SongView.isBassVersion(v) && !(chordsView && SongView.isTabVersion(v)) {
             out.append(SheetSection(label: v.label.prefix(1).uppercased() + v.label.dropFirst(), url: v.url, view: 0))
         }
-        for v in userVersions where !out.contains(where: { $0.url == v.url || $0.label == v.label }) {
+        for v in userVersions where o.hasVariant(v.url, label: v.label) && !out.contains(where: { $0.url == v.url || $0.label == v.label }) {
             out.append(SheetSection(label: v.label, url: v.url, view: 0))
         }
         return out
@@ -232,8 +388,13 @@ struct SongView: View {
         Array(Set([0, -1, -2, -3, -4, -5, songTuning])).sorted(by: >).map { (String($0), SongView.tuningName($0)) }
     }
 
-    /// A bass version is mostly tablature: keep it visible there.
-    private var showTabs: Bool { settings.showTabs || (usingBass && (section?.view ?? 0) == 0) }
+    /// A bass version is mostly tablature: keep it visible there; so is a sheet that is
+    /// only tablature (a tab, a lead sheet), which would show nothing without it.
+    private var showTabs: Bool {
+        if chordsView { return false }
+        let tabSheet = source.map { SongView.isTabVersion(Version(label: "", url: $0.url)) } ?? false
+        return settings.showTabs || ((usingBass || tabSheet) && (section?.view ?? 0) == 0)
+    }
 
     private var renderKey: String {
         "\(source?.url ?? "")|\(source?.text.count ?? 0)|\(prefs.transpose - capo + tuningShift)|\(prefs.simplify || (derived && section?.simplified == true))|\(section?.view ?? 0)|\(derived)|\(showTabs)|\(settings.accidentals)|\(cols)"
@@ -241,7 +402,59 @@ struct SongView: View {
 
     // MARK: body
 
+    // In three parts: one chain of all of it is too much for the compiler.
     var body: some View {
+        following
+        .onChange(of: prefs) { if prefsFor == here.id { model.store.savePrefs(here.id, $0) } }
+        .onAppear { keepAwake(settings.keepScreenOn); showBars() }
+        .onDisappear { keepAwake(false); auto = false }
+        // A sheet typed by hand cannot be downloaded again.
+        .alert("Apagar \"\(listed.title)\"?", isPresented: $deleting) {
+            Button("Apagar", role: .destructive) { model.store.deleteSong(shown.id); model.changed(); dismiss() }
+            Button("Cancelar", role: .cancel) {}
+        }
+        .sheet(isPresented: $addToList) { AddToPlaylistSheet(song: listed) }
+        .sheet(item: Binding(get: { chordPopup.map { ChordName(name: $0) } }, set: { chordPopup = $0?.name })) { chordCard($0) }
+    }
+
+    /// The page, with what it looks up as the song and its sheet change.
+    private var following: some View {
+        reader
+        .task(id: "\(shown.id)|\(here.id)") { await load(force: false) }
+        .task(id: "\(main?.url ?? "")|\(named?.id ?? "")") { await findReferences() }
+        .task(id: recordingsKey) { groupRecordings() }
+        .task(id: main?.url) { await findUgVersions() }
+        .task(id: "\(main?.url ?? "")|\(bassAddress ?? "-")") { await loadBass() }
+        .task(id: "\(main?.url ?? "")|\(main?.versions.count ?? 0)|\(bassSheet != nil || bassMissing)") { await findAcoustic() }
+        .task(id: solosTab) { await loadSolosTab() }
+        .task(id: main?.url) {
+            guard let m = main else { return }
+            mainChords = await SongView.facts(m).hasChords
+        }
+        .task(id: base?.url) {
+            guard let m = base else { return }
+            flags = await SongView.facts(m)
+        }
+        .task(id: section?.url) { await loadSection() }
+        .task(id: renderKey) { await render() }
+        .onChange(of: bass) { _ in selected = 0; restoreSection() }
+        // The versions show up one by one (solos and riffs once read, the acoustic one once found).
+        .onChange(of: sections.map(\.label)) { _ in restoreSection() }
+        // A site's check passed (SiteCheck.swift): the sheet it kept from opening is asked again.
+        .onChange(of: checks.passed) { _ in
+            if error != nil && main == nil { Task { await load(force: true) } }
+        }
+    }
+
+    /// What a sheet has: chords, solos, riffs.
+    private static func facts(_ s: Sheet) async -> Rendered {
+        let (text, key) = (s.text, s.key)
+        return await Task.detached {
+            Rendered.parse(Core.render(text, key: key, transpose: 0, simplify: false, view: 0, showTabs: true, accidentals: 0, cols: 1000))
+        }.value
+    }
+
+    private var reader: some View {
         VStack(spacing: 0) {
             if bars { topBar }
             GeometryReader { geo in
@@ -262,106 +475,208 @@ struct SongView: View {
         }
         .background(t.bg.ignoresSafeArea())
         .modifier(SystemBars(hidden: !bars))
-        .navigationTitle(main?.title ?? shown.title)
+        .navigationTitle(main?.title ?? here.title)
         #if os(iOS)
         .navigationBarTitleDisplayMode(.inline)
         #endif
         .toolbar {
             ToolbarItem(placement: .primaryAction) {
                 FavButton(on: fav) {
-                    fav = model.toggleFav(song: SongRef(id: shown.id, title: main?.title ?? shown.title, artist: main?.artist ?? shown.artist))
+                    fav = model.toggleFav(song: listed)
                 }
             }
         }
-        .task(id: "\(shown.id)|\(wantedSite)") { await load(force: false) }
-        // Reading the song's own site: look for it on the other one too, to offer it.
-        .task(id: main?.url) {
-            if let m = main, m.url == shown.url { await lookOther(title: m.title, artist: m.artist) }
-        }
-        // Found only once its own page told the song's name: read it on the chosen site now.
-        .task(id: otherURL) {
-            if otherURL != nil, ownUg != (wantedSite == "ug"), main?.url == shown.url, otherNote == nil { await load(force: false) }
-        }
-        .task(id: main?.url) { await findUgVersions() }
-        .task(id: "\(main?.url ?? "")|\(ugChecked)") { await loadBass() }
-        .task(id: "\(main?.url ?? "")|\(main?.versions.count ?? 0)") { await findAcoustic() }
-        .onChange(of: bass) { _ in selected = 0; restoreSection() }
-        // The versions show up one by one (solos and riffs once read, the acoustic one once found).
-        .onChange(of: sections.map(\.label)) { _ in restoreSection() }
-        .task(id: base?.url) {
-            guard let m = base else { return }
-            let r = await Task.detached { Rendered.parse(Core.render(m.text, key: m.key, transpose: 0, simplify: false, view: 0, showTabs: true, accidentals: 0, cols: 1000)) }.value
-            flags = r
-        }
-        .task(id: section?.url) { await loadSection() }
-        .task(id: renderKey) { await render() }
-        .onChange(of: prefs) { model.store.savePrefs(shown.id, $0) }
-        .onAppear { keepAwake(settings.keepScreenOn); showBars() }
-        .onDisappear { keepAwake(false); auto = false }
-        // A sheet typed by hand cannot be downloaded again.
-        .alert("Apagar \"\(main?.title ?? shown.title)\"?", isPresented: $deleting) {
-            Button("Apagar", role: .destructive) { model.store.deleteSong(shown.id); model.changed(); dismiss() }
-            Button("Cancelar", role: .cancel) {}
-        }
-        .sheet(isPresented: $addToList) {
-            AddToPlaylistSheet(song: SongRef(id: shown.id, title: main?.title ?? shown.title, artist: main?.artist ?? shown.artist))
-        }
-        .sheet(item: Binding(get: { chordPopup.map { ChordName(name: $0) } }, set: { chordPopup = $0?.name })) { c in
-            VStack(spacing: 12) {
-                // Other diagrams of the chord, one chosen per song (the sheet's diagrams follow).
-                let count = ChordShape.all(c.name, instrument: instrument).count
-                let n = min(prefs.shapeFor(instrument, c.name), max(0, count - 1))
-                ChordDiagramView(name: c.name, width: 170, leftHanded: settings.leftHanded, instrument: instrument, variant: n)
-                if count > 1 {
-                    HStack(spacing: 18) {
-                        Button { prefs.setShape(instrument, c.name, (n - 1 + count) % count) } label: {
-                            Image(systemName: "chevron.left").frame(width: 36, height: 36)
-                        }
-                        .accessibilityLabel(Text("Desenho anterior"))
-                        Text(verbatim: "\(n + 1)/\(count)").font(.headline).foregroundColor(t.text)
-                        Button { prefs.setShape(instrument, c.name, (n + 1) % count) } label: {
-                            Image(systemName: "chevron.right").frame(width: 36, height: 36)
-                        }
-                        .accessibilityLabel(Text("Próximo desenho"))
+    }
+
+    private func chordCard(_ c: ChordName) -> some View {
+        VStack(spacing: 12) {
+            // Other diagrams of the chord, one chosen per song (the sheet's diagrams follow).
+            let count = ChordShape.all(c.name, instrument: instrument).count
+            let n = min(prefs.shapeFor(instrument, c.name), max(0, count - 1))
+            ChordDiagramView(name: c.name, width: 170, leftHanded: settings.leftHanded, instrument: instrument, variant: n)
+            if count > 1 {
+                HStack(spacing: 18) {
+                    Button { prefs.setShape(instrument, c.name, (n - 1 + count) % count) } label: {
+                        Image(systemName: "chevron.left").frame(width: 36, height: 36)
                     }
-                    .buttonStyle(.plain).foregroundColor(t.text)
+                    .accessibilityLabel(Text("Desenho anterior"))
+                    Text(verbatim: "\(n + 1)/\(count)").font(.headline).foregroundColor(t.text)
+                    Button { prefs.setShape(instrument, c.name, (n + 1) % count) } label: {
+                        Image(systemName: "chevron.right").frame(width: 36, height: 36)
+                    }
+                    .accessibilityLabel(Text("Próximo desenho"))
                 }
-                Button("Fechar") { chordPopup = nil }
+                .buttonStyle(.plain).foregroundColor(t.text)
             }
-            .padding(28)
-            .background(t.surface)
-            .environment(\.reading, t)
+            Button("Fechar") { chordPopup = nil }
         }
+        .padding(28)
+        .background(t.surface)
+        .environment(\.reading, t)
     }
 
     private var topBar: some View {
         VStack(spacing: 0) {
-            // Where the sheet comes from and the instrument, for this sheet and the next ones.
-            HStack(spacing: 8) {
-                if !shown.isLocal, let m = main {
-                    SelectChip(options: siteChoices, value: Source.isUg(m.url) ? "ug" : "cifraclub") { settings.source = $0; site = $0 }
-                }
-                SelectChip(options: instrumentChoices, value: instrument) { settings.instrument = $0 }
-                Spacer()
-                if switching { ProgressView().controlSize(.small) }
-            }
-            .padding(.horizontal, 16).padding(.top, 6)
-            if sections.count > 1 {
-                ScrollView(.horizontal, showsIndicators: false) {
-                    HStack(spacing: 8) {
-                        ForEach(sections.indices, id: \.self) { i in
-                            Pill(text: versionTitle(sections[i].label), selected: i == selected) {
-                                selected = i
-                                picked = true
-                                prefs.section = i == 0 ? "" : sections[i].label
-                            }
+            ScrollView(.horizontal, showsIndicators: false) {
+                HStack(spacing: 8) {
+                    if !shown.isLocal {
+                        // The three sites, always: the song may be found on any of them, in this recording or in another one.
+                        SelectChip(options: SongView.siteChoices, value: SheetSource.providers.contains(original.source) ? original.source.rawValue : SheetSource.cifraClub.rawValue) { v in
+                            Task { await chooseSite(v) }
                         }
                     }
-                    .padding(.horizontal, 16).padding(.vertical, 6)
+                    // Bass picked and its page on its way: shown as picked meanwhile.
+                    SelectChip(options: instruments, value: wantBass && !bassMissing ? "bass" : instrument, missing: missingInstruments) { settings.instrument = $0 }
+                    // One recording only: nothing to choose.
+                    if !shown.isLocal && siteRecordings.count > 1 {
+                        SelectChip(options: recordingChoices, value: siteRecordings[0][0].ref.id) { chooseRecording($0) }
+                    }
+                    if switching { ProgressView().controlSize(.small) }
                 }
+                .padding(.horizontal, 16).padding(.top, 6)
+            }
+            if !sections.isEmpty || variants.count > 1 {
+                versionsRow
                 Divider().overlay(t.line)
             }
         }
+    }
+
+    private func pickSection(_ i: Int) {
+        let all = sections
+        guard all.indices.contains(i) else { return }
+        selected = i
+        picked = true
+        prefs.section = i == 0 ? "" : all[i].label
+    }
+
+    /// The one "Principal" stands for.
+    private func mainItem(_ all: [Transcription]) -> Transcription {
+        let whole = all.filter { $0.info.scope == .full }
+        if let v = all.first(where: { $0.ref.id == here.id && $0.isPlain }) { return v }
+        if let v = all.first(where: { $0.isPlain }) { return v }
+        if let v = whole.first(where: { $0.ref.variantLabel == "Cifra" }) { return v }
+        if let v = whole.first(where: { $0.ref.variantLabel == "Tab" }) { return v }
+        return whole.first { !SongView.isLead($0) } ?? original
+    }
+
+    /// Main, simplified, solos, riffs and lead sheet have a button, when the song has them; the rest is under "Mais...".
+    private var versionsRow: some View {
+        let all = variants, secs = sections, id = here.id
+        let main = mainItem(all)
+        let songsterr = original.source == .songsterr
+        func index(_ test: (SheetSection) -> Bool) -> Int? { secs.indices.dropFirst().first { test(secs[$0]) } }
+        let lead = index { songsterr && Songsterr.parse($0.url ?? "")?.lead == true }
+        let simple = index(\.simplified)
+        let solos = index { $0.view == 2 }
+        let riffs = index { $0.view == 3 }
+        let leadItem = all.first { songsterr && $0.ref.id != main.ref.id && SongView.isLead($0) }
+        // No solos in the sheet: a solo-only transcription stands for them.
+        let soloItem = solos != nil || usingBass ? nil
+            : all.first { $0.ref.id != main.ref.id && $0.ref.id != leadItem?.ref.id && $0.info.scope == .solo }
+        // On bass the main one is what a guitar sheet left open shows too.
+        let own = main.ref.id == id || (usingBass && !all.contains { $0.ref.id == id })
+        let buttons = Set([main.ref.id, leadItem?.ref.id, soloItem?.ref.id].compactMap { $0 })
+        let labels = Transcriptions.numbered(all.map(SongView.transcriptionLabel))
+        var rest: [VersionChoice] = []
+        for (i, item) in all.enumerated() where !buttons.contains(item.ref.id) {
+            let mine = item.ref.id == id
+            rest.append(VersionChoice(id: item.ref.id, label: labels[i], active: mine && selected == 0) { if mine { pickSection(0) } else { openSheet(item.ref) } })
+        }
+        for i in secs.indices.dropFirst() where ![lead, simple, solos, riffs].contains(i) {
+            rest.append(VersionChoice(id: "section:\(i)", label: versionTitle(secs[i].label), active: selected == i) { pickSection(i) })
+        }
+        return ScrollView(.horizontal, showsIndicators: false) {
+            HStack(spacing: 8) {
+                Pill(text: loc("Principal"), selected: own && selected == 0) { if own { pickSection(0) } else { openSheet(main.ref) } }
+                if let i = simple { Pill(text: loc("Simplificada"), selected: selected == i) { pickSection(i) } }
+                if let i = solos {
+                    Pill(text: loc("Solos"), selected: selected == i) { pickSection(i) }
+                } else if let item = soloItem {
+                    Pill(text: loc("Solos"), selected: item.ref.id == id && selected == 0) { if item.ref.id == id { pickSection(0) } else { openSheet(item.ref) } }
+                }
+                if let i = riffs { Pill(text: loc("Riffs"), selected: selected == i) { pickSection(i) } }
+                if let i = lead {
+                    Pill(text: loc("Lead sheet"), selected: selected == i) { pickSection(i) }
+                } else if let item = leadItem {
+                    Pill(text: loc("Lead sheet"), selected: item.ref.id == id && selected == 0) { if item.ref.id == id { pickSection(0) } else { openSheet(item.ref) } }
+                }
+                VersionMenu(choices: rest, discover: canDiscover, loading: discovering) { Task { await discover() } }
+            }
+            .padding(.horizontal, 16).padding(.vertical, 6)
+        }
+    }
+
+    /// The song's Cifra Club page may name more versions under its "Mais".
+    private var canDiscover: Bool {
+        guard let m = main, original.source == .cifraClub, !usingBass, Source.isMainSheet(m.url) else { return false }
+        return !menuLooked.contains(m.url) && !m.versions.contains(where: \.fromMenu)
+    }
+
+    private func discover() async {
+        guard let url = main?.url, !discovering else { return }
+        discovering = true
+        defer { discovering = false }
+        guard let links = await WebFetcher.versions(url) else {
+            model.say(String(localized: "Sem conexão com a busca."))
+            return
+        }
+        menuLooked.insert(url)
+        if links.isEmpty { model.say(String(localized: "Nada aqui")); return }
+        guard var now = main, now.url == url else { return }
+        now.versions = links + now.versions.filter { v in !links.contains { $0.url == v.url } }
+        model.store.saveSheet(now)
+        main = now
+    }
+
+    // MARK: choosing another sheet
+
+    /// Reads the song on another of its sheets.
+    private func openSheet(_ next: SongRef, adding more: [SongRef] = []) {
+        guard next.id != here.id else { return }
+        found = Transcriptions.distinct(more + found + linked + [original.ref])
+        clearSheet()
+        otherNote = nil
+        restored = false
+        standing = false
+        stoodIn = false
+        ref = next
+    }
+
+    private func chooseRecording(_ id: String) {
+        guard let group = siteRecordings.first(where: { $0[0].ref.id == id }) else { return }
+        openSheet((group.first(where: \.isPlain) ?? group.first { $0.info.scope == .full } ?? group[0]).ref)
+    }
+
+    private func chooseSite(_ key: String) async {
+        guard let target = SheetSource(rawValue: key), target != original.source else { return }
+        let o = original
+        var choices = allRecordings[0].filter { $0.source == target }
+        if choices.isEmpty { choices = allRecordings.flatMap { $0 }.filter { $0.source == target } }
+        if let c = choices.first(where: { $0.info.scope == o.info.scope && $0.info.acousticArrangement == o.info.acousticArrangement }) ?? choices.first {
+            settings.source = key
+            openSheet(c.ref)
+            return
+        }
+        switching = true
+        defer { switching = false }
+        let pages = await Catalog.page("\(o.ref.artist) \(o.info.baseTitle)", on: [target])
+        guard here.id == o.ref.id else { return }
+        let hits = Catalog.matches(of: o, in: pages)
+        let options = hits.map(Transcription.of)
+        guard let next = options.first(where: { o.confirmedMatch($0) })
+                ?? options.first(where: { $0.info.kind == .unknown && $0.info.scope == .full }) ?? options.first else {
+            let site: Source.Site = target == .songsterr ? .songsterr : target == .ultimateGuitar ? .ug : .search
+            // Its check is on the screen: nothing else to say.
+            if checks.waiting(site) { return }
+            model.say(!pages.isEmpty ? String(localized: "Cifra não encontrada.")
+                : Source.refused(site) ? String(localized: "Busca indisponível (\(429))") : String(localized: "Sem conexão com a busca."))
+            return
+        }
+        settings.source = key
+        // The live and other recordings found with it are offered next time too.
+        model.store.saveReferences(hits)
+        openSheet(next.ref, adding: hits)
     }
 
     @ViewBuilder
@@ -407,7 +722,13 @@ struct SongView: View {
                             }
                             .id(-2)
                         }
-                        if source == nil { ProgressView().padding() }
+                        if source == nil {
+                            if let u = section?.url, failed.contains(u) {
+                                EmptyStateView(title: String(localized: "Não deu para abrir"), message: String(localized: "Não consegui abrir a cifra. Verifique a conexão."))
+                            } else {
+                                ProgressView().padding()
+                            }
+                        }
                         if source != nil && rendered.lines.isEmpty {
                             EmptyStateView(title: String(localized: "Nada aqui"), message: String(localized: "Esta parte não existe nesta versão da cifra."))
                         }
@@ -686,14 +1007,41 @@ struct SongView: View {
                     }
                     if !shown.isLocal {
                         Pill(text: String(localized: "Baixar de novo"), selected: false) { Task { await load(force: true) } }
-                        if let u = URL(string: section?.url ?? shown.url) { Link(destination: u) { Text("Abrir no site").font(.subheadline).padding(.horizontal, 14).padding(.vertical, 7).background(Capsule().fill(t.surface2)) } }
+                        if let u = URL(string: section?.url ?? here.url) { Link(destination: u) { Text("Abrir no site").font(.subheadline).padding(.horizontal, 14).padding(.vertical, 7).background(Capsule().fill(t.surface2)) } }
                     } else {
                         Pill(text: String(localized: "Apagar cifra"), selected: false) { deleting = true }
+                    }
+                    if let s = source {
+                        Pill(text: String(localized: "Copiar para diagnóstico"), selected: false) {
+                            SongView.copy(SongView.diagnostic(s))
+                            model.say(String(localized: "Texto copiado. Cole na conversa para análise."))
+                        }
                     }
                 }
             }
         }
         .padding(.horizontal, 20).padding(.vertical, 10)
+    }
+
+    /// The sheet as it came, with the characters that do not show written out.
+    private static func diagnostic(_ s: Sheet) -> String {
+        var out = "url: \(s.url)\ntom: \(s.key)  capo: \(s.capo)\n"
+        out += "versões: " + s.versions.map { "\($0.label) \($0.url)" }.joined(separator: ", ") + "\n---\n"
+        for u in s.text.unicodeScalars {
+            let kind = u.properties.generalCategory
+            let odd = u != "\n" && (u.value < 32 || (0x7f...0xa0).contains(u.value) || kind == .format || (kind == .spaceSeparator && u != " "))
+            if odd { out += String(format: "<U+%04X>", u.value) } else { out.unicodeScalars.append(u) }
+        }
+        return out
+    }
+
+    private static func copy(_ text: String) {
+        #if canImport(UIKit)
+        UIPasteboard.general.string = text
+        #else
+        NSPasteboard.general.clearContents()
+        NSPasteboard.general.setString(text, forType: .string)
+        #endif
     }
 
     // MARK: actions
@@ -704,84 +1052,175 @@ struct SongView: View {
         if c != cols { cols = c }
     }
 
+    /// The song's own sheet, or one of a site, that is it whole and in the same recording: what may be opened without asking.
+    private static func stands(_ c: SongRef, for own: Transcription) -> Bool {
+        if Source.isUg(c.url) && Source.ugKind(c.url) == "bass" { return false }
+        if let s = Songsterr.parse(c.url), s.kind == .bass || s.lead { return false }
+        let t = Transcription.of(c)
+        guard t.info.scope == own.info.scope, t.info.acousticArrangement == own.info.acousticArrangement else { return false }
+        return own.confirmedMatch(t) || (own.sameSong(t) && own.info.kind == .unknown && t.info.kind == .unknown)
+    }
+
+    /// The song's sheets known on this device.
+    private func savedReferences(_ own: Transcription) -> [SongRef] {
+        let sheets = model.store.linkedSheets(shown.id)
+        let kept = sheets.filter { s in
+            Source.isMainSheet(s.url) || Songsterr.parse(s.url).map { $0.kind != .bass && !$0.lead } == true
+        }.map { SongRef.fromLink($0.url, title: $0.title, artist: $0.artist) }
+        // The same song on the other site, as kept by older versions of the app.
+        let links = sheets.flatMap(\.versions).filter(Source.isOtherSite)
+            .map { SongRef.fromLink($0.url, title: own.info.baseTitle, artist: own.ref.artist) }
+        return model.store.references(own.song) + kept + links
+    }
+
+    /// The same song on another site: known already, or searched there. `asked`: the site answered.
+    private func sameSong(_ own: Transcription, on site: SheetSource) async -> (ref: SongRef?, asked: Bool) {
+        let known = (matches + savedReferences(own)).filter { $0.sheetSource == site && SongView.stands($0, for: own) }
+        if let r = known.first(where: { model.store.hasSheet($0.url) }) ?? known.first { return (r, true) }
+        let pages = await Catalog.page("\(own.ref.artist) \(own.info.baseTitle)", on: [site])
+        let hits = Catalog.matches(of: own, in: pages)
+        model.store.saveReferences(hits)
+        return (hits.first { SongView.stands($0, for: own) }, !pages.isEmpty)
+    }
+
     private func load(force: Bool) async {
         error = nil
+        let home = shown
         if !loaded {
-            prefs = model.store.prefs(shown.id)
-            if let s = startSection, current == nil { prefs.section = s }
-            userVersions = model.store.userVersions(shown.id)
-            fav = model.store.isFav("song", shown.id)
+            fav = model.store.isFav("song", home.id)
+            userVersions = model.store.userVersions(home.id)
+            var other: SongRef?
+            if !home.isLocal, startSection == nil || current != nil {
+                if let left = model.store.openedId(home.id) {
+                    other = left.isEmpty ? nil : model.store.reference(left)
+                } else if let site = SheetSource(rawValue: model.store.site(home.id) ?? settings.source) {
+                    // Never read here: on the site preferred, when it has this same recording.
+                    let saved = model.store.sheet(home.url)
+                    var name = home
+                    if name.title.isEmpty { name.title = saved?.title ?? "" }
+                    if name.artist.isEmpty { name.artist = saved?.artist ?? "" }
+                    let own = Transcription.of(name)
+                    if own.source != site, SheetSource.providers.contains(own.source), own.sameSong(own) {
+                        switching = true
+                        let answer = await sameSong(own, on: site)
+                        if Task.isCancelled || shown.id != home.id { return }
+                        switching = false
+                        other = answer.ref
+                        // Not asked (no connection): tried again the next time.
+                        if !answer.asked { standing = true }
+                    }
+                }
+            }
             loaded = true
-            // Read last on another site than the preferred one: this runs again for that one.
-            if !shown.isLocal, startSection == nil || current != nil,
-               let last = model.store.site(shown.id), last != wantedSite {
-                site = last
+            if let other, other.id != home.id {
+                restored = true
+                ref = other
                 return
             }
         }
-        otherNote = nil
-        let wantUg = wantedSite == "ug"
-        let wantsOther = !shown.isLocal && ownUg != wantUg
-        let known = model.store.sheet(shown.url)
-        var sheet: Sheet?
-        if wantsOther {
-            await lookOther(title: known?.title ?? shown.title, artist: known?.artist ?? shown.artist)
-            if let u = otherURL {
-                switching = true
-                sheet = try? await sheetAt(u, force: force, title: known?.title ?? shown.title, artist: known?.artist ?? shown.artist)
-                switching = false
-                let site = wantUg ? "Ultimate Guitar" : "Cifra Club"
-                if sheet == nil { otherNote = String(localized: "Não consegui abrir no \(site). Mostrando a outra fonte.") }
-            }
+        let here = self.here
+        if prefsFor != here.id {
+            // A sheet of the song read before each one kept its own: the song's.
+            let source = here.id == home.id || model.store.hasPrefs(here.id) || !restored ? here.id : home.id
+            var p = model.store.prefs(source)
+            if let s = startSection, current == nil, here.id == home.id { p.section = s }
+            prefsFor = here.id
+            prefs = p
         }
-        if sheet == nil {
-            if shown.isLocal && known == nil { error = String(localized: "Cifra não encontrada."); return }
-            do {
-                var own = try await sheetAt(shown.url, force: force && !shown.isLocal, title: shown.title, artist: shown.artist)
-                let label = ownUg ? Source.ccLabel : Source.ugLabel
-                if let u = otherURL, !own.versions.contains(where: { $0.label == label }) {
-                    own.versions.append(Version(label: label, url: u))
-                    model.store.saveSheet(own)
-                }
-                sheet = own
-            } catch {
-                // Cifra Club's page did not open (timed out, no connection, or the site holding
-                // this one back for a while): the song's Ultimate Guitar sheet instead of an error,
-                // the one saved meanwhile or looked up now. Cifra Club's is still downloaded later.
-                var ug: Sheet? = nil
-                if !ownUg && !shown.isLocal {
-                    ug = model.store.otherSheetFor(shown.id, except: shown.url)
-                    if ug == nil {
-                        await lookOther(title: known?.title ?? shown.title, artist: known?.artist ?? shown.artist)
-                        if let u = otherURL { ug = try? await sheetAt(u, force: false, title: shown.title, artist: shown.artist) }
-                    }
-                }
-                guard let ug else {
-                    self.error = error.localizedDescription
-                    return
-                }
-                otherNote = Source.ccBlocked
-                    ? String(localized: "O Cifra Club está recusando pedidos por alguns minutos: mostrando a cifra do Ultimate Guitar. A do Cifra Club é salva depois.")
-                    : { let site = "Cifra Club"; return String(localized: "Não consegui abrir no \(site). Mostrando a outra fonte.") }()
-                sheet = ug
-            }
+        if here.isLocal && !model.store.hasSheet(here.url) { error = String(localized: "Cifra não encontrada."); return }
+        let sheet: Sheet
+        do {
+            sheet = try await sheetAt(here.url, force: force && !here.isLocal, title: here.title, artist: here.artist)
+        } catch {
+            if Task.isCancelled || self.here.id != here.id { return }
+            if main == nil, await standIn(for: here) { return }
+            if self.here.id == here.id { self.error = error.localizedDescription }
+            return
         }
-        guard let s = sheet, wantedSite == (wantUg ? "ug" : "cifraclub") else { return }
-        if force || main?.url != s.url {
-            extra = [:]; failed = []; bassSheet = nil; bassMissing = false; ugChecked = false
+        guard !Task.isCancelled, self.here.id == here.id else { return }
+        if force || main?.url != sheet.url {
+            extra = [:]; failed = []; bassSheet = nil; bassMissing = false; bassTried = nil; ugChecked = false; tabFlags = nil
             if !picked { selected = 0 }
         }
-        main = s
-        let ref = SongRef(id: shown.id, title: s.title.isEmpty ? shown.title : s.title, artist: s.artist.isEmpty ? shown.artist : s.artist)
-        model.store.touchRecent(ref)
-        model.store.savePrefs(shown.id, prefs)
-        if !shown.isLocal, Source.isUg(s.url) == wantUg { model.store.saveSite(shown.id, wantUg ? "ug" : "cifraclub") }
-        model.store.updateSongMeta(shown.id, title: ref.title, artist: ref.artist)
+        main = sheet
+        var name = here
+        if name.providerId.isEmpty && name.edition.isEmpty, let known = model.store.reference(name.id) { name = known }
+        // A search says more of the recording than the page's own title does.
+        if name.providerId.isEmpty && name.edition.isEmpty && !matches.contains(name) {
+            if !sheet.title.isEmpty { name.title = sheet.title }
+            if !sheet.artist.isEmpty { name.artist = sheet.artist }
+        }
+        named = name
+        model.store.saveReferences([name], keep: true)
+        model.store.savePrefs(here.id, prefs)
+        // One line in the history, whichever of the song's sheets is read.
+        model.store.touchRecent(listed)
+        if here.id == home.id { model.store.updateSongMeta(home.id, title: name.title, artist: name.artist) }
+        if !home.isLocal && !standing { model.store.saveOpened(home.id, here.id) }
         // A sheet saved by an older version of the app: read the page again quietly, keep the old one offline.
-        if !force, !shown.isLocal, model.store.isStale(s.url),
-           let fresh = try? await sheetAt(s.url, force: true, title: s.title, artist: s.artist), main?.url == fresh.url {
+        if !force, !here.isLocal, model.store.isStale(sheet.url),
+           let fresh = try? await Quiet.$on.withValue(true, operation: { try await sheetAt(sheet.url, force: true, title: sheet.title, artist: sheet.artist) }),
+           main?.url == fresh.url {
             main = fresh
         }
+        // A Songsterr sheet saved with an older list of its other sheets.
+        if Songsterr.isSongsterr(sheet.url), let now = await Quiet.$on.withValue(true, operation: { await Songsterr.versions(sheet.url) }),
+           var m = main, m.url == sheet.url, m.versions != now {
+            m.versions = now
+            model.store.saveSheet(m)
+            main = m
+        }
+    }
+
+    /// Another sheet of the song when the one wanted does not open, instead of an error.
+    private func standIn(for here: SongRef) async -> Bool {
+        let missing = here.sheetSource.label
+        let note = String(localized: "Não consegui abrir no \(missing). Mostrando a outra fonte.")
+        // The one it was left on (removed, no connection): the song's own.
+        if restored && here.id != shown.id {
+            restored = false
+            standing = true
+            otherNote = note
+            ref = nil
+            return true
+        }
+        // Cifra Club's page did not open (timed out, no connection, or the site holding
+        // this one back for a while): the song's Ultimate Guitar sheet, the one saved
+        // meanwhile or looked up now. Cifra Club's is still downloaded later.
+        guard here.id == shown.id, here.sheetSource == .cifraClub, !stoodIn else { return false }
+        stoodIn = true
+        var other = await sameSong(Transcription.of(here), on: .ultimateGuitar).ref
+        if self.here.id != here.id { return true }
+        if other == nil, let s = model.store.otherSheetFor(shown.id, except: here.url), Source.isUg(s.url) {
+            other = SongRef.fromLink(s.url, title: s.title, artist: s.artist)
+        }
+        guard let other else { return false }
+        otherNote = Source.ccBlocked
+            ? String(localized: "O Cifra Club está recusando pedidos por alguns minutos: mostrando a cifra do Ultimate Guitar. A do Cifra Club é salva depois.")
+            : note
+        standing = true
+        ref = other
+        return true
+    }
+
+    /// The song's other sheets: those known, and on Ultimate Guitar those its search names.
+    private func findReferences() async {
+        guard main != nil, named?.id == here.id, !here.isLocal else { return }
+        let o = original
+        guard !o.song.artist.isEmpty, !o.song.title.isEmpty else { return }
+        let given = current == nil ? matches : []
+        found = Transcriptions.distinct(given + savedReferences(o) + found)
+        var sites: [SheetSource] = []
+        if o.source == .ultimateGuitar && given.filter({ $0.sheetSource == .ultimateGuitar }).count < 2 { sites.append(.ultimateGuitar) }
+        // The artist's page is Cifra Club's: its sheet of the song names it.
+        if o.source != .cifraClub && !found.contains(where: { $0.sheetSource == .cifraClub }) { sites.append(.cifraClub) }
+        guard !sites.isEmpty else { return }
+        let asked = sites
+        let pages = await Quiet.$on.withValue(true) { await Catalog.page("\(o.ref.artist) \(o.info.baseTitle)", on: asked) }
+        guard here.id == o.ref.id else { return }
+        let hits = Catalog.matches(of: o, in: pages)
+        found = Transcriptions.distinct(hits + found)
+        model.store.saveReferences(hits.filter { $0.id != o.ref.id })
     }
 
     /// A sheet from the database, or downloaded (always, when `force`).
@@ -793,32 +1232,21 @@ struct SongView: View {
         return s
     }
 
-    /// Looks for the song on the other site once, and keeps the answer with its own sheet when that is saved.
-    private func lookOther(title: String, artist: String) async {
-        if otherLooked || shown.isLocal || title.isEmpty { return }
-        let label = ownUg ? Source.ccLabel : Source.ugLabel
-        let cur = model.store.sheet(shown.url)
-        if let u = cur?.versions.first(where: { $0.label == label })?.url {
-            otherURL = u
-        } else if let u = try? await Source.counterpart(artist: artist, title: title, ug: !ownUg) {
-            otherURL = u
-            if var c = cur {
-                c.versions.append(Version(label: label, url: u))
-                model.store.saveSheet(c)
-            }
-        }
-        otherLooked = true
-    }
-
     private func loadBass() async {
         // Looked for as the song opens, since bass is offered only when the song has a bass version.
-        guard let m = main, bassSheet == nil, !bassMissing else { return }
-        // Wait for an Ultimate Guitar song's versions: its bass tab is one of them.
-        if Source.isUg(m.url) && !ugChecked { return }
-        let url = m.versions.first(where: SongView.isBassVersion)?.url ?? (m.url.hasPrefix(siteURL) ? Source.bassURL(m.url) : nil)
-        guard let url else { bassMissing = true; return }
-        if let s = model.store.sheet(url) { bassSheet = s; return }
-        let s = try? await Source.fetchSheet(url, songId: shown.id, title: m.title, artist: m.artist, version: true)
+        guard let m = main, bassSheet == nil else { return }
+        let address = bassAddress
+        if address == "" || (bassMissing && bassTried == address) { return }
+        bassTried = address
+        bassMissing = false
+        guard let url = address else { bassMissing = true; return }
+        if let s = url == m.url ? m : model.store.sheet(url) { bassSheet = s; return }
+        // Not asked for by the person: no site's check comes up because of it.
+        let s = await Quiet.$on.withValue(!wantBass) {
+            try? await Source.fetchSheet(url, songId: shown.id, title: m.title, artist: m.artist, version: true)
+        }
+        // Called off (its address changed, the screen left): said by nobody that there is none.
+        if Task.isCancelled { bassTried = nil; return }
         guard main?.url == m.url else { return }
         if let s {
             model.store.saveSheet(s)
@@ -828,13 +1256,31 @@ struct SongView: View {
         }
     }
 
+    /// Songsterr's tab, read along with its chords to offer the solos.
+    private func loadSolosTab() async {
+        guard let url = solosTab, let m = base else { return }
+        var tab = extra[url] ?? model.store.sheet(url)
+        if tab == nil {
+            tab = await Quiet.$on.withValue(true) {
+                try? await Source.fetchSheet(url, songId: shown.id, title: m.title, artist: m.artist, version: true)
+            }
+            if let tab { model.store.saveSheet(tab) }
+        }
+        guard let tab, solosTab == url else { return }
+        extra[url] = tab
+        tabFlags = await SongView.facts(tab)
+    }
+
     /// Cifra Club does not link a song's acoustic version on its page: ask for
     /// it once, and keep it with the song's other versions when it exists.
     private func findAcoustic() async {
-        guard let m = main, m.url.hasPrefix(siteURL), !m.versions.contains(where: SongView.isAcousticVersion) else { return }
+        guard let m = main, bassSheet != nil || bassMissing, original.source == .cifraClub, Source.isMainSheet(m.url),
+              !m.versions.contains(where: SongView.isAcousticVersion) else { return }
         let url = Source.acousticURL(m.url)
         var found = model.store.sheet(url)
-        if found == nil, let s = try? await Source.fetchSheet(url, songId: shown.id, title: m.title, artist: m.artist, version: true) {
+        if found == nil, let s = await Quiet.$on.withValue(true, operation: {
+            try? await Source.fetchSheet(url, songId: shown.id, title: m.title, artist: m.artist, version: true)
+        }) {
             model.store.saveSheet(s)
             found = s
         }
@@ -854,7 +1300,8 @@ struct SongView: View {
         let own = Source.ugKind(m.url)
         let missing = ["chords", "tab", "bass"].filter { k in k != own && !m.versions.contains(where: { Source.isUg($0.url) && Source.ugKind($0.url) == k }) }
         if !Source.isUg(m.url) || missing.isEmpty || Source.ugVersionsLooked(m.url) { ugChecked = true; return }
-        let found = await Source.ugVersions(m)
+        let o = original
+        let found = await Quiet.$on.withValue(true) { await Source.ugVersions(m, of: o) }
         // The sheet may have been read again meanwhile (the other site's link added): add to the current one.
         guard let now = main, now.url == m.url else { return }
         let new = found.filter { v in !now.versions.contains(where: { $0.url == v.url }) }
@@ -895,25 +1342,41 @@ struct SongView: View {
         rendered = r
     }
 
-    private func switchTo(_ s: SongRef) {
+    /// Nothing open yet: before another sheet, or another song.
+    private func clearSheet() {
         auto = false
         main = nil
+        error = nil
+        named = nil
         flags = nil
+        tabFlags = nil
+        mainChords = false
         selected = 0
         picked = false
         extra = [:]
         failed = []
         rendered = Rendered()
-        loaded = false
-        site = nil
         bassSheet = nil
         bassMissing = false
+        bassTried = nil
         ugChecked = false
-        otherURL = nil
-        otherLooked = false
+        visible = []
+        showBars()
+    }
+
+    private func switchTo(_ s: SongRef) {
+        clearSheet()
+        loaded = false
+        switching = false
+        ref = nil
+        restored = false
+        standing = false
+        stoodIn = false
+        found = []
+        recordings = []
+        prefsFor = ""
         otherNote = nil
         userVersions = []
-        showBars()
         current = s
     }
 

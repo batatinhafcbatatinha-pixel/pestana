@@ -3,19 +3,33 @@ import SwiftUI
 struct SearchView: View {
     @EnvironmentObject var model: AppModel
     @EnvironmentObject var images: Images
+    @EnvironmentObject var settings: Settings
+    @ObservedObject var checks = SiteChecks.shared
     @Environment(\.reading) private var t
     @State private var query = ""
     @State private var results = SearchResults()
     @State private var loading = false
     @State private var error: String?
-    @State private var ugSongs: [SongRef] = []
-    @State private var ugLoading = false
-    /// The query each site's results answer: not asked again on the way back from one of them.
-    @State private var ccAnswered: String?
-    @State private var ugAnswered: String?
-    /// The site did not answer the search shown.
-    @State private var ccSilent = false
-    @State private var ugSilent = false
+    @State private var page = 1
+    /// The search the results answer: not asked again on the way back from one of them.
+    @State private var answered: Asked?
+    /// The sites that did not answer the search shown.
+    @State private var silent: [SheetSource] = []
+    /// The sites with more to show, and what each one has shown.
+    @State private var next: [SheetSource] = []
+    @State private var seen: [SheetSource: Set<String>] = [:]
+
+    private struct Asked: Hashable {
+        var query: String
+        var page: Int
+        var songsterr: Bool
+        /// The checks passed: a site that asked for one is searched again.
+        var checks: Int
+    }
+
+    private var asked: Asked {
+        Asked(query: query.trimmingCharacters(in: .whitespaces), page: page, songsterr: settings.source == SheetSource.songsterr.rawValue, checks: checks.passed)
+    }
 
     @ViewBuilder
     private var artistRows: some View {
@@ -48,19 +62,23 @@ struct SearchView: View {
                     }
                 }
             } else {
-                // One list of songs from both sites; each opens on the site chosen in the sheet.
-                let songs = Source.mergeSongs(results.songs, ugSongs)
+                // One list of songs from every site, each song once, with its sheets.
+                let groups = Transcriptions.songs(results.songs)
                 // The artist searched by name comes before the songs.
                 let artistFirst = results.artists.first.map { Source.loose($0.name) == Source.loose(query) } ?? false
-                let silent = [ccSilent ? Source.ccLabel : "", ugSilent ? Source.ugLabel : ""].filter { !$0.isEmpty }.joined(separator: ", ")
-                if let error, songs.isEmpty { EmptyStateView(title: String(localized: "Ops"), message: error).rowBackground(t) }
-                if error == nil && !loading && !ugLoading && !silent.isEmpty {
-                    Text("\(silent) não respondeu: podem faltar resultados.").font(.footnote).foregroundColor(t.muted).rowBackground(t)
+                if let error, groups.isEmpty { EmptyStateView(title: String(localized: "Ops"), message: error).rowBackground(t) }
+                if error == nil && !loading && !silent.isEmpty {
+                    Text("\(silent.map(\.label).joined(separator: ", ")) não respondeu: podem faltar resultados.").font(.footnote).foregroundColor(t.muted).rowBackground(t)
                 }
                 if artistFirst { artistRows }
-                if !songs.isEmpty {
+                if !groups.isEmpty {
                     Section("Músicas") {
-                        ForEach(songs) { SongRowLink(song: $0).rowBackground(t) }
+                        ForEach(groups, id: \.[0].id) { hits in
+                            SongRowLink(song: shown(hits), matches: hits).rowBackground(t)
+                        }
+                        if !loading && page < Catalog.maxPages && !next.isEmpty {
+                            Pill(text: String(localized: "Mais resultados"), selected: false) { page += 1 }.rowBackground(t)
+                        }
                     }
                 }
                 if !artistFirst { artistRows }
@@ -76,13 +94,13 @@ struct SearchView: View {
                         }
                     }
                 }
-                if !loading && !ugLoading && error == nil && results.isEmpty && songs.isEmpty {
+                if !loading && error == nil && answered == asked && results.isEmpty {
                     EmptyStateView(title: String(localized: "Nada encontrado"), message: String(localized: "Tente outro nome, ou importe a cifra colando o texto.")).rowBackground(t)
                 }
             }
         }
         .themedList(t)
-        .overlay(alignment: .top) { if loading || ugLoading { ProgressView().padding(.top, 8) } }
+        .overlay(alignment: .top) { if loading { ProgressView().padding(.top, 8) } }
         .searchable(text: $query, prompt: "Música, artista ou álbum")
         .navigationTitle("Pestana")
         .toolbar {
@@ -96,56 +114,58 @@ struct SearchView: View {
                 } label: { Image(systemName: "ellipsis.circle") }
             }
         }
-        .task(id: query) {
-            let q = query.trimmingCharacters(in: .whitespaces)
-            guard !q.isEmpty else { results = SearchResults(); error = nil; loading = false; ccAnswered = nil; ccSilent = false; return }
-            // Back from a result: the list is still here.
-            if ccAnswered == q { loading = false; return }
-            try? await Task.sleep(nanoseconds: 280_000_000)
-            if Task.isCancelled { return }
-            loading = true
+        .onChange(of: query) { _ in page = 1 }
+        .onChange(of: checks.passed) { _ in page = 1 }
+        .task(id: asked) { await search(asked) }
+    }
+
+    /// The sheet a song is listed by: the one typed for, on the site preferred when it is the same recording.
+    private func shown(_ hits: [SongRef]) -> SongRef {
+        let choices = hits.map(Transcription.of)
+        let first = Transcriptions.representative(choices, query: query)
+        return (Transcriptions.preferred(first, choices, on: settings.source) ?? first).ref
+    }
+
+    private func search(_ q: Asked) async {
+        // Back from a result: the list is still here.
+        if answered == q { loading = false; return }
+        if q.page == 1 {
+            results = SearchResults()
             error = nil
-            ccSilent = false
-            // Asked for more than shown, so songs and albums each reach 10 even when the other kind fills the answer.
-            do {
-                var r = try await Source.search(q, limit: 50)
-                r.songs = Array(r.songs.prefix(10))
-                r.albums = Array(r.albums.prefix(10))
-                if Task.isCancelled { return }
-                results = r
-                ccAnswered = q
-                loading = false
-                // The search names few artists: up to 10, with Letras' and those of the songs and albums found.
-                let more = await Source.moreArtists(q, r)
-                if !Task.isCancelled && more.count > results.artists.count { results.artists = more }
-            } catch {
-                if Task.isCancelled { return }
-                results = SearchResults()
-                ccAnswered = nil
-                ccSilent = true
-                if ugSilent { self.error = String(localized: "Sem conexão com a busca.") }
-            }
-            loading = false
+            silent = []
+            seen = [:]
+            answered = nil
+            next = SheetSource.providers.filter { $0 != .songsterr || q.songsterr }
         }
-        // Ultimate Guitar answers on its own, usually a little later; a failure there only leaves its songs out.
-        .task(id: query) {
-            let q = query.trimmingCharacters(in: .whitespaces)
-            if !q.isEmpty && ugAnswered == q { ugLoading = false; return }
-            ugSongs = []
-            ugAnswered = nil
-            ugSilent = false
-            guard !q.isEmpty else { ugLoading = false; return }
+        loading = !q.query.isEmpty
+        guard loading else { return }
+        if q.page == 1 {
             try? await Task.sleep(nanoseconds: 280_000_000)
             if Task.isCancelled { return }
-            ugLoading = true
-            let found = try? await Source.ugSongs(q)
-            if Task.isCancelled { return }
-            ugSongs = found ?? []
-            if found != nil { ugAnswered = q }
-            ugSilent = found == nil
-            // Neither site answered.
-            if ugSilent && ccSilent { error = String(localized: "Sem conexão com a busca.") }
-            ugLoading = false
+        }
+        let sources = next
+        let pages = await Catalog.page(q.query, q.page, on: sources)
+        if Task.isCancelled { return }
+        let cc = pages[.cifraClub]?.results
+        var r = results
+        for a in cc?.artists ?? [] where !r.artists.contains(where: { $0.slug == a.slug }) { r.artists.append(a) }
+        for a in cc?.albums ?? [] where !r.albums.contains(where: { $0.key == a.key }) { r.albums.append(a) }
+        r.songs = Transcriptions.distinct(r.songs + SheetSource.providers.flatMap { pages[$0]?.results.songs ?? [] })
+        results = r
+        silent = sources.filter { pages[$0] == nil }
+        next = sources.filter { s in
+            guard let p = pages[s], p.hasMore else { return false }
+            return q.page == 1 || p.results.songs.contains { seen[s]?.contains($0.id) != true }
+        }
+        for (s, p) in pages { seen[s, default: []].formUnion(p.results.songs.map(\.id)) }
+        if pages.isEmpty && r.isEmpty { error = String(localized: "Sem conexão com a busca.") }
+        loading = false
+        // Nothing answered: asked again when the person comes back to it.
+        if !pages.isEmpty { answered = q }
+        // The search names few artists: up to 10, with Letras' and those of the songs and albums found.
+        if q.page == 1, let cc {
+            let more = await Source.moreArtists(q.query, cc)
+            if !Task.isCancelled && more.count > results.artists.count { results.artists = more }
         }
     }
 }

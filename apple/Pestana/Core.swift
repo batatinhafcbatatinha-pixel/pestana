@@ -26,6 +26,16 @@ enum Core {
         take(pestana_ug_search(html))
     }
 
+    /// Songsterr's ChordPro file as a sheet, in the shape of extractPage's answer.
+    static func songsterrChords(_ chordPro: String, title: String, artist: String) -> String {
+        take(pestana_songsterr_chords(chordPro, title, artist))
+    }
+
+    /// A Songsterr track (and the sung one, for a lead sheet) as a sheet, in the shape of extractPage's answer.
+    static func songsterrTab(_ track: String, vocals: String, title: String, artist: String) -> String {
+        take(pestana_songsterr_tab(track, vocals, title, artist))
+    }
+
     static func render(
         _ text: String, key: String, transpose: Int, simplify: Bool, view: Int,
         showTabs: Bool, accidentals: Int, cols: Int

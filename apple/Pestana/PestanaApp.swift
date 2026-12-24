@@ -72,6 +72,7 @@ struct RootView: View {
             }
         }
         .background(t.bg.ignoresSafeArea())
+        .modifier(SiteCheckHost())
     }
 
     @ViewBuilder
@@ -91,6 +92,7 @@ struct RootView: View {
                 case .artist(let a): ArtistView(artist: a)
                 case .album(let a): AlbumView(album: a)
                 case .song(let s, let q): SongView(song: s, queue: q)
+                case .found(let s, let m): SongView(song: s, queue: [], matches: m)
                 case .version(let s, let label): SongView(song: s, queue: [], startSection: label)
                 case .playlist(let id, let name): PlaylistView(id: id, name: name)
                 case .importSheet(let text): ImportView(initialText: text)
@@ -138,8 +140,8 @@ struct SongThumb: View {
     @EnvironmentObject var images: Images
 
     var body: some View {
-        Thumb(text: song.title, symbol: "music.note", url: images.artist(song.artistSlug), round: false, size: size)
-            .onAppear { if !song.isLocal { images.ensureArtist(song.artistSlug) } }
+        Thumb(text: song.title, symbol: "music.note", url: images.artist(song.photoSlug), round: false, size: size)
+            .onAppear { if !song.isLocal { images.ensureArtist(song.photoSlug) } }
     }
 }
 
@@ -281,8 +283,17 @@ struct SongRowLink: View {
     var waiting = false
     /// Its number on the album, instead of a picture.
     var track: Int? = nil
+    /// Out of a search: the song's sheets on every site, and the row says which one this is.
+    var matches: [SongRef] = []
     @EnvironmentObject var model: AppModel
     @Environment(\.reading) private var t
+
+    /// "Artist · Ultimate Guitar · Ao vivo · Slane Castle".
+    private var detail: String {
+        if matches.isEmpty { return subtitle ?? song.artist }
+        let c = Transcription.of(song)
+        return [song.artist, c.source.label, c.info.kind == .unknown ? "" : c.recordingLabel, c.scopeLabel].filter { !$0.isEmpty }.joined(separator: " · ")
+    }
 
     private var row: some View {
         HStack(spacing: 14) {
@@ -291,7 +302,7 @@ struct SongRowLink: View {
             } else {
                 SongThumb(song: song)
             }
-            Row(title: song.title, subtitle: subtitle ?? song.artist)
+            Row(title: matches.isEmpty ? song.title : Transcription.of(song).info.baseTitle, subtitle: detail)
             if waiting {
                 Image(systemName: "arrow.down.circle").font(.subheadline).foregroundColor(t.muted)
                     .accessibilityLabel(Text("Esta cifra ainda está sendo baixada"))
@@ -305,7 +316,7 @@ struct SongRowLink: View {
         if waiting && model.unreachable(song) {
             Button { _ = model.canOpen(song) } label: { row.contentShape(Rectangle()) }.buttonStyle(.plain)
         } else {
-            NavigationLink(value: Route.song(song, queue)) { row }
+            NavigationLink(value: matches.isEmpty ? Route.song(song, queue) : Route.found(song, matches)) { row }
         }
     }
 }
@@ -314,7 +325,7 @@ struct SongRowLink: View {
 struct Pill: View {
     var text: String
     var selected: Bool
-    /// Musical symbols (♯, ♪) are small in the font: drawn larger, in a pill of the same height.
+    /// Musical symbols (♯, ♪) are small in the font (♭ the most): drawn larger, in a pill of the same height.
     var symbol = false
     var action: () -> Void
     @Environment(\.reading) private var t
@@ -323,7 +334,7 @@ struct Pill: View {
     var body: some View {
         Button(action: action) {
             Text(text)
-                .font(symbol ? .system(size: symbolSize, weight: selected ? .semibold : .regular) : .subheadline.weight(selected ? .semibold : .regular))
+                .font(symbol ? .system(size: text == "♭" ? symbolSize * 1.4 : symbolSize, weight: selected ? .semibold : .regular) : .subheadline.weight(selected ? .semibold : .regular))
                 .frame(height: symbol ? symbolSize : nil)
                 .foregroundColor(selected ? t.bg : t.text)
                 .padding(.horizontal, 14).padding(.vertical, 7)
@@ -337,6 +348,8 @@ struct Pill: View {
 struct SelectChip: View {
     var options: [(String, String)]
     var value: String
+    /// Choices this song does not have: listed, saying so, and not to be picked.
+    var missing: Set<String> = []
     var onSelect: (String) -> Void
     @Environment(\.reading) private var t
 
@@ -346,14 +359,17 @@ struct SelectChip: View {
                 Button {
                     if o.0 != value { onSelect(o.0) }
                 } label: {
-                    if o.0 == value { Label(o.1, systemImage: "checkmark") } else { Text(o.1) }
+                    if missing.contains(o.0) { Text("\(o.1) · não há nesta música") }
+                    else if o.0 == value { Label(o.1, systemImage: "checkmark") } else { Text(o.1) }
                 }
+                .disabled(missing.contains(o.0))
             }
         } label: {
             HStack(spacing: 4) {
                 Text(options.first(where: { $0.0 == value })?.1 ?? options.first?.1 ?? "")
                     .font(.subheadline.weight(.semibold))
                     .foregroundColor(t.text)
+                    .lineLimit(1)
                 Image(systemName: "chevron.down").font(.caption2.weight(.semibold)).foregroundColor(t.muted)
             }
             .padding(.leading, 14).padding(.trailing, 10).padding(.vertical, 7)
@@ -361,6 +377,57 @@ struct SelectChip: View {
         }
         .menuStyle(.borderlessButton)
         .fixedSize()
+    }
+}
+
+/// One of the other versions in the reader's "Mais...".
+struct VersionChoice: Identifiable {
+    var id: String
+    var label: String
+    var active: Bool
+    var pick: () -> Void
+}
+
+/// "Mais... ▾" with the other versions; it shows, marked like a picked button, the one chosen among them.
+struct VersionMenu: View {
+    var choices: [VersionChoice]
+    /// The site's page may list more than is known: read it when asked.
+    var discover: Bool
+    var loading: Bool
+    var onDiscover: () -> Void
+    @Environment(\.reading) private var t
+
+    private var active: VersionChoice? { choices.first(where: \.active) }
+
+    private var label: some View {
+        HStack(spacing: 4) {
+            Text(active?.label ?? String(localized: "Mais..."))
+                .font(.subheadline.weight(active == nil ? .regular : .semibold)).lineLimit(1)
+            if loading { ProgressView().controlSize(.mini) } else { Image(systemName: "chevron.down").font(.caption2.weight(.semibold)) }
+        }
+        .foregroundColor(active != nil ? t.bg : choices.isEmpty && !discover ? t.muted : t.text)
+        .padding(.leading, 14).padding(.trailing, 10).padding(.vertical, 7)
+        .background(Capsule().fill(active == nil ? t.surface : t.text))
+    }
+
+    var body: some View {
+        if choices.isEmpty {
+            Button(action: onDiscover) { label }.buttonStyle(.plain).disabled(!discover || loading)
+        } else {
+            Menu {
+                ForEach(choices) { c in
+                    Button { if !c.active { c.pick() } } label: {
+                        if c.active { Label(c.label, systemImage: "checkmark") } else { Text(c.label) }
+                    }
+                }
+                if discover {
+                    Divider()
+                    Button("Procurar outras versões", action: onDiscover).disabled(loading)
+                }
+            } label: { label }
+            .menuStyle(.borderlessButton)
+            .fixedSize()
+        }
     }
 }
 

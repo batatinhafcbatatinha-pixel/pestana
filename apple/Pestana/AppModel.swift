@@ -62,7 +62,7 @@ final class Settings: ObservableObject {
     @Published var accent: Bool { didSet { d.set(accent, forKey: "accent") } }
     @Published var chordColor: Int { didSet { d.set(chordColor, forKey: "chordColor") } }
     @Published var lyricColor: Int { didSet { d.set(lyricColor, forKey: "lyricColor") } }
-    /// Where sheets are read from: "cifraclub" or "ug" (Ultimate Guitar). Chosen inside a sheet, kept for the next ones.
+    /// Where sheets are read from: "cifraclub", "ug" (Ultimate Guitar) or "songsterr". Chosen inside a sheet, kept for the next ones.
     @Published var source: String { didSet { d.set(source, forKey: "source") } }
     /// "guitar", "bass", "ukulele" or "cavaquinho": diagrams, preferred version and tuner follow it.
     @Published var instrument: String {
@@ -121,6 +121,8 @@ enum Route: Hashable {
     case artist(ArtistRef)
     case album(AlbumRef)
     case song(SongRef, [SongRef])
+    /// A song out of a search, with its sheets on every site that answered.
+    case found(SongRef, [SongRef])
     /// A song opened on one of its versions (a version added by link).
     case version(SongRef, String)
     case playlist(Int64, String)
@@ -334,7 +336,7 @@ final class AppModel: ObservableObject {
             saving.append(s)
         }
         guard !saving.isEmpty, savingTask == nil, download == nil, importTask == nil else { return }
-        savingTask = Task {
+        savingTask = Quiet.$on.withValue(true) { Task {
             var waiting = false
             while !saving.isEmpty {
                 let s = saving.removeFirst()
@@ -374,7 +376,7 @@ final class AppModel: ObservableObject {
             store.pruneCache()
             savingTask = nil
             version += 1
-        }
+        } }
     }
 
     func say(_ msg: String) {

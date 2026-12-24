@@ -320,3 +320,29 @@
 "%@ não respondeu: podem faltar resultados." = "%@ antwoordde niet: er kunnen resultaten ontbreken.";
 "Apagar as cifras salvas?" = "Opgeslagen nummers wissen?";
 "Elas deixam de abrir sem internet e voltam a ser salvas quando as músicas são abertas. Favoritas e playlists continuam." = "Ze openen niet meer offline en worden weer opgeslagen als je ze opent. Favorieten en playlists blijven.";
+
+/* Three sites, recordings and the sites' checks */
+"Estúdio" = "Studio";
+"Ao vivo" = "Live";
+"Acústica ao vivo" = "Live akoestisch";
+"Gravação acústica" = "Akoestische opname";
+"Demo" = "Demo";
+"Introdução" = "Intro";
+"Solo" = "Solo";
+"Final" = "Outro";
+"Jam" = "Jam";
+"Arranjo acústico" = "Akoestisch arrangement";
+"Mais resultados" = "Meer resultaten";
+"Lead sheet" = "Lead sheet";
+"Versão %lld" = "Versie %lld";
+"Copiar para diagnóstico" = "Kopiëren voor diagnose";
+"Texto copiado. Cole na conversa para análise." = "Tekst gekopieerd. Plak hem in het gesprek voor analyse.";
+"%@ · não há nesta música" = "%@ · niet bij dit nummer";
+"Mais..." = "Meer...";
+"Verificação do %@" = "Controle van %@";
+"O %@ está pedindo para confirmar que você é uma pessoa (captcha) antes de responder de novo. Abrir a verificação aqui no Pestana? Depois disso o app volta a usar o %@ normalmente." = "%@ vraagt te bevestigen dat je een mens bent (captcha) voordat het weer antwoordt. De controle hier in Pestana openen? Daarna gebruikt de app %@ weer gewoon.";
+"Fica salva no Pestana para as próximas vezes" = "Blijft in Pestana bewaard voor de volgende keren";
+"Agora não" = "Niet nu";
+"Verificado: o %@ voltou a responder" = "Bevestigd: %@ antwoordt weer";
+"O %@ pede para confirmar que você é uma pessoa. Abra a verificação para continuar." = "%@ vraagt te bevestigen dat je een mens bent. Open de controle om verder te gaan.";
+"Procurar outras versões" = "Andere versies zoeken";

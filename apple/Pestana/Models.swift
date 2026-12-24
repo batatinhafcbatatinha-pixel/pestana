@@ -9,6 +9,26 @@ struct SongRef: Hashable, Identifiable {
     var artist: String
     var album: String = ""
     var albumSlug: String = ""
+    /// The song's number on its site; "" when only its address is known.
+    var providerId: String = ""
+    /// What the site says of the recording ("Live at Slane Castle 2003").
+    var edition: String = ""
+    /// What the sheet is, when not the song's main one ("Tab", "Baixo #2").
+    var variantLabel: String = ""
+
+    var sheetSource: SheetSource { isLocal ? .local : SheetSource.of(url) }
+    private static let ugNumber = Pattern(#"-(\d+)/?$"#)
+    var externalId: String {
+        if !providerId.isEmpty { return providerId }
+        switch sheetSource {
+        case .songsterr: return Songsterr.parse(url).map { String($0.id) } ?? id
+        case .ultimateGuitar: return SongRef.ugNumber.first(url)?.groups[0] ?? id
+        default: return id
+        }
+    }
+    /// The artist its photo is kept under. Songsterr's addresses do not name
+    /// the artist: found by the name, written as the other sites do.
+    var photoSlug: String { artistSlug.isEmpty && !isLocal ? Songsterr.slug(artist, "") : artistSlug }
 
     var artistSlug: String {
         if isLocal { return "" }
@@ -43,7 +63,9 @@ struct SongRef: Hashable, Identifiable {
         if host.hasSuffix("cifraclub.com.br") && path.split(separator: "/").count == 2 {
             return SongRef(id: path, title: title, artist: artist)
         }
-        return SongRef(id: "web/\(u)", title: title, artist: artist)
+        // A Songsterr lead sheet has its tab's address but for this.
+        let lead = host == "www.songsterr.com" && Songsterr.parse(link)?.lead == true ? "?leadSheet=true" : ""
+        return SongRef(id: "web/\(u)\(lead)", title: title, artist: artist)
     }
 }
 
@@ -69,12 +91,16 @@ struct SearchResults {
     var artists: [ArtistRef] = []
     var songs: [SongRef] = []
     var albums: [AlbumRef] = []
+    /// How many there are on the site, when it says.
+    var total: Int? = nil
     var isEmpty: Bool { artists.isEmpty && songs.isEmpty && albums.isEmpty }
 }
 
 struct Version: Hashable {
     var label: String
     var url: String
+    /// Named by the page's own "Mais" menu, which is asked only once.
+    var fromMenu = false
 }
 
 struct Sheet {
@@ -110,14 +136,17 @@ struct Sheet {
     }
 
     var versionsJSON: String {
-        let arr = versions.map { ["label": $0.label, "url": $0.url] }
+        let arr: [[String: Any]] = versions.map { ["label": $0.label, "url": $0.url, "fromMenu": $0.fromMenu] }
         let data = (try? JSONSerialization.data(withJSONObject: arr)) ?? Data("[]".utf8)
         return String(decoding: data, as: UTF8.self)
     }
 
     static func versions(from json: String) -> [Version] {
-        let arr = (try? JSONSerialization.jsonObject(with: Data(json.utf8))) as? [[String: String]] ?? []
-        return arr.compactMap { v in v["label"].flatMap { l in v["url"].map { Version(label: l, url: $0) } } }
+        let arr = (try? JSONSerialization.jsonObject(with: Data(json.utf8))) as? [[String: Any]] ?? []
+        return arr.compactMap { v in
+            guard let l = v["label"] as? String, let u = v["url"] as? String else { return nil }
+            return Version(label: l, url: u, fromMenu: v["fromMenu"] as? Bool ?? false)
+        }
     }
 }
 

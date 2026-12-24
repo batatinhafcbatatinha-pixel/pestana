@@ -320,3 +320,29 @@
 "%@ não respondeu: podem faltar resultados." = "%@ no respondió: pueden faltar resultados.";
 "Apagar as cifras salvas?" = "¿Borrar los acordes guardados?";
 "Elas deixam de abrir sem internet e voltam a ser salvas quando as músicas são abertas. Favoritas e playlists continuam." = "Dejan de abrirse sin conexión y se guardan de nuevo al abrir las canciones. Los favoritos y las listas se conservan.";
+
+/* Three sites, recordings and the sites' checks */
+"Estúdio" = "Estudio";
+"Ao vivo" = "En directo";
+"Acústica ao vivo" = "Acústica en directo";
+"Gravação acústica" = "Grabación acústica";
+"Demo" = "Maqueta";
+"Introdução" = "Introducción";
+"Solo" = "Solo";
+"Final" = "Final";
+"Jam" = "Jam";
+"Arranjo acústico" = "Arreglo acústico";
+"Mais resultados" = "Más resultados";
+"Lead sheet" = "Lead sheet";
+"Versão %lld" = "Versión %lld";
+"Copiar para diagnóstico" = "Copiar para diagnóstico";
+"Texto copiado. Cole na conversa para análise." = "Texto copiado. Pégalo en la conversación para analizarlo.";
+"%@ · não há nesta música" = "%@ · no hay en esta canción";
+"Mais..." = "Más...";
+"Verificação do %@" = "Verificación de %@";
+"O %@ está pedindo para confirmar que você é uma pessoa (captcha) antes de responder de novo. Abrir a verificação aqui no Pestana? Depois disso o app volta a usar o %@ normalmente." = "%@ pide confirmar que eres una persona (captcha) antes de volver a responder. ¿Abrir la verificación aquí en Pestana? Después la app vuelve a usar %@ con normalidad.";
+"Fica salva no Pestana para as próximas vezes" = "Queda guardada en Pestana para las próximas veces";
+"Agora não" = "Ahora no";
+"Verificado: o %@ voltou a responder" = "Verificado: %@ vuelve a responder";
+"O %@ pede para confirmar que você é uma pessoa. Abra a verificação para continuar." = "%@ pide confirmar que eres una persona. Abre la verificación para continuar.";
+"Procurar outras versões" = "Buscar otras versiones";

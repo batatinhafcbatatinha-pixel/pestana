@@ -35,6 +35,15 @@ final class Store {
         // The site the song was last read on, and when, to forget the ones long unused; fail harmlessly once they exist.
         exec("ALTER TABLE prefs ADD COLUMN site TEXT")
         exec("ALTER TABLE prefs ADD COLUMN used INTEGER")
+        // The sheet the song was last read on, when not its own: an id in song_refs.
+        exec("ALTER TABLE prefs ADD COLUMN opened TEXT")
+        // Sheets of songs found on the sites (another site's, a live recording's), as Android keeps them.
+        exec("""
+        CREATE TABLE IF NOT EXISTS song_refs(id TEXT PRIMARY KEY, title TEXT NOT NULL, artist TEXT NOT NULL,
+          artist_slug TEXT, album TEXT, album_slug TEXT, url TEXT, external_id TEXT, edition TEXT, variant_label TEXT,
+          work_artist TEXT, work_title TEXT, seen INTEGER, kept INTEGER DEFAULT 0)
+        """)
+        exec("CREATE INDEX IF NOT EXISTS song_refs_work ON song_refs(work_artist, work_title)")
         exec("CREATE TABLE IF NOT EXISTS recents(song_id TEXT PRIMARY KEY, title TEXT, artist TEXT, ts INTEGER)")
         exec("CREATE TABLE IF NOT EXISTS images(key TEXT PRIMARY KEY, url TEXT NOT NULL)")
         // The album each song came out on, as the site's search tells it (list sorting).
@@ -412,7 +421,9 @@ final class Store {
     func forgetUnused() {
         // Kept by a release that did not note when: counted from today.
         exec("UPDATE prefs SET used = ? WHERE used IS NULL", [now])
-        exec("DELETE FROM prefs WHERE used < ? AND song_id NOT LIKE 'local/%' AND song_id NOT IN (\(keptIds))",
+        exec("DELETE FROM prefs WHERE used < ? AND song_id NOT LIKE 'local/%' AND song_id NOT IN (\(keptIds)) " +
+             // What a favorite was left on is as kept as the favorite.
+             "AND song_id NOT IN (SELECT opened FROM prefs WHERE opened <> '' AND song_id IN (\(keptIds)))",
              [now - 90 * 24 * 60 * 60 * 1000])
     }
 
@@ -444,13 +455,57 @@ final class Store {
              [p.transpose, p.speed, p.simplify, p.capo, p.section, p.tuning, p.shapes, now, id])
     }
 
-    /// The site ("cifraclub", "ug") the song was last read on; nil: not known.
+    /// The site ("cifraclub", "ug") the song was last read on, as noted before `opened` was.
     func site(_ id: String) -> String? {
         query("SELECT site FROM prefs WHERE song_id = ? AND site <> ''", [id]) { $0.str(0) }.first
     }
 
-    func saveSite(_ id: String, _ site: String) {
-        exec("UPDATE prefs SET site = ? WHERE song_id = ?", [site, id])
+    func hasPrefs(_ id: String) -> Bool { !query("SELECT 1 FROM prefs WHERE song_id = ?", [id]) { _ in 1 }.isEmpty }
+
+    /// The sheet the song was last read on: "" its own, nil when not known.
+    func openedId(_ id: String) -> String? {
+        query("SELECT opened FROM prefs WHERE song_id = ? AND opened IS NOT NULL", [id]) { $0.str(0) }.first
+    }
+
+    func saveOpened(_ id: String, _ sheetId: String) {
+        exec("INSERT OR IGNORE INTO prefs(song_id) VALUES(?)", [id])
+        exec("UPDATE prefs SET opened = ?, used = ? WHERE song_id = ?", [sheetId == id ? "" : sheetId, now, id])
+    }
+
+    // MARK: - sheets found on the sites
+
+    /// `keep`: a sheet that was opened, never dropped to make room for newer ones.
+    func saveReferences(_ songs: [SongRef], keep: Bool = false) {
+        let list = Transcriptions.distinct(songs).filter { !$0.isLocal && !$0.title.isEmpty && !$0.artist.isEmpty }
+        guard !list.isEmpty else { return }
+        exec("BEGIN")
+        for s in list {
+            let work = Transcription.of(s).song
+            exec("""
+            INSERT INTO song_refs(id, title, artist, artist_slug, album, album_slug, url, external_id, edition, variant_label, work_artist, work_title, seen, kept)
+            VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?)
+            ON CONFLICT(id) DO UPDATE SET title = excluded.title, artist = excluded.artist, artist_slug = excluded.artist_slug,
+              album = excluded.album, album_slug = excluded.album_slug, url = excluded.url, external_id = excluded.external_id,
+              edition = excluded.edition, variant_label = excluded.variant_label, work_artist = excluded.work_artist,
+              work_title = excluded.work_title, seen = excluded.seen, kept = MAX(COALESCE(kept, 0), excluded.kept)
+            """, [s.id, s.title, s.artist, s.artistSlug, s.album, s.albumSlug, s.url, s.externalId, s.edition, s.variantLabel,
+                  work.artist, work.title, now, keep ? 1 : 0])
+        }
+        exec("DELETE FROM song_refs WHERE id IN (SELECT id FROM song_refs WHERE COALESCE(kept, 0) = 0 ORDER BY seen DESC LIMIT -1 OFFSET 2000)")
+        exec("COMMIT")
+    }
+
+    private func references(_ filter: String, _ args: [Any?]) -> [SongRef] {
+        query("SELECT id, title, artist, album, album_slug, external_id, edition, variant_label FROM song_refs WHERE \(filter) ORDER BY seen DESC, rowid LIMIT 250", args) {
+            SongRef(id: $0.str(0), title: $0.str(1), artist: $0.str(2), album: $0.str(3), albumSlug: $0.str(4),
+                    providerId: $0.str(5), edition: $0.str(6), variantLabel: $0.str(7))
+        }
+    }
+
+    func reference(_ id: String) -> SongRef? { references("id = ?", [id]).first }
+    /// Every sheet known of a song, on any site.
+    func references(_ work: SongIdentity) -> [SongRef] {
+        references("work_artist = ? AND work_title = ?", [work.artist, work.title])
     }
 
     // MARK: - history
@@ -543,6 +598,7 @@ final class Store {
             "prefs": dump("SELECT * FROM prefs"),
             "album_songs": dump("SELECT * FROM album_songs"),
             "user_versions": dump("SELECT * FROM user_versions"),
+            "song_refs": dump("SELECT * FROM song_refs WHERE kept = 1"),
             "local": dump("SELECT * FROM sheets WHERE url LIKE 'local:%'"),
         ]
         return (try? JSONSerialization.data(withJSONObject: o)) ?? Data()
@@ -593,6 +649,7 @@ final class Store {
         load("prefs", "prefs")
         load("album_songs", "album_songs")
         load("user_versions", "user_versions")
+        load("song_refs", "song_refs")
         load("sheets", "local")
         load("playlist_items", "playlist_items") { r in
             if let old = (r["playlist"] as? NSNumber)?.int64Value, let new = idMap[old] { r["playlist"] = new }
