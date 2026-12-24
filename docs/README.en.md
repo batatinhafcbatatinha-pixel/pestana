@@ -36,8 +36,8 @@ The Mac and iPhone apps are built automatically by CI, but **have not been teste
 Every release file has a signed provenance attestation. To verify: `gh attestation verify <file> -R batatinhafcbatatinha-pixel/pestana`. [SECURITY.md](../SECURITY.md) explains this in detail.
 
 - **Fast and small:** Android uses Kotlin + Jetpack Compose, and Mac and iPhone use SwiftUI. All three share the same Rust core, through JNI and a C ABI. The APK is about 2.4 MB.
-- **Three sources:** Cifra Club, Ultimate Guitar and, on Android, Songsterr. Search merges the sites into a single list (songs, artists and albums), and a picker inside the sheet switches site; the choice applies to the next sheets. Songsterr joins the search when it is the chosen site.
-- **Instruments:** guitar, bass, ukulele and cavaquinho, chosen in Settings or inside the chord sheet (only the ones the song has are shown). Diagrams change to the instrument, the bass version of the sheet opens first and the tuner switches along with it. There is also a **left-handed** mode.
+- **Three sources:** Cifra Club, Ultimate Guitar and Songsterr. Search merges the sites into a single list (songs, artists and albums), and a picker inside the sheet switches site; the choice applies to the next sheets. Songsterr joins the search when it is the chosen site.
+- **Instruments:** guitar, bass, ukulele and cavaquinho, chosen in Settings or inside the chord sheet (the ones the song does not have are disabled). Diagrams change to the instrument, the bass version of the sheet opens first and the tuner switches along with it. There is also a **left-handed** mode.
 - **8 languages:** Portuguese, English, Spanish, French, German, Italian, Dutch and Polish. The app starts in the device's language.
 - **Everything local:** favorites (songs, artists and albums), playlists, history and per-song settings live in a SQLite database on the device. There is no account and no server. Settings can back everything up to a file and restore it (the same file works on Android, iPhone and Mac).
 - **Playlists with covers:** one imported from Spotify keeps its cover; for the others you can pick a photo, and without one the cover is a mosaic of the artists.
@@ -54,9 +54,9 @@ Every release file has a signed provenance attestation. To verify: `gh attestati
 | **Cifra Club** | ✓ search and link | ✓ public playlist | ✓ `cifraclub.com.br/@…` |
 | **Ultimate Guitar** | ✓ search and link | ✓ playlist shared by link | — (the site no longer has public profiles) |
 | **Spotify** | — (no chord sheets) | ✓ playlist and album | ✓ `open.spotify.com/user/…` |
-| **Songsterr** (Android) | ✓ search and link: chords, tab, lead sheet, solos and bass | — | — |
+| **Songsterr** | ✓ search and link: chords, tab, lead sheet, solos and bass | — | — |
 
-None of this needs a login. On Android, if a site asks you to confirm you are a person (a captcha), the check opens inside the app and is remembered for next time.
+None of this needs a login. If a site asks you to confirm you are a person (a captcha), the check opens inside the app and is remembered for next time.
 
 ## Reading chord sheets
 
@@ -86,7 +86,7 @@ It is sample-accurate: the clicks are mixed into the audio stream itself, so the
 
 Search uses Cifra Club's public search endpoint, Ultimate Guitar's search page and Songsterr's public API. The phone itself opens the song page the way a browser would: it first tries plain HTTP and, if that fails, uses the system WebView, blocking ads. The Rust core extracts the `<pre>` block, the key, the capo, the tuning and the links to other versions.
 
-The parser does not depend on the CSS classes of a specific site, so it works with other chord sites (**Import › link** option). On **Ultimate Guitar**, the sheet comes in a JSON embedded in the page, and the song's other versions (chords, tab, bass) come from the site's search. On **Songsterr** (Android), the data comes from the site's API, and the Rust core turns it into text chords, tablature and lead sheets. You can also **paste the text** of any chord sheet, or **share** a link or text from another app to Pestana.
+The parser does not depend on the CSS classes of a specific site, so it works with other chord sites (**Import › link** option). On **Ultimate Guitar**, the sheet comes in a JSON embedded in the page, and the song's other versions (chords, tab, bass) come from the site's search. On **Songsterr**, the data comes from the site's API, and the Rust core turns it into text chords, tablature and lead sheets. You can also **paste the text** of any chord sheet, or **share** a link or text from another app to Pestana.
 
 ## Importing playlists
 
