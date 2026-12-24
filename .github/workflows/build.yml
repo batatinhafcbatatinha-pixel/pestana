@@ -5,7 +5,8 @@
 # Every file gets a SHA-256 checksum and a signed build provenance attestation,
 # so anyone can check it came from this repository, unchanged:
 #   gh attestation verify <file> -R batatinhafcbatatinha-pixel/pestana
-# A tag v* publishes all of them together as ONE release.
+# A tag v* publishes all of them together as ONE release; without a free Mac
+# runner, the release goes out with Android alone.
 name: Build
 
 on:
@@ -203,7 +204,8 @@ jobs:
 
   release:
     name: Release
-    if: startsWith(github.ref, 'refs/tags/v')
+    # Goes out with Android alone when the Apple job had no Mac to run on.
+    if: always() && startsWith(github.ref, 'refs/tags/v') && needs.android.result == 'success'
     needs: [android, apple]
     runs-on: ubuntu-24.04
     permissions:
@@ -221,15 +223,27 @@ jobs:
           REPO: ${{ github.repository }}
         run: |
           cd dist
+          shopt -s nullglob
           sha256sum *.apk *.dmg *.ipa > SHA256SUMS.txt
           cat SHA256SUMS.txt
-          cat > ../notes.md <<EOF
-          **Android:** \`pestana-*-android.apk\` (x86_64 only for emulators/Chromebooks).
-          **Mac:** \`pestana-*-mac.dmg\` (Apple silicon and Intel). First open: right-click › Open, since the app is not notarized.
-          **iPhone/iPad:** \`pestana-*-iphone.ipa\`, install with SideStore or AltStore.
-
-          Built from source by GitHub Actions. Check any file with:
-          \`gh attestation verify <file> -R $REPO\`
-          EOF
+          # What's new comes from .github/release-notes.md, as it is at the tag.
+          gh api "repos/$REPO/contents/.github/release-notes.md?ref=$TAG" \
+            -H "Accept: application/vnd.github.raw" > ../notes.md
+          {
+            echo
+            echo "## Instalação"
+            echo "**Android:** \`pestana-*-android.apk\` (o x86_64 é só para emuladores e Chromebooks)."
+            if [ -n "$(echo *.ipa)" ]; then
+              echo
+              echo "**iPhone e iPad:** \`pestana-*-iphone.ipa\`, instalado com SideStore ou AltStore."
+              echo
+              echo "**Mac:** \`pestana-*-mac.dmg\` (Apple silicon e Intel). Na primeira vez, clique com o botão direito › Abrir, porque o app não é notarizado."
+            else
+              echo
+              echo "**iPhone, iPad e Mac:** os arquivos desta versão ainda não estão aqui."
+            fi
+            echo
+            echo "Compilado do código-fonte pelo GitHub Actions. Para conferir um arquivo: \`gh attestation verify <arquivo> -R $REPO\`"
+          } >> ../notes.md
           gh release create "$TAG" * --repo "$REPO" --verify-tag --title "Pestana ${TAG#v}" --notes-file ../notes.md \
             || gh release upload "$TAG" * --repo "$REPO" --clobber
