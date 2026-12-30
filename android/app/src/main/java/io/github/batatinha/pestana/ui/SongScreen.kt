@@ -188,6 +188,13 @@ fun SongScreen(state: AppState, screen: Screen.Song) {
     var original by remember(song) { mutableStateOf(Transcription(song)) }
     var loadingExact by remember(song.id) { mutableStateOf(false) }
 
+    // Songsterr's check is offered when the person picked the site here or prefers it, not
+    // because the song was left on it some other day (the song's own sheet opens instead).
+    fun offerCheck(url: String, picked: Boolean = false) {
+        if (!Songsterr.isSongsterr(url)) return
+        if (picked || !screen.restored || settings.source == SheetSource.SONGSTERR.preference) Source.offerChallenge(SheetSource.SONGSTERR)
+    }
+
     suspend fun load(force: Boolean) {
         error = null
         loadingExact = true
@@ -203,6 +210,7 @@ fun SongScreen(state: AppState, screen: Screen.Song) {
                 Source.keepFound(it, cached)
             }.onSuccess(state.db::saveSheet)
             val sheet = result.getOrElse {
+                offerCheck(song.url)
                 // The sheet it was left on does not open (removed, no connection): the song's own.
                 if (screen.restored && main == null) {
                     state.replace(Screen.Song(home, queue, matches))
@@ -337,7 +345,7 @@ fun SongScreen(state: AppState, screen: Screen.Song) {
         val s = state.db.sheet(url) ?: run {
             if (!now) Source.paceBackground(url)
             runCatching { Source.fetchSheet(ctx, url, song.id, m.title, m.artist, version = true, background = !now) }
-                .onFailure { if (it is kotlinx.coroutines.CancellationException) throw it }
+                .onFailure { if (it is kotlinx.coroutines.CancellationException) throw it; if (now) offerCheck(url) }
                 .onSuccess { state.db.saveSheet(it) }.getOrNull()
         }
         if (!isActive || main?.url != m.url) return@LaunchedEffect
@@ -476,6 +484,7 @@ fun SongScreen(state: AppState, screen: Screen.Song) {
         if (url == m.url || extra.containsKey(url) || failed.containsKey(url)) return@LaunchedEffect
         val s = state.db.sheet(url) ?: runCatching { Source.fetchSheet(ctx, url, song.id, m.title, m.artist, version = true) }
             .onSuccess { state.db.saveSheet(it) }.getOrNull()
+        if (s == null && isActive) offerCheck(url, picked)
         if (s != null) extra[url] = s else failed[url] = true
     }
 

@@ -49,7 +49,14 @@ final class SiteChecks: ObservableObject {
             page = URL(string: "/", relativeTo: url)?.absoluteURL ?? url
         }
         asked[site] = page
-        offer(site)
+        offerUnasked(site)
+    }
+
+    /// A request refused by the site's check offers it by itself, but never Songsterr's, which
+    /// checks often: only when the person picked that site, or has it as the preferred one, and
+    /// then by `offer`, from the search or sheet that needed it.
+    func offerUnasked(_ site: Source.Site) {
+        if site != .songsterr { offer(site) }
     }
 
     func offer(_ site: Source.Site) {

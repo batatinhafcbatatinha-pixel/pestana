@@ -151,7 +151,7 @@ enum Source {
         if (ccPlainRefused || ccBlocked) && isCc(url) { return (403, "") }
         let site = siteOf(url)
         // It asks for a check only the person can pass: offered again, when it is they who need the site.
-        if let site, SiteChecks.shared.waiting(site) { SiteChecks.shared.offer(site); return (429, "") }
+        if let site, SiteChecks.shared.waiting(site) { SiteChecks.shared.offerUnasked(site); return (429, "") }
         if let site, refused(site) { return (429, "") }
         // Never two requests to the same site at once or right after each other.
         if let site { let w = waitFor(site, gap: site.minGap); if w > 0 { try? await Task.sleep(nanoseconds: UInt64(w * 1_000_000_000)) } }

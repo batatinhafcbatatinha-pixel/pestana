@@ -153,6 +153,8 @@ struct SearchView: View {
         r.songs = Transcriptions.distinct(r.songs + SheetSource.providers.flatMap { pages[$0]?.results.songs ?? [] })
         results = r
         silent = sources.filter { pages[$0] == nil }
+        // Asked only when it is the preferred site: its check is offered.
+        if silent.contains(.songsterr) { checks.offer(.songsterr) }
         next = sources.filter { s in
             guard let p = pages[s], p.hasMore else { return false }
             return q.page == 1 || p.results.songs.contains { seen[s]?.contains($0.id) != true }

@@ -123,6 +123,13 @@ object Source {
     }
 
 
+    /**
+     * Whether a request refused by the site's check may offer it by itself. Never Songsterr's, which
+     * checks often: only when the person picked that site, or has it as the preferred one, and then
+     * by [offerChallenge], from the search or sheet that needed it.
+     */
+    private fun offeredUnasked(site: Site) = site != Site.SONGSTERR && foreground.get() > 0
+
     private fun noteChallenge(site: Site, url: String, body: String) {
         val origin = URL(url).let { "${it.protocol}://${it.host}" }
         // Songsterr answers its API with {"error":"challenge_required","challenge_url":"/__gate/..."};
@@ -131,7 +138,7 @@ object Source {
             ?.takeIf { it.startsWith("/") }?.let { origin + it } ?: if (body.trimStart().startsWith("{")) "$origin/" else url
         challenged[site] = page
         log("check asked by $site: $page")
-        if (foreground.get() > 0) challenge = Challenge(site, page)
+        if (offeredUnasked(site)) challenge = Challenge(site, page)
     }
 
     /** The message for a request that failed: the site's check, when that is why. */
@@ -342,7 +349,7 @@ object Source {
         if ((ccPlainRefused || ccBlocked) && isCc(url)) return 403 to ""
         val site = siteOf(url)
         if (site != null && challenged(site)) {
-            if (foreground.get() > 0) challenge = Challenge(site, challenged.getValue(site))
+            if (offeredUnasked(site)) challenge = Challenge(site, challenged.getValue(site))
             return 429 to ""
         }
         if (site != null && refused(site)) return 429 to ""

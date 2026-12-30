@@ -668,7 +668,7 @@ struct SongView: View {
                 ?? options.first(where: { $0.info.kind == .unknown && $0.info.scope == .full }) ?? options.first else {
             let site: Source.Site = target == .songsterr ? .songsterr : target == .ultimateGuitar ? .ug : .search
             // Its check is on the screen: nothing else to say.
-            if checks.waiting(site) { return }
+            if checks.waiting(site) { checks.offer(site); return }
             model.say(!pages.isEmpty ? String(localized: "Cifra não encontrada.")
                 : Source.refused(site) ? String(localized: "Busca indisponível (\(429))") : String(localized: "Sem conexão com a busca."))
             return
@@ -1083,6 +1083,13 @@ struct SongView: View {
         return (hits.first { SongView.stands($0, for: own) }, !pages.isEmpty)
     }
 
+    /// Songsterr's check is offered when the person picked the site here or prefers it, not
+    /// because the song was left on it some other day (the song's own sheet opens instead).
+    private func offerCheck(_ url: String, picked: Bool = false) {
+        guard Songsterr.isSongsterr(url) else { return }
+        if picked || !restored || settings.source == SheetSource.songsterr.rawValue { checks.offer(.songsterr) }
+    }
+
     private func load(force: Bool) async {
         error = nil
         let home = shown
@@ -1107,7 +1114,10 @@ struct SongView: View {
                         switching = false
                         other = answer.ref
                         // Not asked (no connection): tried again the next time.
-                        if !answer.asked { standing = true }
+                        if !answer.asked {
+                            standing = true
+                            if site == .songsterr && settings.source == site.rawValue { checks.offer(.songsterr) }
+                        }
                     }
                 }
             }
@@ -1133,6 +1143,7 @@ struct SongView: View {
             sheet = try await sheetAt(here.url, force: force && !here.isLocal, title: here.title, artist: here.artist)
         } catch {
             if Task.isCancelled || self.here.id != here.id { return }
+            offerCheck(here.url)
             if main == nil, await standIn(for: here) { return }
             if self.here.id == here.id { self.error = error.localizedDescription }
             return
@@ -1252,6 +1263,7 @@ struct SongView: View {
             model.store.saveSheet(s)
             bassSheet = s
         } else {
+            if wantBass { offerCheck(url) }
             bassMissing = true
         }
     }
@@ -1328,6 +1340,7 @@ struct SongView: View {
             model.store.saveSheet(s)
             extra[url] = s
         } else {
+            if !Task.isCancelled { offerCheck(url, picked: picked) }
             failed.insert(url)
         }
     }
