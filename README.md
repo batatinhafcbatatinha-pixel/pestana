@@ -1,6 +1,6 @@
 # Pestana
 
-**Português (Brasil)** | [English](docs/README.en.md)
+**English** | [Português (Brasil)](docs/README.pt-BR.md)
 
 <p>
   <a href="https://github.com/batatinhafcbatatinha-pixel/pestana/actions/workflows/build.yml"><img src="https://github.com/batatinhafcbatatinha-pixel/pestana/actions/workflows/build.yml/badge.svg" alt="Build"></a>
@@ -10,127 +10,127 @@
   <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-blue" alt="MIT license"></a>
 </p>
 
-Cifras, afinador e metrônomo num app nativo, leve e sem conta, para **Android, Mac e iPhone/iPad**.
+Chord sheets, tuner and metronome in a lightweight native app with no account, for **Android, Mac and iPhone/iPad**.
 
 <p align="center">
-  <img src="docs/screenshots/leitor.png" width="200" alt="Leitor de cifras">
-  <img src="docs/screenshots/sepia-tablatura.png" width="200" alt="Tema sépia com tablatura destacada">
-  <img src="docs/screenshots/baixo.png" width="200" alt="Diagramas de baixo">
+  <img src="docs/screenshots/leitor.png" width="200" alt="Chord sheet reader">
+  <img src="docs/screenshots/sepia-tablatura.png" width="200" alt="Sepia theme with highlighted tablature">
+  <img src="docs/screenshots/baixo.png" width="200" alt="Bass diagrams">
 </p>
 <p align="center">
-  <img src="docs/screenshots/afinador.png" width="200" alt="Afinador">
-  <img src="docs/screenshots/metronomo.png" width="200" alt="Metrônomo">
-  <img src="docs/screenshots/ajustes.png" width="200" alt="Ajustes">
+  <img src="docs/screenshots/afinador.png" width="200" alt="Tuner">
+  <img src="docs/screenshots/metronomo.png" width="200" alt="Metronome">
+  <img src="docs/screenshots/ajustes.png" width="200" alt="Settings">
 </p>
 
-## Baixar
+## Download
 
-Em [Releases](https://github.com/batatinhafcbatatinha-pixel/pestana/releases), cada versão traz todas as plataformas juntas:
+Each version in [Releases](https://github.com/batatinhafcbatatinha-pixel/pestana/releases) ships all platforms together:
 
-- **Android:** `pestana-<versão>-android.apk`.
-- **Mac:** `pestana-<versão>-mac.dmg`, universal (Apple silicon e Intel). O app não é notarizado pela Apple, então na primeira vez é preciso clicar com o botão direito › **Abrir**.
-- **iPhone/iPad:** `pestana-<versão>-iphone.ipa`. Instale pelo [SideStore](https://sidestore.io) ou pelo [AltStore](https://altstore.io), que assinam o app com o seu Apple ID. Com um Apple ID gratuito a assinatura vale 7 dias, e o SideStore a renova sozinho.
+- **Android:** `pestana-<version>-android.apk`.
+- **Mac:** `pestana-<version>-mac.dmg`, universal (Apple silicon and Intel). The app is not notarized by Apple, so the first time you need to right-click › **Open**.
+- **iPhone/iPad:** `pestana-<version>-iphone.ipa`. Install it with [SideStore](https://sidestore.io) or [AltStore](https://altstore.io), which sign the app with your Apple ID. With a free Apple ID the signature lasts 7 days, and SideStore renews it automatically.
 
-O app de Mac e o de iPhone são gerados automaticamente pelo CI, mas **ainda não foram testados num aparelho**.
+The Mac and iPhone apps are built automatically by CI, but **have not been tested on a device yet**.
 
-Todo arquivo de release tem um atestado assinado de proveniência. Para conferir: `gh attestation verify <arquivo> -R batatinhafcbatatinha-pixel/pestana`. O [SECURITY.md](SECURITY.md) explica isso em detalhe.
+Every release file has a signed provenance attestation. To verify: `gh attestation verify <file> -R batatinhafcbatatinha-pixel/pestana`. [SECURITY.md](SECURITY.md) explains this in detail.
 
-- **Rápido e pequeno:** no Android usa Kotlin + Jetpack Compose e, no Mac e no iPhone, SwiftUI. Os três usam o mesmo núcleo em Rust, por JNI e por ABI C. O APK tem cerca de 2,4 MB.
-- **Três fontes:** Cifra Club, Ultimate Guitar e Songsterr. A busca junta os sites numa lista só (músicas, artistas e álbuns), e dentro da cifra um seletor troca de site; a escolha vale para as próximas cifras. O Songsterr entra na busca quando é o site escolhido.
-- **Instrumentos:** violão/guitarra, baixo, ukulele e cavaquinho, à escolha em Ajustes ou dentro da cifra (os que a música não tem ficam desativados). Os diagramas mudam para o instrumento, a versão para baixo da cifra abre primeiro e o afinador muda junto. Há também modo **canhoto**.
-- **8 idiomas:** português, inglês, espanhol, francês, alemão, italiano, holandês e polonês. O app abre no idioma do aparelho.
-- **Tudo local:** favoritos (músicas, artistas e álbuns), playlists, histórico e ajustes por música ficam num SQLite no aparelho. Não existe conta nem servidor. Em Ajustes dá para fazer backup num arquivo e restaurar (o mesmo arquivo serve no Android, no iPhone e no Mac).
-- **Playlists com capa:** a importada do Spotify fica com a capa dela; nas outras dá para escolher uma foto, e sem foto a capa é um mosaico com os artistas.
-- **Fixar e reordenar:** playlists e músicas favoritas podem ser fixadas no topo e colocadas na ordem que você quiser.
-- **Offline:** toda cifra aberta fica salva. Dá para baixar uma playlist inteira de uma vez para usar sem internet.
-- **Ordenar e filtrar:** playlists, favoritas e álbuns podem ser ordenados (tocadas por último, lançamento, A–Z, artista, álbum) e filtrados por solo, riff, capotraste e afinação.
-- **Atualizações:** o app avisa quando sai um release novo. No Android ele baixa o APK, confere o SHA-256 e abre o instalador; no Mac e no iPhone, abre a página do release.
-- **Página do artista:** as 15 músicas mais tocadas e a discografia completa. A busca mostra até 10 artistas, e quem não tem foto na Cifra Club pega a do Letras.
+- **Fast and small:** Android uses Kotlin + Jetpack Compose, and Mac and iPhone use SwiftUI. All three share the same Rust core, through JNI and a C ABI. The APK is about 2.4 MB.
+- **Three sources:** Cifra Club, Ultimate Guitar and Songsterr. Search merges the sites into a single list (songs, artists and albums), and a picker inside the sheet switches site; the choice applies to the next sheets. Songsterr joins the search when it is the chosen site.
+- **Instruments:** guitar, bass, ukulele and cavaquinho, chosen in Settings or inside the chord sheet (the ones the song does not have are disabled). Diagrams change to the instrument, the bass version of the sheet opens first and the tuner switches along with it. There is also a **left-handed** mode.
+- **8 languages:** Portuguese, English, Spanish, French, German, Italian, Dutch and Polish. The app starts in the device's language.
+- **Everything local:** favorites (songs, artists and albums), playlists, history and per-song settings live in a SQLite database on the device. There is no account and no server. Settings can back everything up to a file and restore it (the same file works on Android, iPhone and Mac).
+- **Playlists with covers:** one imported from Spotify keeps its cover; for the others you can pick a photo, and without one the cover is a mosaic of the artists.
+- **Pin and reorder:** favorite playlists and songs can be pinned to the top and put in any order you like.
+- **Offline:** every sheet you open is saved. You can download a whole playlist at once to use without internet.
+- **Sort and filter:** playlists, favorites and albums can be sorted (last played, release date, A-Z, artist, album) and filtered by solo, riff, capo and tuning.
+- **Updates:** the app tells you when a new release is out. On Android it downloads the APK, checks its SHA-256 and opens the installer; on Mac and iPhone it opens the release page.
+- **Artist page:** the 15 most played songs and the full discography. Search shows up to 10 artists, and those with no photo on Cifra Club get the one from Letras.
 
-## Sites suportados
+## Supported sites
 
-| Site | Cifras | Playlists | Perfil (escolher várias playlists) |
+| Site | Chord sheets | Playlists | Profile (pick several playlists) |
 |---|---|---|---|
-| **Cifra Club** | ✓ busca e link | ✓ playlist pública | ✓ `cifraclub.com.br/@…` |
-| **Ultimate Guitar** | ✓ busca e link | ✓ playlist compartilhada por link | — (o site não tem mais perfis públicos) |
-| **Spotify** | — (não tem cifras) | ✓ playlist e álbum | ✓ `open.spotify.com/user/…` |
-| **Songsterr** | ✓ busca e link: acordes, tab, lead sheet, solos e baixo | — | — |
+| **Cifra Club** | ✓ search and link | ✓ public playlist | ✓ `cifraclub.com.br/@…` |
+| **Ultimate Guitar** | ✓ search and link | ✓ playlist shared by link | — (the site no longer has public profiles) |
+| **Spotify** | — (no chord sheets) | ✓ playlist and album | ✓ `open.spotify.com/user/…` |
+| **Songsterr** | ✓ search and link: chords, tab, lead sheet, solos and bass | — | — |
 
-Nada disso pede login. Se um site pedir para confirmar que você é uma pessoa (captcha), a verificação abre dentro do app e fica salva para as próximas vezes.
+None of this needs a login. If a site asks you to confirm you are a person (a captcha), the check opens inside the app and is remembered for next time.
 
-## Leitura de cifras
+## Reading chord sheets
 
-- Os acordes ficam **sempre sobre a sílaba certa**. Numa tela estreita, a linha de acordes e a letra quebram juntas, na mesma coluna, e nunca no meio de um acorde. As tablaturas quebram em bloco, com as 6 cordas alinhadas.
-- **Seções:** Principal, Simplificada, Solos, Riffs e as outras versões publicadas (Acústica, Versão 2, 3…). Colar o link de uma versão em Importar a adiciona como botão na música principal, salva offline e listada em Minhas cifras. A aba Simplificada só aparece quando a música tem essa versão; para as outras, "Simplificar acordes" reduz os acordes a tríades.
-- **Ajustes de leitura:** transposição com a grafia certa (♯/♭ conforme o tom), capotraste com formas equivalentes, simplificar acordes, mostrar ou ocultar tablaturas e diagramas.
-- **Afinação:** numa música em outra afinação (ex.: meio tom abaixo), um seletor mostra a afinação dela e deixa escolher outra; os acordes são transpostos para soar igual.
-- **Diagramas de acorde para qualquer acorde:** a tabela cobre os shapes abertos clássicos, e os demais saem de uma busca que pontua a tocabilidade (posição, pestana, cordas abafadas, baixo correto). Tocar num acorde mostra até 8 desenhos dele; o escolhido fica salvo só para aquela música. Há modo canhoto.
-- **Rolagem automática:** velocidade ajustável, lembrada por música.
-- **Pedal Bluetooth:** Page Up/Down, setas e espaço viram a página. As teclas de volume também podem rolar (opcional).
-- **Cores:** os acordes têm cor própria, e dá para escolher a cor dos acordes e a da letra. Nas tablaturas, os números e as técnicas (h, p, b, /, ~) ficam destacados das linhas.
-- **Temas pensados para leitura:** Escuro, Claro, Sépia (Kindle), Papel (E-ink), Noturno (luz quente), Preto (AMOLED) e Alto contraste.
-- A tela fica ligada enquanto a cifra está aberta. Playlists tocam em sequência, com botões de próxima e anterior.
+- Chords always sit **over the right syllable**. On a narrow screen, the chord line and the lyrics wrap together, in the same column, and never in the middle of a chord. Tablatures wrap as a block, with the 6 strings aligned.
+- **Sections:** Main, Simplified, Solos, Riffs and the other published versions (Acoustic, Version 2, 3...). Pasting a version's link in Import adds it as a button on the main song, saved offline and listed in My sheets. The Simplified tab only appears when the song has that version; for the others, "Simplify chords" reduces chords to triads.
+- **Reading settings:** transposition with correct spelling (♯/♭ depending on the key), capo with equivalent shapes, simplify chords, show or hide tablatures and diagrams.
+- **Tuning:** for a song in another tuning (e.g. half step down), a picker shows its tuning and lets you choose another; the chords are transposed to sound the same.
+- **Chord diagrams for any chord:** the table covers the classic open shapes, and the rest come from a search that scores playability (position, barre, muted strings, correct bass note). Tapping a chord shows up to 8 shapes of it; the chosen one is saved for that song only. Left-handed mode available.
+- **Auto-scroll:** adjustable speed, remembered per song.
+- **Bluetooth pedal:** Page Up/Down, arrows and space turn the page. The volume keys can also scroll (optional).
+- **Colors:** chords have their own color, and you can choose the color of the chords and of the lyrics. In tablatures, the numbers and techniques (h, p, b, /, ~) stand out from the lines.
+- **Themes made for reading:** Dark, Light, Sepia (Kindle), Paper (E-ink), Night (warm light), Black (AMOLED) and High contrast.
+- The screen stays on while a sheet is open. Playlists play in sequence, with next and previous buttons.
 
-## Afinador
+## Tuner
 
-- Usa o **McLeod Pitch Method** (NSDF com interpolação parabólica) em Rust, sobre a entrada de áudio *UNPROCESSED* quando o aparelho suporta (sem redução de ruído nem ganho automático), e um filtro mediano que descarta saltos de oitava. Nos testes com sinal sintético, o erro fica abaixo de 0,5 cent de 31 Hz a 988 Hz.
-- **Modos:** automático (cromático), que mostra a nota que você toca, ou por corda (você escolhe a corda ou deixa o app detectar).
-- **23 afinações:** baixo/violão/guitarra (padrão, meio tom e um tom abaixo, Drop D/C#/C/B, DADGAD, Open G/D/E/A/C, 7 cordas), baixo de 4 e 5 cordas, ukulele, cavaquinho e viola caipira.
-- Referência A4 ajustável entre 415 e 466 Hz.
+- Uses the **McLeod Pitch Method** (NSDF with parabolic interpolation) in Rust, on the *UNPROCESSED* audio input when the device supports it (no noise reduction or automatic gain), and a median filter that discards octave jumps. In tests with a synthetic signal, the error stays below 0.5 cent from 31 Hz to 988 Hz.
+- **Modes:** automatic (chromatic), which shows the note you play, or per string (you pick the string or let the app detect it).
+- **23 tunings:** bass/guitar (standard, half step and whole step down, Drop D/C#/C/B, DADGAD, Open G/D/E/A/C, 7 strings), 4- and 5-string bass, ukulele, cavaquinho and viola caipira.
+- A4 reference adjustable between 415 and 466 Hz.
 
-## Metrônomo
+## Metronome
 
-Tem precisão de amostra: os cliques são mixados no próprio fluxo de áudio, então o tempo não deriva. Inclui tap tempo, compassos de 2/4 a 12/8, subdivisões (colcheia, tercina e semicolcheia) e acento no primeiro tempo. Também dá para ligar o metrônomo de dentro da cifra.
+It is sample-accurate: the clicks are mixed into the audio stream itself, so the tempo does not drift. It includes tap tempo, time signatures from 2/4 to 12/8, subdivisions (eighth, triplet and sixteenth) and an accent on the first beat. You can also start the metronome from inside a chord sheet.
 
-## De onde vêm as cifras
+## Where the chord sheets come from
 
-A busca usa o endpoint público de busca da Cifra Club, a página de busca do Ultimate Guitar e a API pública do Songsterr. O próprio celular abre a página da música como um navegador faria: primeiro tenta HTTP simples e, se não der, usa o WebView do sistema, bloqueando anúncios. O núcleo em Rust extrai o bloco `<pre>`, o tom, o capotraste, a afinação e os links de outras versões.
+Search uses Cifra Club's public search endpoint, Ultimate Guitar's search page and Songsterr's public API. The phone itself opens the song page the way a browser would: it first tries plain HTTP and, if that fails, uses the system WebView, blocking ads. The Rust core extracts the `<pre>` block, the key, the capo, the tuning and the links to other versions.
 
-O parser não depende de classes CSS de um site específico, então funciona com outras páginas de cifra (opção **Importar › link**). No **Ultimate Guitar**, a cifra vem num JSON embutido na página, e as outras versões da música (acordes, tablatura, baixo) saem da busca do site. No **Songsterr**, os dados vêm da API do site, e o núcleo em Rust monta os acordes, a tablatura e a lead sheet em texto. Também dá para **colar o texto** de qualquer cifra, ou **compartilhar** um link ou texto de outro app para o Pestana.
+The parser does not depend on the CSS classes of a specific site, so it works with other chord sites (**Import › link** option). On **Ultimate Guitar**, the sheet comes in a JSON embedded in the page, and the song's other versions (chords, tab, bass) come from the site's search. On **Songsterr**, the data comes from the site's API, and the Rust core turns it into text chords, tablature and lead sheets. You can also **paste the text** of any chord sheet, or **share** a link or text from another app to Pestana.
 
-## Importar playlists
+## Importing playlists
 
-Em **Importar › link**, cole um destes links, sem fazer login:
+In **Import › link**, paste one of these links, without logging in:
 
-- uma **playlist pública da Cifra Club**;
-- uma **playlist compartilhada no Ultimate Guitar** (o link que aparece depois de ativar "Sharing Link" na playlist);
-- uma **playlist ou álbum do Spotify**;
-- um **perfil da Cifra Club ou do Spotify**: aparecem todas as playlists públicas da pessoa, com capa e nome, para marcar uma por uma ou usar **Selecionar todas** / **Desmarcar todas**.
+- a **public Cifra Club playlist**;
+- a **playlist shared on Ultimate Guitar** (the link shown after turning on "Sharing Link" for the playlist);
+- a **Spotify playlist or album**;
+- a **Cifra Club or Spotify profile**: all of that person's public playlists show up, with cover and name, to tick one by one or with **Select all** / **Select none**.
 
-O app cria playlists locais com as músicas e, se você quiser, baixa as **cifras** delas para usar offline. Cada playlist importada guarda, discretamente, de onde veio (por exemplo "Spotify · Fulano").
+The app creates local playlists with the songs and, if you want, downloads their **chord sheets** for offline use. Each imported playlist quietly keeps where it came from (for example "Spotify · Someone").
 
-> **O Pestana não baixa músicas do Spotify.** Nenhum áudio é baixado, tocado ou gravado. Do Spotify o app lê só o **nome e o artista** de cada faixa (a mesma informação da página pública da playlist) e usa isso para procurar a **cifra** da música na Cifra Club e, se não estiver lá, no Ultimate Guitar. As faixas que nenhum dos dois tem aparecem numa lista. O que fica no aparelho são as cifras em texto.
+> **Pestana does not download music from Spotify.** No audio is downloaded, played or recorded. From Spotify the app only reads each track's **name and artist** (the same information as the playlist's public page) and uses it to look for the song's **chord sheet** on Cifra Club and, if it is not there, on Ultimate Guitar. Tracks neither site has are listed. What stays on the device is the text of the chord sheets.
 
-Do Spotify vêm todas as faixas, sem limite de 100.
+All of a Spotify playlist's tracks are read, with no 100-track limit.
 
-As cifras pertencem aos autores e aos sites de origem. O app só as exibe para uso pessoal.
+The chord sheets belong to the authors and the source sites. The app only displays them for personal use.
 
-## Estrutura
+## Structure
 
 ```
-core/      Rust: chord.rs (acordes, transposição), sheet.rs (parser e layout),
-           shapes.rs (diagramas dos instrumentos), pitch.rs (afinador), html.rs (extração),
-           songsterr.rs e spotify.rs (leitura desses sites),
-           jni_api.rs (Android) e ffi.rs (ABI C para o Swift)
-android/   App Kotlin + Compose
-apple/     App SwiftUI para Mac e iPhone/iPad (projeto gerado com xcodegen no CI)
+core/      Rust: chord.rs (chords, transposition), sheet.rs (parser and layout),
+           shapes.rs (instrument diagrams), pitch.rs (tuner), html.rs (extraction),
+           songsterr.rs and spotify.rs (reading those sites),
+           jni_api.rs (Android) and ffi.rs (C ABI for Swift)
+android/   Kotlin + Compose app
+apple/     SwiftUI app for Mac and iPhone/iPad (project generated with xcodegen on CI)
 ```
 
 ## Build
 
-Requisitos: JDK 17+, Android SDK e NDK, Rust com `cargo-ndk`.
+Requirements: JDK 17+, Android SDK and NDK, Rust with `cargo-ndk`.
 
 ```sh
 rustup target add aarch64-linux-android x86_64-linux-android
 cargo install cargo-ndk
-cd core && cargo test --release     # testes do núcleo
+cd core && cargo test --release     # core tests
 cd ../android && ./gradlew assembleRelease
 ```
 
-O app Apple é gerado no macOS com `sh apple/build-core.sh && cd apple && xcodegen generate`, e depois é só abrir `Pestana.xcodeproj`.
+The Apple app is generated on macOS with `sh apple/build-core.sh && cd apple && xcodegen generate`, and then you just open `Pestana.xcodeproj`.
 
-O GitHub Actions compila tudo a cada push, e uma tag `v*` publica **um único release** com Android, Mac e iPhone.
+GitHub Actions builds everything on every push, and a `v*` tag publishes **a single release** with Android, Mac and iPhone.
 
-## Licença
+## License
 
 MIT
