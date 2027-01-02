@@ -1,5 +1,7 @@
 //! Minimal JSON writer (no dependencies, keeps the library small).
 
+use std::fmt::Write;
+
 pub struct Json {
     buf: String,
     need_comma: Vec<bool>,
@@ -26,17 +28,28 @@ impl Json {
 
     fn raw_str(&mut self, s: &str) {
         self.buf.push('"');
-        for c in s.chars() {
-            match c {
-                '"' => self.buf.push_str("\\\""),
-                '\\' => self.buf.push_str("\\\\"),
-                '\n' => self.buf.push_str("\\n"),
-                '\r' => self.buf.push_str("\\r"),
-                '\t' => self.buf.push_str("\\t"),
-                c if (c as u32) < 0x20 => self.buf.push_str(&format!("\\u{:04x}", c as u32)),
-                c => self.buf.push(c),
+        // Runs that need no escaping are copied whole: a rendered sheet is
+        // tens of thousands of short strings, almost none with an escape.
+        let mut start = 0;
+        for (i, b) in s.bytes().enumerate() {
+            let esc = match b {
+                b'"' => "\\\"",
+                b'\\' => "\\\\",
+                b'\n' => "\\n",
+                b'\r' => "\\r",
+                b'\t' => "\\t",
+                0..=0x1f => "",
+                _ => continue,
+            };
+            self.buf.push_str(&s[start..i]);
+            if esc.is_empty() {
+                let _ = write!(self.buf, "\\u{:04x}", b);
+            } else {
+                self.buf.push_str(esc);
             }
+            start = i + 1;
         }
+        self.buf.push_str(&s[start..]);
         self.buf.push('"');
     }
 
@@ -56,7 +69,12 @@ impl Json {
 
     pub fn int(&mut self, v: i64) -> &mut Self {
         self.sep();
-        self.buf.push_str(&v.to_string());
+        // A rendered sheet writes a line kind or span style (0..7) per span.
+        if (0..10).contains(&v) {
+            self.buf.push((b'0' + v as u8) as char);
+        } else {
+            let _ = write!(self.buf, "{v}");
+        }
         self
     }
 
